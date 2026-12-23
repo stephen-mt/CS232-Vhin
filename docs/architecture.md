@@ -12,7 +12,7 @@ template library, fixed agent graph, or custom agent loop.
 | React / TypeScript / ECharts | Analyze, Agents and Knowledge interfaces; inspect results, charts and sources. |
 | FastAPI + MCP SDK | Profiles, scoped tools, artifact persistence, REST and public SSE events. |
 | Omnigent + openai-agents | Native agent bundle registration, model-directed tool execution, session lifecycle and conversational context. |
-| llama.cpp + Qwen3 4B | One authenticated local CPU model endpoint. Codex remains a future compatible harness target. |
+| llama.cpp + Qwen3 4B | One authenticated local model endpoint (CPU default, optional CUDA). Codex remains a future compatible harness target. |
 | Unity Catalog OSS ontology | Native domains, pages, snippets, links, authorization, retrieval and publication. |
 | DuckDB | Read-only relational execution on registered CSV/Parquet data. |
 | Docling | Text/layout/table extraction with PDF page provenance. |

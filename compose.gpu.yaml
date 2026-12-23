@@ -1,0 +1,17 @@
+# Optional NVIDIA CUDA mode. Merge with compose.yaml; no additional endpoint.
+services:
+  model:
+    image: vhin-model-cuda:local
+    build:
+      target: model-cuda
+    environment:
+      VHIN_ACCELERATOR: cuda
+      VHIN_GPU_LAYERS: "${VHIN_GPU_LAYERS:-24}"
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

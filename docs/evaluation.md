@@ -59,3 +59,10 @@ The dependency-branded deployment diagram was regenerated with Graphviz and
 visually inspected after rendering, and README shell blocks were syntax-checked.
 The Docker credential workaround uses an isolated CLI config; its actual
 behavior must be verified on the host with the affected credential store.
+
+
+CUDA candidate: official b13647 CUDA 12.8 binary and runtime archives downloaded
+and SHA-256 matched the GitHub release metadata; extracted paths, loader, version
+and absent-device failure verified. Both merged and CPU Compose configs validated
+with v2.39.4. VM lacks a GPU and Docker Engine; actual CUDA inference, offload
+count, VRAM, throughput and integrated agent acceptance remain unverified.

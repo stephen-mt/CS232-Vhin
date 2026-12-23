@@ -52,6 +52,39 @@ The initial catalog includes synthetic retail data and published knowledge.
 Create an analysis using the Retail analyst profile. Ask a question, inspect
 the real SQL result and sources, then ask a follow-up or request a chart.
 
+## Optional: NVIDIA GPU
+
+The default stack uses CPU inference. On Linux with an NVIDIA GPU, install the
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+and verify that Docker can see the device (not just the host driver):
+
+```sh
+docker run --rm --gpus all ubuntu:24.04 nvidia-smi
+```
+
+After the initial CPU build finishes, select the CUDA 12.8 variant:
+
+```sh
+docker compose -f compose.yaml -f compose.gpu.yaml up --build -d --force-recreate
+docker compose -f compose.yaml -f compose.gpu.yaml logs -f model
+```
+
+The optional override keeps the same model, 16K context, private endpoint and
+volumes; it reuses the cached CPU model image layers and adds the pinned
+CUDA binary and runtime libraries. Its default starting point for a 4 GB GPU
+is **24 GPU layers with KV cache in system RAM**. Verify device usage and
+offloaded layers in the logs; GPU memory and inference speed depend on the host.
+
+If the model reports out-of-memory, reduce the requested number of layers:
+
+```sh
+env VHIN_GPU_LAYERS=16 docker compose -f compose.yaml -f compose.gpu.yaml up -d --force-recreate
+```
+
+To return to the CPU configuration, run `docker compose up --build -d --force-recreate`
+without the override. Do not use `down -v`. No GPU is required for the CPU mode.
+Avoid changing modes while an analysis is running.
+
 ## Validate the agent
 
 After the app is healthy:
@@ -112,7 +145,7 @@ preflight fails, run the application without inference to use SQL, ontology,
 document ingestion and manual charts:
 
 ```sh
-VHIN_MODE=off docker compose up --build -d --no-deps app
+env VHIN_MODE=off docker compose up --build -d --no-deps app
 ```
 
 ## Stop, restart and update

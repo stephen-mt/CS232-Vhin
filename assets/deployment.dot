@@ -45,7 +45,7 @@ digraph Vhin {
     }
     model [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
         <TR><TD COLSPAN="2" ALIGN="CENTER"><FONT POINT-SIZE="10" COLOR="#355B56"><B>MODEL CONTAINER</B></FONT></TD></TR>
-        <TR><TD><IMG SRC="assets/icons/qwen.svg"/></TD><TD ALIGN="LEFT"><B>Qwen3 4B</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">llama.cpp · CPU inference</FONT></TD></TR>
+        <TR><TD><IMG SRC="assets/icons/qwen.svg"/></TD><TD ALIGN="LEFT"><B>Qwen3 4B</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">llama.cpp · CPU / CUDA</FONT></TD></TR>
         </TABLE>>, fillcolor="#F0F8F3", color="#A6C4B2", penwidth=1.5];
     app_state [shape=cylinder, style=filled, fillcolor="#F1F5F9", label=<<B>Application volume</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Sessions · Results · Charts · Files</FONT>>];
     catalog_state [shape=cylinder, style=filled, fillcolor="#F1F5F9", label=<<B>Catalog volume</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Metadata · Sample data</FONT>>];

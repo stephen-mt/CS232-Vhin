@@ -33,6 +33,7 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.model
+      target: model
     platform: linux/amd64
     init: true
     cap_drop: [ALL]

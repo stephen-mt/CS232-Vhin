@@ -14,3 +14,24 @@ RUN bash scripts/install_local_model.sh && rm .local/llama.cpp/archive.tar.gz
 COPY --chown=vhin:vhin docker/model-entrypoint.sh docker/model-entrypoint.sh
 EXPOSE 18090
 ENTRYPOINT ["bash", "docker/model-entrypoint.sh"]
+
+# Optional CUDA variant reuses the entire CPU model layer, including verified
+# weights. No second GGUF download; CUDA 12.8 runs on a compatible NVIDIA driver.
+FROM model AS model-cuda
+RUN mkdir -p .local/llama.cpp/cuda \
+    && curl -fL --retry 2 \
+      'https://github.com/ggml-org/llama.cpp/releases/download/b13647/llama-b13647-bin-ubuntu-cuda-12.8-x64.tar.gz' \
+      -o .local/llama.cpp/cuda/llama.tar.gz \
+    && echo 'aa274dbb47eaf622a8ad8ac13892a22b3c138a961fff34a5ef82681e17aeb771  .local/llama.cpp/cuda/llama.tar.gz' | sha256sum -c \
+    && tar -xzf .local/llama.cpp/cuda/llama.tar.gz -C .local/llama.cpp/cuda \
+    && rm .local/llama.cpp/cuda/llama.tar.gz \
+    && test -x .local/llama.cpp/cuda/llama-b13647/llama-server \
+    && test -f .local/llama.cpp/cuda/llama-b13647/libggml-cuda.so
+RUN curl -fL --retry 2 \
+      'https://github.com/ggml-org/llama.cpp/releases/download/b13647/cudart-llama-b13647-bin-ubuntu-cuda-12.8-x64.tar.gz' \
+      -o .local/llama.cpp/cuda/cudart.tar.gz \
+    && echo 'cafbfa4448b86236d9ff33d4f2238a654b18f1baead8903241639004509e1f67  .local/llama.cpp/cuda/cudart.tar.gz' | sha256sum -c \
+    && tar -xzf .local/llama.cpp/cuda/cudart.tar.gz -C .local/llama.cpp/cuda \
+    && rm .local/llama.cpp/cuda/cudart.tar.gz \
+    && test -f .local/llama.cpp/cuda/cudart-llama-b13647-bin-ubuntu-cuda-12.8-x64/libcudart.so.12
+ENV VHIN_ACCELERATOR=cuda
