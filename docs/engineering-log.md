@@ -328,3 +328,18 @@
 - **Limits:** OCR, cross-page multi-block citation representation, production
   authorization and actual integrated model turns remain out of verified
   scope. No milestone advancement.
+
+## 2026-12-24 — Product.01: Activate profiles without restarting
+
+- **Changes:** native Omnigent `POST /v1/agents` registers Vhin-generated
+  bundles at save time; recoverable activation action for saved inactive
+  profiles. No arbitrary browser-supplied bundle, no shell command from the
+  profile. Default bundle still bootstrapped by server, new profiles retained
+  as native user agents. Recheck current data/domain scope on activation.
+- **Validation:** actual `bash scripts/run_local.sh python3 scripts/smoke_scope_audit.py`
+  passed including newly created profile, registered by real API, session
+  opened without restart; native scoped retrieval, SQL and unauthorized
+  access regression passed. Nine backend unit tests, make check and the
+  frontend production build passed.
+- **Next:** Docker deployment and actual compatible-host integrated agent
+  test. User requested local Docker validation rather than Actions.

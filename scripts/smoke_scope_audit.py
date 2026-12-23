@@ -19,6 +19,10 @@ async def run():
     # Analyst can read both tables but the selected profile is orders-only.
     p=call("/agents",{"name":"Orders scope audit","description":"Synthetic profile",
         "domains":["domains/finance"],"datasets":["acme.sales.orders"]},201)
+    assert p["active"],p
+    session=call("/sessions",{"profile_id":p["id"],"title":"Dynamic registration audit"},201)
+    assert call("/sessions/"+session["id"])["profile_id"]==p["id"]
+    print("PASS: newly saved profile activated and opened without restarting Omnigent")
     call("/agents",{"name":"Bad domain","description":"Synthetic profile",
         "domains":["domains/not-real"],"datasets":["acme.sales.orders"]},400)
     for label,table in [("orders","acme.sales.orders"),("customers","acme.sales.customers")]:

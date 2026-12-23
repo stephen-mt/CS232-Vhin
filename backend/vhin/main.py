@@ -1,5 +1,5 @@
 """Vhin's single-owner, loopback-only API; no home-grown session or model engine."""
-import asyncio,json
+import asyncio,json,httpx
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse,StreamingResponse,FileResponse
@@ -10,7 +10,7 @@ from pydantic import BaseModel,Field
 from unitycatalog.knowledge.errors import KnowledgeApiError
 from omnigent_client import OmnigentError,OmnigentClient
 from .config import Config
-from .profiles import ProfileInput,ensure_default,save,runtime_name
+from .profiles import ProfileInput,ensure_default,save,runtime_name,install
 from .store import read,records,new_id,write
 from .ontology import tables,tool,client
 from .knowledge import search as knowledge_search
@@ -71,7 +71,23 @@ def create_app(cfg=None):
         names={d["name"] for d in await asyncio.to_thread(lambda:list(client(cfg).list_domains()))}
         if not set(body.domains)<=names:raise HTTPException(400,"Select existing Unity domains")
         data=save(cfg,body)
-        return {**data,"active":False,"notice":"Saved. Restart Omnigent using generated bundles to register this profile."}
+        try:
+            await install(cfg,data)
+        except (ValueError,httpx.HTTPError):
+            return {**data,"active":False,"notice":"Saved; registration unavailable. Try Activate after the runtime is reachable."}
+        return {**data,"active":True,"notice":"Profile registered."}
+    @app.post("/api/agents/{pid}/activate")
+    async def activate_agent(pid:str):
+        profile=read(cfg.state/"agents",pid)
+        # Never accept commands or a bundle from the browser; recheck present scope.
+        available={t["id"] for t in await asyncio.to_thread(tables,cfg)}
+        domains={d["name"] for d in await asyncio.to_thread(lambda:list(client(cfg).list_domains()))}
+        if not set(profile["datasets"])<=available or not set(profile["domains"])<=domains:
+            raise HTTPException(409,"Profile scope is no longer available")
+        async with upstream(cfg) as c:
+            existing=next((a for a in await c.sessions.list_registered_agents() if a.name==runtime_name(pid) and a.harness==cfg.harness),None)
+        if not existing:await install(cfg,profile)
+        return {**profile,"active":True}
     @app.get("/api/datasets")
     def datasets(): return tables(cfg)
     @app.post("/api/datasets/upload",status_code=201)
@@ -116,7 +132,7 @@ def create_app(cfg=None):
         read(cfg.state/"agents",body.profile_id)
         async with upstream(cfg) as c:
             agent=next((a for a in await c.sessions.list_registered_agents() if a.name==runtime_name(body.profile_id) and a.harness==cfg.harness),None)
-            if not agent: raise HTTPException(409,"Profile is not registered; restart Omnigent")
+            if not agent: raise HTTPException(409,"Profile is not registered; activate it in Agents")
             args={"title":body.title,"labels":{"vhin_profile":body.profile_id}}
             if cfg.inference:
                 hosts=[h for h in await c.sessions.list_launch_hosts(harness=cfg.harness) if h.launchable]

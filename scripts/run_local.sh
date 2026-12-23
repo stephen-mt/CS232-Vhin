@@ -92,7 +92,8 @@ cfg=Config.load();cfg.ensure();ensure_default(cfg)
 for profile in records(cfg.state/"agents"):render(cfg,profile)
 PY
 args=()
-for bundle in "$VHIN_STATE"/bundles/*; do [[ -f "$bundle/config.yaml" ]] && args+=(--agent "$bundle"); done
+default_bundle="$VHIN_STATE/bundles/00000000000000000000000000000001"
+[[ ! -f "$default_bundle/config.yaml" ]] || args+=(--agent "$default_bundle")
 echo "Starting Omnigent (telemetry disabled)..."
 run_omni server --host 127.0.0.1 --port "${VHIN_OMNI_PORT:-16767}" --database-uri "sqlite:///$OMNIGENT_DATA_DIR/chat.db" --artifact-location "$OMNIGENT_DATA_DIR/artifacts" --no-open "${args[@]}" > "$VHIN_STATE/omni.log" 2>&1 &
 omni_pid=$!

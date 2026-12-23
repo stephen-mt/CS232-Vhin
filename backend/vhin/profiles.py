@@ -4,7 +4,8 @@ from pydantic import BaseModel, Field, field_validator
 from .config import Config
 from .store import new_id, read, records, write
 from .ontology import TABLE_RE
-import sys, yaml
+import io, tarfile, sys, yaml
+import httpx
 from pathlib import Path
 
 class ProfileInput(BaseModel):
@@ -67,3 +68,20 @@ def render(cfg: Config, profile):
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(yaml.safe_dump(spec,sort_keys=False),encoding="utf-8")
     return path
+
+
+async def install(cfg: Config, profile):
+    """Register only a Vhin-generated bundle via Omnigent's native install API."""
+    path=render(cfg,profile)
+    buffer=io.BytesIO()
+    with tarfile.open(fileobj=buffer,mode="w:gz") as archive:
+        archive.add(path,arcname="config.yaml",recursive=False)
+    async with httpx.AsyncClient(base_url=cfg.omni_url,timeout=30,trust_env=False) as c:
+        response=await c.post("/v1/agents",files={"bundle":("profile.tar.gz",buffer.getvalue(),"application/gzip")})
+        if not response.is_success:
+            # A retry after a server conflict is reconciled by the caller's catalog.
+            raise ValueError(f"Omnigent could not install the profile (HTTP {response.status_code})")
+        result=response.json()
+        if result.get("name")!=runtime_name(profile["id"]) or result.get("harness")!=cfg.harness:
+            raise ValueError("Omnigent returned an unexpected profile registration")
+        return result
