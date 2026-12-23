@@ -4,7 +4,7 @@ import json,os,subprocess,sys
 from pathlib import Path
 from fastapi import UploadFile
 from unitycatalog.knowledge.errors import KnowledgeApiError
-from .ontology import client
+from .ontology import client,IDENTIFIER_RE
 from .store import new_id
 
 MAX_UPLOAD=20*1024*1024
@@ -27,15 +27,16 @@ def register(cfg,ident,folder,kind,label):
     if r.returncode:raise ValueError("Dataset worker failed")
     data=json.loads(r.stdout)
     if "error" in data:raise ValueError(data["error"])
+    if not IDENTIFIER_RE.fullmatch(cfg.catalog) or not IDENTIFIER_RE.fullmatch(cfg.upload_schema):raise ValueError("Invalid configured upload namespace")
     admin=client(cfg,True)
-    try:admin.create_schema("acme","vhin",comment="Vhin user-uploaded datasets")
+    try:admin.create_schema(cfg.catalog,cfg.upload_schema,comment="Vhin user-uploaded datasets")
     except KnowledgeApiError as e:
         if e.status!=409 and "ALREADY_EXISTS" not in e.error_code:raise
-    name="upload_"+ident[:16];full="acme.vhin."+name
-    admin.create_table({"name":name,"catalog_name":"acme","schema_name":"vhin","table_type":"EXTERNAL",
+    name="upload_"+ident[:16];full=f"{cfg.catalog}.{cfg.upload_schema}.{name}"
+    admin.create_table({"name":name,"catalog_name":cfg.catalog,"schema_name":cfg.upload_schema,"table_type":"EXTERNAL",
         "data_source_format":"PARQUET","storage_location":folder.as_uri(),"comment":label,"columns":data["columns"]})
     # Grant only the demo/app principal, never anonymous or global access.
-    for kind_,resource,privilege in [("schema","acme.vhin","USE SCHEMA"),("table",full,"SELECT")]:
+    for kind_,resource,privilege in [("schema",f"{cfg.catalog}.{cfg.upload_schema}","USE SCHEMA"),("table",full,"SELECT")]:
         admin.request("PATCH",f"/permissions/{kind_}/{resource}",json={"changes":[{"principal":cfg.analyst,"add":[privilege],"remove":[]}]})
     analyst=client(cfg)
     table=analyst.get_table(full)

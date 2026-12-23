@@ -1,6 +1,6 @@
 """Convert a bounded uploaded CSV/Parquet into one trusted Parquet file."""
 from __future__ import annotations
-import json,os,resource,sys
+import json,os,re,resource,sys
 from pathlib import Path
 
 def main():
@@ -30,12 +30,18 @@ def main():
         expressions=[];schema=[]
         for pos,(name,dtype,*_) in enumerate(columns):
             if not name or len(name)>120: raise ValueError("Invalid column name")
-            uc=mapping.get(dtype,mapping["VARCHAR"])
+            # Never silently coerce an unsupported source type to text.
+            if re.fullmatch(r"DECIMAL\(\d+,\d+\)",dtype):
+                sql_type=dtype.lower();uc=("DECIMAL",sql_type,sql_type)
+            elif dtype in mapping: uc=mapping[dtype]
+            elif dtype in {"SMALLINT","TINYINT"}:uc=("INT","int","integer")
+            else:raise ValueError(f"Unsupported source column type: {dtype}")
             identifier='"'+name.replace('"','""')+'"'
-            expressions.append(identifier if dtype in mapping else f"CAST({identifier} AS VARCHAR) AS {identifier}")
+            expressions.append(f"CAST({identifier} AS INTEGER) AS {identifier}" if dtype in {"SMALLINT","TINYINT"} else identifier)
             schema.append({"name":name,"type_name":uc[0],"type_text":uc[1],"type_json":json.dumps({"name":name,"type":uc[2],"nullable":True,"metadata":{}}),"position":pos,"nullable":True})
         c.execute("COPY (SELECT "+",".join(expressions)+" FROM input_data) TO ? (FORMAT PARQUET)",[str(out)])
         print(json.dumps({"columns":schema,"row_count":row_count}))
 if __name__=="__main__":
     try:main()
+    except ValueError as e:print(json.dumps({"error":str(e)[:500]}))
     except Exception:print(json.dumps({"error":"Dataset conversion failed or exceeded limits"}))

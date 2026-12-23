@@ -236,3 +236,27 @@
 - **Next:** configure owner's permitted free endpoint and verify Codex
   provider compatibility + native tool enforcement, complete mixed
   investigations and browser QA, review gate acceptance before M4.
+
+## 2026-12-24 — M3 audit.01: Native retrieval and actual data scope
+
+- **Changes:** removed hardcoded schema inventory; list native UC schemas/tables
+  and recheck READ credentials. Hydrate search page summaries through native MCP
+  detail, scope the published page and its asset/data-mapping links to readable
+  approved table IDs/names and native domains, preserve upstream rank, mark
+  partial results. No local index, score or invented context. Removed page
+  creation from analyst MCP. Enforce actual native domain IDs on profiles.
+  Detect partial DuckDB catalog loads rather than silently query them; reject
+  unsupported import types rather than cast everything to text. Fixed the
+  typed Omnigent session list adapter and loopback Host guard.
+- **Validation:** 6 unit tests passed, `make check` passed. Live
+  `bash scripts/run_local.sh python3 scripts/smoke_scope_audit.py`: M2 real
+  services, retrieval/session lifecycle/SQL, unauthorized table/file/write
+  denial; new native published pages with orders/customer links verified
+  scoped API and stdio MCP search, direct detail allowed and other-page denied.
+  First runs exposed typed list mismatch and MCP text-vs-structured result
+  format in the smoke; corrected and repeated successfully.
+- **Limits:** the native top-ten search is not domain-filtered upstream, so
+  scoped recall may be incomplete; no alternate ranking. Single configured
+  catalog and supported local Parquet storage, not arbitrary remote tables.
+  Profile selection is not an identity or tenant authorization mechanism.
+- **Next:** local model/harness feasibility and workspace UI.

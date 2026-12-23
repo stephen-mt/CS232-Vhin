@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse,StreamingResponse,FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .config import ROOT
 from pydantic import BaseModel,Field
 from unitycatalog.knowledge.errors import KnowledgeApiError
@@ -12,6 +13,7 @@ from .config import Config
 from .profiles import ProfileInput,ensure_default,save,runtime_name
 from .store import read,records,new_id,write
 from .ontology import tables,tool,client
+from .knowledge import search as knowledge_search
 from .query import execute
 from .ingest import receive,register
 from .sessions import upstream,owned,snapshot,summary,public_event
@@ -22,9 +24,10 @@ def create_app(cfg=None):
     cfg=cfg or Config.load()
     @asynccontextmanager
     async def lifespan(app):
-        cfg.ensure();ensure_default(cfg)
+        cfg.ensure()
         yield
     app=FastAPI(title="Vhin",lifespan=lifespan)
+    app.add_middleware(TrustedHostMiddleware,allowed_hosts=["localhost","127.0.0.1"])
     # No cross-origin mutation. The dev UI proxies /api; production is same-origin.
     @app.middleware("http")
     async def origin_guard(request: Request,call_next):
@@ -63,6 +66,8 @@ def create_app(cfg=None):
     async def add_agent(body:ProfileInput):
         available={t["id"] for t in await asyncio.to_thread(tables,cfg)}
         if not set(body.datasets)<=available: raise HTTPException(403,"Dataset is not authorized")
+        names={d["name"] for d in await asyncio.to_thread(lambda:list(client(cfg).list_domains()))}
+        if not set(body.domains)<=names:raise HTTPException(400,"Select existing Unity domains")
         data=save(cfg,body)
         return {**data,"active":False,"notice":"Saved. Restart Omnigent using generated bundles to register this profile."}
     @app.get("/api/datasets")
@@ -75,15 +80,16 @@ def create_app(cfg=None):
         if kind not in {"csv","parquet"}: raise ValueError("Only CSV and Parquet are supported")
         ident=new_id();folder=cfg.state/"uploads"/ident;folder.mkdir()
         path=folder/("input."+kind)
-        await receive(file,path)
-        try:return await asyncio.to_thread(register,cfg,ident,folder,kind,label)
+        try:
+            await receive(file,path)
+            return await asyncio.to_thread(register,cfg,ident,folder,kind,label)
         finally:path.unlink(missing_ok=True)
     @app.get("/api/knowledge/domains")
-    async def domains(): return await tool(cfg,"ontology_list_domains",{})
+    async def domains(): return {"domains":await asyncio.to_thread(lambda:list(client(cfg).list_domains()))}
     @app.get("/api/knowledge/search")
-    async def search(q:str):
-        if not 1<=len(q)<=200: raise ValueError("Query must be 1–200 characters")
-        return await tool(cfg,"ontology_search",{"search_query":q,"max_results":10})
+    async def search(q:str,profile_id:str|None=None):
+        profile=read(cfg.state/"agents",profile_id) if profile_id else None
+        return await knowledge_search(cfg,q,profile)
     class CreateSession(BaseModel):
         profile_id:str
         title:str=Field(default="New analysis",max_length=120)
@@ -92,7 +98,17 @@ def create_app(cfg=None):
         async with upstream(cfg) as c:
             rows=await c.sessions.list(limit=100)
             known={r["id"] for r in records(cfg.state/"agents")}
-            return [summary(x) for x in rows if x.labels.get("vhin_profile") in known]
+            ids={a.id:a.name for a in await c.sessions.list_registered_agents()}
+            out=[]
+            for row in rows:
+                pid=row.labels.get("vhin_profile")
+                if pid not in known:continue
+                if ids.get(row.agent_id)==runtime_name(pid):out.append(summary(row))
+                else:
+                    # List summaries have agent_id, not agent_name; use actual detail for older registrations.
+                    try:out.append(summary(await owned(cfg,c,row.id)))
+                    except KeyError:continue
+            return out
     @app.post("/api/sessions",status_code=201)
     async def new_session(body:CreateSession):
         read(cfg.state/"agents",body.profile_id)

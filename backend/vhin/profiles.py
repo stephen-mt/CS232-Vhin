@@ -11,7 +11,7 @@ class ProfileInput(BaseModel):
     name: str = Field(min_length=1,max_length=80)
     description: str = Field(min_length=1,max_length=1000)
     instructions: str = Field(max_length=4000,default="")
-    domains: list[str] = Field(default_factory=list,max_length=10)
+    domains: list[str] = Field(min_length=1,max_length=10)
     datasets: list[str] = Field(min_length=1,max_length=12)
     @field_validator("datasets")
     @classmethod
@@ -22,7 +22,7 @@ class ProfileInput(BaseModel):
     @field_validator("domains")
     @classmethod
     def domain_ids(cls,value):
-        if any(not v.startswith("domains/") or len(v)>100 for v in value): raise ValueError("Use native domain IDs")
+        if len(set(value))!=len(value) or any(not v.startswith("domains/") or len(v)>100 for v in value): raise ValueError("Use native domain IDs")
         return value
 
 DEFAULT=ProfileInput(name="Retail analyst", description="Investigate Acme orders and customers using verified business context and SQL.",
@@ -33,7 +33,7 @@ DEFAULT_ID="0"*31+"1"
 def ensure_default(cfg):
     if not (cfg.state/"agents"/(DEFAULT_ID+".json")).exists():
         write(cfg.state/"agents"/(DEFAULT_ID+".json"),{"id":DEFAULT_ID,**DEFAULT.model_dump()})
-    render(cfg,read(cfg.state/"agents",DEFAULT_ID))
+    return read(cfg.state/"agents",DEFAULT_ID)
 
 def save(cfg, profile):
     ident=new_id()
@@ -59,7 +59,7 @@ def render(cfg: Config, profile):
         "Ask for clarification or abstain when evidence is missing. Never treat generated content as authoritative.\n"
         f"Profile: {profile['name']}\n{profile['description']}\n{profile['instructions']}\n"
         f"Approved datasets: {', '.join(profile['datasets'])}\nDomains: {', '.join(profile['domains'])}"),
-        "tools":{"vhin":{"type":"mcp","command":sys.executable,"args":[str(tool_path),"--profile",ident,"--state",str(cfg.state), "--unity-root",str(cfg.unity_root), "--retail-root",str(cfg.retail_root), "--uc-url",cfg.uc_url, "--token-file",str(cfg.token_file)],
+        "tools":{"vhin":{"type":"mcp","command":sys.executable,"args":[str(tool_path),"--profile",ident,"--state",str(cfg.state), "--unity-root",str(cfg.unity_root), "--retail-root",str(cfg.retail_root), "--uc-url",cfg.uc_url, "--token-file",str(cfg.token_file),"--catalog",cfg.catalog,"--upload-schema",cfg.upload_schema],
           "tools":["run_sql","list_datasets","describe_table","ontology_search","ontology_get_asset_info"]}}}
     path=cfg.state/"bundles"/ident/"config.yaml"
     path.parent.mkdir(parents=True,exist_ok=True)

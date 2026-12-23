@@ -9,10 +9,19 @@ def test_no_private_reasoning_or_meta():
     assert public_item({"type":"message","role":"assistant","content":[{"type":"output_text","text":"public"}]})["text"]=="public"
 
 def test_scope_filter():
-    result={"results":[{"title":"visible","domains":["domains/finance"],"links":[]},
-      {"title":"other domain","domains":["domains/hr"],"links":[]},
-      {"title":"forbidden table","domains":["domains/finance"],"links":[{"asset_type":"ASSET_TYPE_UC_TABLE","asset_id":"acme.sales.refunds"}]}]}
+    result={"results":[{"kind":"snippet","title":"visible","domains":["domains/finance"],"links":[]},
+      {"kind":"snippet","title":"other domain","domains":["domains/hr"],"links":[]},
+      {"kind":"snippet","title":"forbidden table","domains":["domains/finance"],"links":[{"asset_type":"ASSET_TYPE_UC_TABLE","asset_id":"acme.sales.refunds"}]}]}
     assert [x["title"] for x in scoped_results(result,{"domains":["domains/finance"],"datasets":["acme.sales.orders"]})["results"]]==["visible"]
 
 def test_invalid_dataset_names():
     with pytest.raises(ValueError): ProfileInput(name="a",description="b",datasets=["../../private"])
+
+
+def test_raw_pages_and_unknown_assets_not_authorized():
+    p={"domains":["domains/finance"],"datasets":["acme.sales.orders"]}
+    r={"kind":"page","state":"PUBLISHED","domains":p["domains"],"links":[]}
+    assert not scoped_results({"results":[r]},p)["results"]
+    assert scoped_results({"results":[{**r,"detail_verified":True}]},p)["results"]
+    assert not scoped_results({"results":[{**r,"detail_verified":True,"data_mapping":{"asset_type":"ASSET_TYPE_UC_TABLE","asset_id":"acme.sales.customers"}}]},p)["results"]
+    assert not scoped_results({"results":[{**r,"detail_verified":True,"links":[{"asset_type":"ASSET_TYPE_UC_SCHEMA","asset_id":"acme.sales"}]}]},p)["results"]

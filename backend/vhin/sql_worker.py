@@ -15,6 +15,11 @@ def main():
     from pathlib import Path
     engine=SqlEngine.from_paths({k:Path(v) for k,v in request["paths"].items()})
     try:
+        # The upstream loader skips failed imports. A partial catalog could yield
+        # misleading results; verify every expected registered table was loaded.
+        loaded=engine.query("SELECT table_catalog, table_schema, table_name FROM information_schema.tables",max_rows=200)
+        if "error" in loaded or not set(request["paths"]) <= {".".join(row) for row in loaded["rows"]}:
+            print(json.dumps({"error":"One or more approved tables failed to load"}));return
         result=engine.query(request["sql"],max_rows=200)
         encoded=json.dumps(result,ensure_ascii=False,allow_nan=False)
         if len(encoded.encode())>MAX_BYTES:

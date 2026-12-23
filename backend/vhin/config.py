@@ -28,6 +28,8 @@ class Config:
     provider: str
     docling_python: Path
     docling_artifacts: Path
+    catalog: str = "acme"
+    upload_schema: str = "vhin"
 
     @classmethod
     def load(cls):
@@ -41,7 +43,8 @@ class Config:
             Path(admin).resolve() if admin else None, os.getenv("VHIN_ANALYST","analyst@acme.example"),
             os.getenv("VHIN_ENABLE_INFERENCE")=="1", os.getenv("VHIN_MODEL","openai/gpt-oss-20b"),
             os.getenv("VHIN_PROVIDER",""), Path(os.getenv("VHIN_DOCLING_PYTHON",ROOT/".local/docling-venv/bin/python")).absolute(),
-            Path(os.getenv("VHIN_DOCLING_ARTIFACTS",ROOT/".local/docling-models")).resolve())
+            Path(os.getenv("VHIN_DOCLING_ARTIFACTS",ROOT/".local/docling-models")).resolve(),
+            os.getenv("VHIN_CATALOG","acme"),os.getenv("VHIN_UPLOAD_SCHEMA","vhin"))
 
     def token(self, admin=False):
         p = self.admin_token_file if admin else self.token_file
