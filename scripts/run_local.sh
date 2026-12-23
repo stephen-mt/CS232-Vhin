@@ -6,14 +6,15 @@ cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 OMNI_ENV="$ROOT/.local/omnigent/.venv"
 PY="$OMNI_ENV/bin/python"
-UC="$ROOT/.local/unitycatalog"
-DEMO="$UC/examples/knowledge-demo/run_demo.sh"
+UC="${VHIN_UNITY_ROOT:-$ROOT/.local/unitycatalog}"
+export VHIN_UNITY_ROOT="$UC"
 export PYTHONPATH="$ROOT/backend"
 export VHIN_STATE="${VHIN_STATE:-$ROOT/.local/vhin}"
 export UC_DEMO_DATA_DIR="${UC_DEMO_DATA_DIR:-$ROOT/.local/uc-auth-state}"
 export UC_PORT="${UC_PORT:-18080}"
 export VHIN_UC_URL="http://127.0.0.1:$UC_PORT"
 export VHIN_UC_TOKEN_FILE="$UC_DEMO_DATA_DIR/analyst.token"
+export VHIN_UC_ADMIN_TOKEN_FILE="$VHIN_STATE/uc-admin.token"
 export VHIN_RETAIL_ROOT="$UC_DEMO_DATA_DIR/retail"
 export VHIN_OMNI_URL="http://127.0.0.1:${VHIN_OMNI_PORT:-16767}"
 export OMNIGENT_DATA_DIR="$VHIN_STATE/omnigent"
@@ -34,7 +35,9 @@ host_pid=""
 omni_home="$VHIN_STATE/omni-home"
 mkdir -p "$omni_home" "$VHIN_STATE/runtime-workspace"
 if [[ "${VHIN_ENABLE_INFERENCE:-0}" == 1 ]]; then
-    [[ "${VHIN_HARNESS:-}" == openai-agents && "${VHIN_PROVIDER:-}" == vhin-local && "${VHIN_LOCAL_MODEL_URL:-}" == http://127.0.0.1:18090/v1 && -s "${VHIN_LOCAL_KEY_FILE:-/nonexistent}" ]] || {
+    model_url=http://127.0.0.1:18090/v1
+    if [[ "${VHIN_CONTAINER:-0}" == 1 ]]; then model_url=http://model:18090/v1; fi
+    [[ "${VHIN_HARNESS:-}" == openai-agents && "${VHIN_PROVIDER:-}" == vhin-local && "${VHIN_LOCAL_MODEL_URL:-}" == "$model_url" && -s "${VHIN_LOCAL_KEY_FILE:-/nonexistent}" ]] || {
       echo "Use scripts/run_local_agent.sh for the verified local-provider preflight." >&2; exit 2;
     }
     export OMNIGENT_CONFIG_HOME="$VHIN_STATE/omni-local-config"
@@ -60,12 +63,12 @@ run_omni(){
       OMNIGENT_DISABLE_TELEMETRY=1 OMNIGENT_NO_UPDATE_CHECK=1 DO_NOT_TRACK=1 OPENAI_AGENTS_DISABLE_TRACING=1 \
       VHIN_LOCAL_API_KEY="$key" "$OMNI_ENV/bin/omnigent" "$@"
 }
-omni_pid=""; api_pid=""; uc_started=0
+omni_pid=""; api_pid=""; catalog_pid=""
 cleanup(){
     if [[ -n "$api_pid" ]]; then kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true; fi
     if [[ -n "$host_pid" ]]; then kill "$host_pid" 2>/dev/null || true; wait "$host_pid" 2>/dev/null || true; fi
     if [[ -n "$omni_pid" ]]; then kill "$omni_pid" 2>/dev/null || true; wait "$omni_pid" 2>/dev/null || true; fi
-    if [[ "$uc_started" == 1 ]]; then bash "$DEMO" down > "$VHIN_STATE/uc-down.log" 2>&1 || true; fi
+    if [[ -n "$catalog_pid" ]]; then kill "$catalog_pid" 2>/dev/null || true; wait "$catalog_pid" 2>/dev/null || true; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
@@ -76,14 +79,17 @@ import socket,sys
 with socket.socket() as s:s.bind(("127.0.0.1",int(sys.argv[1])))
 PY
 done
-echo "Starting authorized UC demo..."
-uc_started=1
-bash "$DEMO" up --server-only --auth > "$VHIN_STATE/uc-up.log" 2>&1
-# Explicitly sync synthetic demo wiki. Store the generated admin credential only in an ignored private file.
-export VHIN_UC_ADMIN_TOKEN_FILE="$VHIN_STATE/uc-admin.token"
-(cd "$UC_DEMO_DATA_DIR/home" && "$UC/bin/uc-admin-token") > "$VHIN_UC_ADMIN_TOKEN_FILE" 2>"$VHIN_STATE/token.log"
-chmod 600 "$VHIN_UC_ADMIN_TOKEN_FILE"
-UC_TOKEN="$(cat "$VHIN_UC_ADMIN_TOKEN_FILE")" bash "$DEMO" sync > "$VHIN_STATE/uc-sync.log" 2>&1
+echo "Starting Unity Catalog..."
+[[ -s "$UC/server/target/classpath" ]] || { echo "Unity Catalog must be packaged before startup." >&2; exit 2; }
+rm -f "$VHIN_STATE/catalog.ready"
+"$PY" scripts/catalog_service.py > "$VHIN_STATE/catalog.log" 2>&1 &
+catalog_pid=$!
+for _ in $(seq 1 180); do
+  [[ -f "$VHIN_STATE/catalog.ready" ]] && break
+  kill -0 "$catalog_pid" || { echo "Catalog startup failed: $VHIN_STATE/catalog.log" >&2; exit 1; }
+  sleep 1
+done
+[[ -f "$VHIN_STATE/catalog.ready" ]] || { echo "Catalog startup timed out: $VHIN_STATE/catalog.log" >&2; exit 1; }
 "$PY" - <<'PY'
 from vhin.config import Config
 from vhin.store import records
@@ -108,11 +114,23 @@ if [[ "${VHIN_ENABLE_INFERENCE:-0}" == 1 ]]; then
     host_pid=$!
 fi
 echo "Starting Vhin API..."
-"$PY" -m uvicorn vhin.main:app --host 127.0.0.1 --port "${VHIN_API_PORT:-8000}" > "$VHIN_STATE/api.log" 2>&1 &
+api_bind=127.0.0.1
+if [[ "${VHIN_CONTAINER:-0}" == 1 ]]; then api_bind=0.0.0.0; fi
+"$PY" -m uvicorn vhin.main:app --host "$api_bind" --port "${VHIN_API_PORT:-8000}" > "$VHIN_STATE/api.log" 2>&1 &
 api_pid=$!
-for _ in $(seq 1 45); do
-  curl -fsS "http://127.0.0.1:${VHIN_API_PORT:-8000}/api/health" >/dev/null 2>&1 && break
-  kill -0 "$api_pid" || exit 1; sleep 1
+ready=0
+for _ in $(seq 1 120); do
+  if curl --max-time 20 -fsS "http://127.0.0.1:${VHIN_API_PORT:-8000}/api/health" 2>/dev/null | "$PY" -c 'import json,os,sys; h=json.load(sys.stdin); sys.exit(not (h["unity"] and h["omni"] and (os.getenv("VHIN_ENABLE_INFERENCE")!="1" or h["inference_enabled"])))' 2>/dev/null; then ready=1; break; fi
+  kill -0 "$api_pid" && kill -0 "$omni_pid" && kill -0 "$catalog_pid" || exit 1
+  if [[ -n "$host_pid" ]]; then kill -0 "$host_pid" || exit 1; fi
+  sleep 1
 done
+[[ "$ready" == 1 ]] || { echo "Vhin dependency readiness timed out." >&2; exit 1; }
 echo "Vhin ready: http://127.0.0.1:${VHIN_API_PORT:-8000}"
-if [[ $# -gt 0 ]]; then "$@"; else wait "$api_pid"; fi
+if [[ $# -gt 0 ]]; then "$@"; else
+  pids=("$api_pid" "$omni_pid" "$catalog_pid")
+  [[ -z "$host_pid" ]] || pids+=("$host_pid")
+  wait -n "${pids[@]}" || true
+  echo "A Vhin service exited; stopping the application." >&2
+  exit 1
+fi

@@ -47,7 +47,7 @@ function App(){
    <div className="railbottom"><Status ok={!!health?.omni&&!!health?.unity} label={health?.omni&&health?.unity?'Services connected':'Services offline'}/><span>Local · single owner</span></div>
   </aside>
   <main className="main">
-   <header className="topbar"><div className="breadcrumbs">Workspace <ChevronRight size={14}/><b>{area[0].toUpperCase()+area.slice(1)}</b></div><div className="topright"><Status ok={!!health?.inference_enabled} label={health?.inference_enabled?'Host ready':'Inference paused'}/><button className="iconbutton" aria-label="Refresh workspace" onClick={load}><RefreshCw size={17} className={refreshing?'spin':''}/></button></div></header>
+   <header className="topbar"><div className="breadcrumbs">Workspace <ChevronRight size={14}/><b>{area[0].toUpperCase()+area.slice(1)}</b></div><div className="topright"><Status ok={!!health?.inference_enabled} label={health?.inference_enabled?'Inference ready':health?.host_ready&&!health?.model_ready?'Model unavailable':'Inference paused'}/><button className="iconbutton" aria-label="Refresh workspace" onClick={load}><RefreshCw size={17} className={refreshing?'spin':''}/></button></div></header>
    <ErrorBox error={error} onClose={()=>setError('')}/>
    {area==='analyze'&&<Analyze {...{profile,profiles,profileId,setProfileId:chooseProfile,health,active,setActive,createSession,setError,datasets}}/>}
    {area==='agents'&&<Agents profiles={profiles} datasets={datasets} health={health} onSave={load} setError={setError}/>}

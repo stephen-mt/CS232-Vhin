@@ -3,7 +3,7 @@
 Requires the local model launcher; this is a test fixture, not application logic.
 """
 from __future__ import annotations
-import asyncio, json, os, subprocess, sys, time, tempfile
+import asyncio, json, os, subprocess, sys, tempfile, shutil
 from pathlib import Path
 import yaml
 import httpx
@@ -16,6 +16,7 @@ MODEL=os.environ.get("VHIN_MODEL","qwen3-4b-instruct-2507")
 PROVIDER="vhin-local"
 URL=os.environ.get("VHIN_LOCAL_MODEL_URL","http://127.0.0.1:18090/v1")
 SERVER="http://127.0.0.1:16769"
+EXPECTED_URL="http://model:18090/v1" if os.environ.get("VHIN_CONTAINER")=="1" else "http://127.0.0.1:18090/v1"
 
 
 def fixture():
@@ -34,8 +35,12 @@ def run_process(args,env,log,cwd):
 
 
 async def verify():
-    state=Path(tempfile.mkdtemp(prefix="harness-probe-",dir=ROOT/".local"))
-    print("Isolated probe:",state.name,flush=True)
+    if URL!=EXPECTED_URL:raise ValueError("Probe is restricted to the configured local model")
+    directory=Path(os.environ.get("VHIN_PREFLIGHT_DIR",ROOT/".local")).resolve()
+    directory.mkdir(parents=True,exist_ok=True)
+    state=Path(tempfile.mkdtemp(prefix="harness-probe-",dir=directory))
+    print("Isolated probe:",state,flush=True)
+    passed=False
     home=state/"home";home.mkdir()
     config=state/"config";config.mkdir()
     work=state/"work";work.mkdir()
@@ -117,6 +122,7 @@ async def verify():
                         assert any("42" in json.dumps(i) for i in outputs),outputs
                         print("PASS: actual local model invoked MCP and produced grounded 42",flush=True)
                         print("Public stream event types:",sorted(set(events)),flush=True)
+                        passed=True
                         return
                     if snap.status in {"failed","error"}:raise RuntimeError(f"Upstream status {snap.status}; inspect local logs")
                 raise RuntimeError("Timed out waiting for completed grounded answer")
@@ -129,6 +135,7 @@ async def verify():
             if not proc:continue
             try:proc.wait(timeout=20)
             except subprocess.TimeoutExpired:proc.kill();proc.wait()
+        if passed:shutil.rmtree(state)
 
 
 if __name__=="__main__":

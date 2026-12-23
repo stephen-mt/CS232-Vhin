@@ -13,6 +13,12 @@ def local_url(value: str) -> str:
         raise ValueError("Service URLs must be plain loopback HTTP origins")
     return value.rstrip("/")
 
+def local_model_url(value: str, container=False) -> str:
+    expected="http://model:18090/v1" if container else "http://127.0.0.1:18090/v1"
+    if value!=expected:
+        raise ValueError("Model URL must be the configured private local endpoint")
+    return value
+
 @dataclass(frozen=True)
 class Config:
     state: Path
@@ -31,6 +37,7 @@ class Config:
     catalog: str = "acme"
     upload_schema: str = "vhin"
     harness: str = "codex"
+    model_url: str | None = None
 
     @classmethod
     def load(cls):
@@ -40,6 +47,8 @@ class Config:
         if harness not in {"codex","openai-agents"}:raise ValueError("Unsupported harness")
         inference=os.getenv("VHIN_ENABLE_INFERENCE")=="1"
         if inference and not os.getenv("VHIN_PROVIDER"):raise ValueError("Inference requires explicit provider configuration")
+        configured_model=os.getenv("VHIN_LOCAL_MODEL_URL")
+        model_url=local_model_url(configured_model,os.getenv("VHIN_CONTAINER")=="1") if configured_model else None
         return cls(state, Path(os.getenv("VHIN_UNITY_ROOT",ROOT/".local/unitycatalog")).resolve(),
             Path(os.getenv("VHIN_RETAIL_ROOT",ROOT/".local/uc-auth-state/retail")).resolve(),
             local_url(os.getenv("VHIN_UC_URL","http://127.0.0.1:18080")),
@@ -49,7 +58,7 @@ class Config:
             inference, os.getenv("VHIN_MODEL","openai/gpt-oss-20b"),
             os.getenv("VHIN_PROVIDER",""), Path(os.getenv("VHIN_DOCLING_PYTHON",ROOT/".local/docling-venv/bin/python")).absolute(),
             Path(os.getenv("VHIN_DOCLING_ARTIFACTS",ROOT/".local/docling-models")).resolve(),
-            os.getenv("VHIN_CATALOG","acme"),os.getenv("VHIN_UPLOAD_SCHEMA","vhin"),harness)
+            os.getenv("VHIN_CATALOG","acme"),os.getenv("VHIN_UPLOAD_SCHEMA","vhin"),harness,model_url)
 
     def token(self, admin=False):
         p = self.admin_token_file if admin else self.token_file

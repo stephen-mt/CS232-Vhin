@@ -18,6 +18,8 @@ cd frontend && npm ci && npm run build && cd ..
 bash scripts/run_local.sh
 ```
 
+The recommended deployment is [Docker Compose](deployment.md). For the direct
+local launcher, package Unity first with `(cd .local/unitycatalog && ./build/sbt -batch -mem 3072 server/package)`.
 Open http://127.0.0.1:8000/; stopping the launcher stops the services.
 For a live smoke test use `bash scripts/run_local.sh python3 scripts/smoke_vhin_api.py`.
 All persistent artifacts and generated credentials remain in ignored local state.

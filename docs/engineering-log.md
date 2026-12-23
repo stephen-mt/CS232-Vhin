@@ -343,3 +343,30 @@
   frontend production build passed.
 - **Next:** Docker deployment and actual compatible-host integrated agent
   test. User requested local Docker validation rather than Actions.
+
+## 2026-12-24 — Product.02: Compose deployment and runtime lifecycle
+
+- **Changes:** Docker multi-stage Vhin image builds web assets and pinned
+  Unity JVM/Omnigent/Docling dependencies; separate checksum-verified CPU
+  model image. Unprivileged containers, internal network, only localhost
+  web port published, persistent application/catalog/key volumes, model key
+  read-only in app. No host credentials, no privileged container or Docker
+  socket, no external runtime network. Native Unity server bootstrap uses
+  upstream JVM launcher, sample loader/connector and actual permission API;
+  seed once, refresh short-lived local analyst credentials atomically, do not
+  recreate grants or reseed on every restart. Monitor actual dependency
+  readiness and exit when a child fails. Model-enabled startup requires
+  real Omnigent fixture; API checks actual local model health before turns.
+  Add real mixed-agent and follow-up acceptance script for owner's machine.
+- **Validation:** Compose official schema and checksum-verified Docker Compose
+  CLI v2.39.4 `config -q` passed for local/off modes; shell syntax/compile,
+  10 unit tests and frontend build passed. Fresh catalog/application state
+  with revised native launcher passed full M2/M3 smoke, including native
+  query/upload/PDF/source/review; restarted with existing state and confirmed
+  sessions, query results, PDF documents and uploaded catalog datasets remained.
+  Native llama.cpp readiness endpoint passed from actual backend probe.
+- **Limits:** no Docker daemon in VM; actual image build, Compose container
+  execution and complete harness/agent acceptance still require a compatible
+  machine. Owner opted to test locally, no GitHub Actions added. No claim of
+  production tenant isolation. Keep test/engineering evidence until integrated
+  acceptance as owner requested; no gate or release advancement.

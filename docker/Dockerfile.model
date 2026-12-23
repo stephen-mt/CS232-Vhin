@@ -1,0 +1,16 @@
+# syntax=docker/dockerfile:1
+# Pinned, checksum-verified CPU binary and GGUF, downloaded once at build.
+FROM ubuntu:24.04 AS model
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash curl ca-certificates openssl libstdc++6 libgomp1 libssl3t64 zlib1g libzstd1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 10001 vhin && useradd -m -u 10001 -g 10001 -s /bin/bash vhin \
+    && install -d -o vhin -g vhin /app /run/vhin-model \
+    && touch /run/vhin-model/.volume && chown vhin:vhin /run/vhin-model/.volume
+WORKDIR /app
+USER vhin
+COPY --chown=vhin:vhin scripts/install_local_model.sh scripts/install_local_model.sh
+RUN bash scripts/install_local_model.sh && rm .local/llama.cpp/archive.tar.gz
+COPY --chown=vhin:vhin docker/model-entrypoint.sh docker/model-entrypoint.sh
+EXPOSE 18090
+ENTRYPOINT ["bash", "docker/model-entrypoint.sh"]

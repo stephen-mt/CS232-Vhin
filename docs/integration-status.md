@@ -5,6 +5,7 @@ A mock or version command never establishes runtime integration. Gates 1, 2 and 
 
 | Integration | State | Evidence / next proof |
 | --- | --- | --- |
+| Docker Compose deployment | Config validated | Actual CLI config and official schema passed; multi-stage images/run require owner-machine verification |
 | Repository workflow | Runtime verified | M0.01–M0.03 separately committed, pushed, remote hashes matched |
 | Unity Ontology server | Runtime verified | Exact source packaged; isolated authorized JVM demo server readiness passed; catalog load separate |
 | Retail demo/catalog | Runtime verified | Authorized demo loaded customers/orders/refunds; native sync created 15 wiki snippets; RDF imports pending; native draft/publish lifecycle tested |

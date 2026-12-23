@@ -5,7 +5,8 @@ from pathlib import Path
 import httpx
 
 url=os.environ["VHIN_LOCAL_MODEL_URL"]
-assert url=="http://127.0.0.1:18090/v1","Probe is loopback-only"
+expected="http://model:18090/v1" if os.getenv("VHIN_CONTAINER")=="1" else "http://127.0.0.1:18090/v1"
+assert url==expected,"Probe is restricted to the configured local model"
 key=Path(os.environ["VHIN_LOCAL_KEY_FILE"]).read_text().strip()
 model=os.environ["VHIN_MODEL"]
 tools=[{"type":"function","name":"fixture_total","description":"Retrieve the exact fixture total.",

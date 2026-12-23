@@ -20,6 +20,15 @@ from .sessions import upstream,owned,snapshot,summary,public_event
 from .documents import extract,sync
 from .charts import ChartRequest,chart
 
+async def model_ready(cfg):
+    if not cfg.inference or cfg.provider!="vhin-local" or not cfg.model_url:return False
+    try:
+        async with httpx.AsyncClient(timeout=3,trust_env=False) as http:
+            response=await http.get(cfg.model_url.removesuffix("/v1")+"/health")
+            return response.is_success and response.json().get("status")=="ok"
+    except (ValueError,httpx.HTTPError):
+        return False
+
 def create_app(cfg=None):
     cfg=cfg or Config.load()
     @asynccontextmanager
@@ -54,7 +63,8 @@ def create_app(cfg=None):
         except Exception: pass
         try: await asyncio.to_thread(tables,cfg);unity=True
         except Exception: pass
-        return {"omni":omni,"unity":unity,"inference_enabled":cfg.inference and host_ready,"host_ready":host_ready,"harness":cfg.harness,
+        ready=await model_ready(cfg)
+        return {"omni":omni,"unity":unity,"inference_enabled":cfg.inference and host_ready and ready,"host_ready":host_ready,"model_ready":ready,"harness":cfg.harness,
                 "model":cfg.model,"admin_configured":bool(cfg.admin_token_file and cfg.admin_token_file.is_file())}
     @app.get("/api/agents")
     async def agents():
@@ -152,6 +162,7 @@ def create_app(cfg=None):
     @app.post("/api/sessions/{sid}/turn")
     async def send_turn(sid:str,body:Turn):
         if not cfg.inference: raise HTTPException(409,"Inference is disabled until owner verifies model and harness restrictions")
+        if not await model_ready(cfg):raise HTTPException(503,"Local model is unavailable")
         async with upstream(cfg) as c:
             s=await owned(cfg,c,sid)
             if s.status!="idle": raise HTTPException(409,"Session is not idle")

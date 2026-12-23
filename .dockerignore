@@ -1,0 +1,17 @@
+.git
+.local
+.venv
+.pytest_cache
+**/__pycache__
+**/*.pyc
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.env
+.env.*
+*.token
+*.key
+*.pem
+*.log
+docs
+AGENTS.md

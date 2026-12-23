@@ -53,3 +53,11 @@ def test_pie_requires_complete_grouped_data():
     assert chart(data,spec)["values"]==[{"label":"online","value":3},{"label":"store","value":2}]
     with pytest.raises(ValueError):chart({**data,"truncated":True},spec)
     with pytest.raises(ValueError):chart({**data,"rows":[["online",3],["online",2]]},spec)
+
+
+def test_local_model_endpoint_is_fixed_by_deployment():
+    from vhin.config import local_model_url
+    assert local_model_url("http://127.0.0.1:18090/v1")=="http://127.0.0.1:18090/v1"
+    assert local_model_url("http://model:18090/v1",True)=="http://model:18090/v1"
+    with pytest.raises(ValueError):local_model_url("http://model:18090/v1")
+    with pytest.raises(ValueError):local_model_url("https://example.com/v1",True)
