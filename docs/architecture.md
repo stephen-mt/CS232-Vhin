@@ -116,3 +116,5 @@ Installed-version behavior takes precedence over assumptions from rolling docs.
 
 Gate 1 requires measured evidence and owner approval; this document alone does
 not pass it. See [ADR 0001](adr/0001-compose-existing-owners.md).
+
+Detailed API findings: [M1.01 upstream inspection](upstream-inspection.md).

@@ -79,3 +79,26 @@
   startup, document extraction or evaluation measurement has occurred.
 - **Next:** M1.01 inspect concrete ontology schemas/search behavior and Omnigent
   registration/session/event/tool controls, then run isolated startup experiments.
+
+## 2026-12-23 — M1.01: Concrete upstream API inspection
+
+- **Objective:** identify real schemas, retrieval behavior, runtime APIs and launch
+  requirements before integration code.
+- **Changes:** `docs/upstream-inspection.md`, linked from architecture. Recorded
+  ontology argument names/bounds, keyword ranking, caller authorization, sync
+  semantics, SQL result/guard gaps, session/event endpoints and no-replay SSE.
+  Inspected installed Omnigent 0.9.0 separately from current 0.28.0.dev0 source.
+- **Validation:** source reads and `rg`; installed package metadata and CLI help;
+  Python assertion of six SDK method names; `make check` (13 local links across
+  11 files, whitespace clean). Initial assertion caught an incorrect `send_event`
+  name; corrected it to source-backed `post_event`, then all six assertions passed.
+  `omnigent agent --help` failed because that subcommand does not exist; documented
+  supported server `--agent PATH` instead. No error concealed as successful startup.
+- **Findings:** `codex` uses app-server/dynamic tools in both inspected versions;
+  installed native-tool guard coverage must be tested. The ontology demo launcher
+  requires Git-tracked config files, which source archives do not provide.
+- **Tests:** source/CLI checks only; live MCP and runtime events still unverified.
+- **Limitations:** no authentication test, model call, SQL execution or server yet.
+  Gate 1 pending. No dependency frozen and no global tools upgraded.
+- **Next:** M1.02 build the exact ontology source and verify isolated server
+  availability, documenting any required archive-launch adaptation.
