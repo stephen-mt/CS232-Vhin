@@ -6,13 +6,13 @@ A mock or version command never establishes runtime integration. Gate 1 is pendi
 | Integration | State | Evidence / next proof |
 | --- | --- | --- |
 | Repository workflow | Runtime verified | M0.01–M0.03 separately committed, pushed, remote hashes matched |
-| Unity Ontology server | Source inspected | Build/start isolated upstream demo; verify actual readiness |
+| Unity Ontology server | Source inspected | Exact source cloned, Python demo dependencies installed; build/start pending |
 | Retail demo/catalog | Source inspected | Load catalog, source snippets and ontology; inspect real records |
 | Ontology MCP | Source inspected | Discover schemas with MCP client; search and asset lookup with real responses |
-| Omnigent server/session API | Source inspected | Select matching source/install, start isolated state, create/reopen session |
+| Omnigent server/session API | Source inspected | Exact 0.28.0.dev0 source and matching SDKs installed; loopback session proof pending |
 | Codex harness/model | Source inspected | Prove authentication, dynamic tools, native-tool restrictions and continuity |
 | Runtime event stream | Source inspected | Capture public lifecycle/tool/answer events; test errors and persistence |
-| SQL MCP/DuckDB | Source inspected | Execute approved query, denial cases, timeout and output limits |
+| SQL MCP/DuckDB | Source inspected | Upstream engine synthetic Parquet smoke passed; UC authorization, MCP, process timeout and byte limits pending |
 | End-to-end analysis | Planned | One business question grounded in retrieved definition and actual SQL results |
 | PDF/Docling sync | Planned | M3 extraction and source-page provenance through native knowledge sync |
 | UI/chart artifacts | Planned | M2/M3 live results, validated fields and inspectable sources |
@@ -30,3 +30,5 @@ A mock or version command never establishes runtime integration. Gate 1 is pendi
   boundaries remain unimplemented. Demo security is not a production claim.
 
 Record exact blocker and owner action here when a feasibility experiment fails.
+
+Partial installation and isolated engine results: [feasibility experiments](feasibility.md).

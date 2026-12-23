@@ -102,3 +102,23 @@
   Gate 1 pending. No dependency frozen and no global tools upgraded.
 - **Next:** M1.02 build the exact ontology source and verify isolated server
   availability, documenting any required archive-launch adaptation.
+
+
+## 2026-12-23 — M1.02a: Isolated upstream installation and engine smoke
+
+- **Objective:** resume on the takeover VM from the existing main branch without
+  changing architecture or using a different upstream revision.
+- **Changes:** [feasibility experiments](feasibility.md), reproducible synthetic
+  Parquet/SQL smoke script, and updated evidence matrices.
+- **Validation:** exact upstream checkouts; isolated knowledge demo/RDF environment;
+  locked Omnigent install with matching client/UI SDK; real DuckDB 2.0.1 aggregation,
+  write/multiple-statement/external-file denial and row truncation; verified
+  Omnigent telemetry opt-out prevents creation of the client; `make check`.
+- **Limitations:** the VM has no preinstalled JDK compiler/Docker/buf/Omnigent.
+  Installed a verified JDK locally; SBT initially failed TLS and boot IPC, then
+  began compilation with local CA trust and supported batch settings. First
+  Omnigent server start was blocked by VM review for a telemetry/config request;
+  opt-out was verified before any follow-up. Neither model nor catalog/server
+  integration is declared verified. Gate 1 remains pending.
+- **Next:** complete isolated UC build and startup; verify loopback Omnigent
+  session operations with telemetry off; record independent outcomes.
