@@ -55,3 +55,32 @@ or telemetry logs are committed. No inference request was made.
 
 Gate 1 remains pending; installation and local synthetic SQL execution are not
 equivalent to live ontology/server/session integration.
+
+## M1.02b — UC build/ready and persisted Omnigent session
+
+Unity Catalog `./build/sbt -batch -mem 3072 -no-colors server/package` completed
+successfully with the pinned source, JDK 21 and verified CA trust. Sbt reported
+123 s for the package task and generated `server/target/classpath`. A subsequent
+upstream `run_demo.sh up --server-only --auth` launched the server and its own
+readiness probe reported **ready** on port 18080. The first demo data-load attempt
+then failed: HTTPX initializes the VM's configured SOCKS proxy and the optional
+`socksio` dependency was absent. Installed socksio 1.0.0 in both isolated Python
+environments (not a global install); HTTPX client initialization passed. Catalog
+load/sync/MCP authorization are separate tests.
+
+Omnigent: loopback-only startup returned HTTP 200 on `/v1/info` and `/v1/agents`
+with opt-out enabled. Registered a synthetic Codex-harness agent, created an idle
+session with the matching typed SDK, stopped/restarted the real server against
+the same isolated SQLite DB, and fetched the same session ID/title plus its
+empty items page. The following reproducible script independently repeated
+those assertions:
+
+```bash
+.local/omnigent/.venv/bin/python scripts/smoke_omnigent_sessions.py
+```
+
+The script opts out of telemetry and updates, checks that telemetry creates no
+client, uses a fresh ignored state/config directory and never invokes a model.
+Session persistence is verified for metadata; multi-turn message history,
+runner attachment, SSE, model authentication, and effective tool denials still
+need live tests. No custom session database was introduced.

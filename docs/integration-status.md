@@ -6,10 +6,10 @@ A mock or version command never establishes runtime integration. Gate 1 is pendi
 | Integration | State | Evidence / next proof |
 | --- | --- | --- |
 | Repository workflow | Runtime verified | M0.01–M0.03 separately committed, pushed, remote hashes matched |
-| Unity Ontology server | Source inspected | Exact source cloned, Python demo dependencies installed; build/start pending |
+| Unity Ontology server | Runtime verified | Exact source packaged; isolated authorized JVM demo server readiness passed; catalog load separate |
 | Retail demo/catalog | Source inspected | Load catalog, source snippets and ontology; inspect real records |
 | Ontology MCP | Source inspected | Discover schemas with MCP client; search and asset lookup with real responses |
-| Omnigent server/session API | Source inspected | Exact 0.28.0.dev0 source and matching SDKs installed; loopback session proof pending |
+| Omnigent server/session API | Runtime verified | Loopback info/agents 200, typed create/get/list-items after real server restart; no inference |
 | Codex harness/model | Source inspected | Prove authentication, dynamic tools, native-tool restrictions and continuity |
 | Runtime event stream | Source inspected | Capture public lifecycle/tool/answer events; test errors and persistence |
 | SQL MCP/DuckDB | Source inspected | Upstream engine synthetic Parquet smoke passed; UC authorization, MCP, process timeout and byte limits pending |

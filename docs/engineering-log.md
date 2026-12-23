@@ -122,3 +122,22 @@
   integration is declared verified. Gate 1 remains pending.
 - **Next:** complete isolated UC build and startup; verify loopback Omnigent
   session operations with telemetry off; record independent outcomes.
+
+
+## 2026-12-23 — M1.02b: Upstream runtime startup and session persistence
+
+- **Objective:** establish real upstream server readiness and durable session
+  metadata across a restart, without starting inference.
+- **Changes:** reproducible isolated Omnigent session smoke script and runtime
+  evidence in [feasibility experiments](feasibility.md).
+- **Validation:** UC sbt server/package exited 0 (123 s; classpath generated);
+  authorized upstream demo JVM reported readiness on port 18080.
+  Omnigent with verified telemetry opt-out returned HTTP 200 for info/agents,
+  created a registered Codex-harness session via SDK, restarted and fetched
+  same ID/title and empty items. Reproducible script independently passed.
+  First UC demo data load failed with HTTPX SOCKS dependency missing; socksio
+  1.0.0 installed locally, HTTPX initialization passed. `make check`.
+- **Limitations:** no end-to-end UC data/MCP proof yet; no model call or agent
+  tools, multi-turn messages, SSE or runtime enforcement tested. Gate 1 pending.
+- **Next:** complete demo data and native ontology MCP proof; then model
+  authentication and real tool/event checks.
