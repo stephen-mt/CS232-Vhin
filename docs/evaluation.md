@@ -66,3 +66,10 @@ and SHA-256 matched the GitHub release metadata; extracted paths, loader, versio
 and absent-device failure verified. Both merged and CPU Compose configs validated
 with v2.39.4. VM lacks a GPU and Docker Engine; actual CUDA inference, offload
 count, VRAM, throughput and integrated agent acceptance remain unverified.
+
+Native Docker build on the owner's machine completed Unity Catalog, Vhin's web
+bundle and the CPU model image, then failed at Omnigent's optional web SPA build
+(Node missing in the Python stage). Set upstream `OMNIGENT_SKIP_WEB_UI=true`
+for installation; fresh checkout and exact `uv sync --locked --no-dev` passed,
+and the headless server created/reopened a persisted session across restart.
+Full Docker rebuild and inference remain to be confirmed on the host.

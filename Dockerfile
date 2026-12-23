@@ -45,11 +45,12 @@ RUN git init .local/unitycatalog \
        ./build/sbt -batch -mem 3072 -no-colors server/package
 
 # Native Omnigent + its SDK use the exact upstream lock and source revision.
+# Its optional web SPA is not needed: Vhin builds and serves its own frontend.
 RUN git init .local/omnigent \
     && git -C .local/omnigent remote add origin https://github.com/omnigent-ai/omnigent.git \
     && git -C .local/omnigent fetch --depth=1 origin 2f593625cb5b90a39d8558c958d5db1713e0e608 \
     && git -C .local/omnigent checkout --detach FETCH_HEAD \
-    && cd .local/omnigent && uv sync --locked --no-dev
+    && cd .local/omnigent && OMNIGENT_SKIP_WEB_UI=true uv sync --locked --no-dev
 RUN uv pip install --python .local/omnigent/.venv/bin/python --no-deps .local/unitycatalog/ai/knowledge \
     && uv pip install --python .local/omnigent/.venv/bin/python \
        duckdb==2.0.1 python-multipart==0.0.32 socksio==1.0.0
