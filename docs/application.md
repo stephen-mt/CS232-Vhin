@@ -13,7 +13,7 @@ application dependencies in the same isolated Omnigent environment:
 
 ```sh
 uv pip install --python .local/omnigent/.venv/bin/python --no-deps .local/unitycatalog/ai/knowledge
-uv pip install --python .local/omnigent/.venv/bin/python duckdb==2.0.1 pytest==9.2.0 socksio==1.0.0
+uv pip install --python .local/omnigent/.venv/bin/python duckdb==2.0.1 pytest==9.2.0 socksio==1.0.0 python-multipart==0.0.32
 cd frontend && npm ci && npm run build && cd ..
 bash scripts/run_local.sh
 ```
@@ -40,3 +40,44 @@ CPU/25 s wall deadline, DuckDB 1 GB memory, 200 output rows and 256 KiB result
 cap. It accepts a single SELECT, disables external access and spilling, and
 loads only server-authorized, profile-approved local Parquet paths. This is a
 local demo, not a hardened multi-user sandbox.
+
+## M3 PDF evidence and charts
+
+Install Docling in a **separate** local environment (CPU only), so Torch does
+not affect the agent runtime. The tested VM combination was Python 3.12,
+Docling 2.159.2, docling-core 2.110.0, Torch 2.16.0+cpu and torchvision
+0.29.2+cpu. With network access to package/model repositories:
+
+```sh
+uv venv --python 3.12 .local/docling-venv
+uv pip install --python .local/docling-venv/bin/python --index-url https://download.pytorch.org/whl/cpu 'torch==2.16.0+cpu' 'torchvision==0.29.2+cpu'
+uv pip install --python .local/docling-venv/bin/python docling==2.159.2 docling-core==2.110.0 socksio==1.0.0
+.local/docling-venv/bin/docling-tools models download layout tableformer -o .local/docling-models
+```
+
+The worker uses local artifacts, no OCR, no remote services, 20 MiB PDF / 30
+pages, 150 s wall deadline, 2 MiB extracted output. Text and table blocks retain
+native Docling page numbers. The user must review extraction and select a
+readable table; each page syncs as a Unity native snippet with its source URL
+and a RELATED_ASSETS UC table link. Domain membership is native inherited-tag
+behavior, not a separate Vhin index. The original file link opens the actual PDF
+at the cited page; links are local to this running instance.
+
+In **Analyze**, render bar, line, pie, donut, scatter or KPI from a stored SQL
+result; fields and numeric constraints are checked server-side. Table remains
+the original rows. Chart rendering does not invent data or rerun SQL.
+In **Knowledge → Review**, create native DRAFT pages and explicitly confirm
+publication. These human operations use a local operator credential; the model
+adapter has no publication tool.
+
+Run the reproducible full live test (creates synthetic uploads, source and
+published test page in the authorized demo's local state):
+
+```sh
+python3 scripts/generate_demo_pdf.py .local/fixture/retail-policy.pdf
+bash scripts/run_local.sh python3 scripts/smoke_vhin_multimedia.py .local/fixture/retail-policy.pdf
+```
+
+This tests M2/M3 without inference. A mixed natural-language investigation
+through the actual model/Codex harness still requires the missing compatible
+credential and acceptance testing. Avoid real confidential data in the local demo.

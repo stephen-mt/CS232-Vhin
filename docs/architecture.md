@@ -67,9 +67,11 @@ result identity/timing/types and controlled startup file access still need proof
 Its MCP wrapper is a small handwritten protocol loop; prefer the existing MCP SDK
 when adapting it rather than creating another protocol implementation.
 
-**Docling.** Not yet inspected or installed. M3 must verify text/tables, OCR needs,
-layout/page provenance and model-weight terms on a representative PDF. Persist
-parsing errors; never manufacture extracted content. No independent vector index.
+**Docling.** M3 uses the local CPU layout/table pipeline with native page
+provenance, extracts text and tables, records failed extraction, and synchronizes
+reviewed page snippets into Unity with original PDF citation and linked table.
+No OCR or independent vector index. See [local application](application.md) and
+[algorithms](algorithms.md).
 
 ## Lessons from Kur and Elu
 

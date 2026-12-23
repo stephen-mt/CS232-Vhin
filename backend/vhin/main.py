@@ -10,11 +10,13 @@ from unitycatalog.knowledge.errors import KnowledgeApiError
 from omnigent_client import OmnigentError
 from .config import Config
 from .profiles import ProfileInput,ensure_default,save,runtime_name
-from .store import read,records,new_id
-from .ontology import tables,tool
+from .store import read,records,new_id,write
+from .ontology import tables,tool,client
 from .query import execute
 from .ingest import receive,register
 from .sessions import upstream,owned,snapshot,summary,public_event
+from .documents import extract,sync
+from .charts import ChartRequest,chart
 
 def create_app(cfg=None):
     cfg=cfg or Config.load()
@@ -156,6 +158,55 @@ def create_app(cfg=None):
     def list_results(profile_id:str):
         read(cfg.state/"agents",profile_id)
         return [{k:v[k] for k in ("id","sql","row_count","elapsed_ms","created_at")} for v in records(cfg.state/"results") if v["profile_id"]==profile_id]
+    @app.post("/api/charts")
+    def make_chart(body:ChartRequest):return chart(read(cfg.state/"results",body.result_id),body)
+    @app.get("/api/documents")
+    def documents(): return [{k:v for k,v in r.items() if k!="pages"} for r in records(cfg.state/"documents")]
+    @app.get("/api/documents/{ident}")
+    def get_document(ident:str): return read(cfg.state/"documents",ident)
+    @app.get("/api/documents/{ident}/file")
+    def document_file(ident:str):
+        r=read(cfg.state/"documents",ident)
+        return FileResponse(cfg.state/"documents"/ident/"original.pdf",media_type="application/pdf",headers={"Content-Disposition":"inline"})
+    @app.post("/api/documents/upload",status_code=201)
+    async def upload_pdf(file:UploadFile):
+        filename=(file.filename or "document.pdf")[:120]
+        if not filename.lower().endswith(".pdf"):raise ValueError("Only PDFs are supported")
+        ident=new_id(); folder=cfg.state/"documents"/ident;folder.mkdir()
+        path=folder/"original.pdf"
+        try:
+            await receive(file,path)
+            with path.open("rb") as f:
+                if f.read(5)!=b"%PDF-":raise ValueError("Invalid PDF header")
+        except Exception:
+            path.unlink(missing_ok=True); folder.rmdir();raise
+        try:return await asyncio.to_thread(extract,cfg,ident,filename)
+        except ValueError as e:
+            write(cfg.state/"documents"/(ident+".json"),{"id":ident,"filename":filename,"status":"failed","error":str(e),"pages":[]})
+            raise
+    class ReviewPDF(BaseModel):
+        dataset_id:str
+        confirmed:bool=False
+    @app.post("/api/documents/{ident}/sync")
+    def sync_pdf(ident:str,body:ReviewPDF):
+        if not body.confirmed:raise HTTPException(409,"Human review confirmation is required")
+        return sync(cfg,ident,body.dataset_id)
+    class Draft(BaseModel):
+        domain:str=Field(min_length=1,max_length=100)
+        title:str=Field(min_length=1,max_length=120)
+        body:str=Field(min_length=1,max_length=12000)
+    class Confirm(BaseModel): confirmed:bool=False
+    @app.get("/api/knowledge/pages")
+    def pages():return list(client(cfg,True).list_pages())
+    @app.post("/api/knowledge/drafts",status_code=201)
+    def create_draft(body:Draft):
+        return client(cfg,True).create_page(body.domain,body.title,body=body.body,state="DRAFT")
+    @app.post("/api/knowledge/pages/{ident}/publish")
+    def publish(ident:str,body:Confirm):
+        if not body.confirmed:raise HTTPException(409,"Human publication confirmation is required")
+        admin=client(cfg,True); page=admin.get_page(ident)
+        if page.get("state")!="DRAFT":raise HTTPException(409,"Only native DRAFT pages may be published")
+        return admin.update_page(ident,{"state":"PUBLISHED"})
     @app.get("/api/results/{rid}")
     def result(rid:str): return read(cfg.state/"results",rid)
     dist=ROOT/"frontend/dist"

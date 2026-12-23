@@ -203,3 +203,36 @@
   implementation authorized by owner. Single-owner prototype, not multi-user.
 - **Next:** M3 PDF extraction/sync, operator knowledge review, chart rendering
   from saved query results, live import tests.
+
+## 2026-12-23 — M3.01: PDF evidence, chart artifacts and native review
+
+- **Objective:** implement independently testable multimedia features through
+  the owner's requested M3 without a paid or unverified model fallback.
+- **Changes:** offline CPU Docling text/table extraction with actual page
+  provenance; reviewed native per-page source synchronization, dataset link
+  and original PDF endpoint; native DRAFT/PUBLISHED operator lifecycle; chart
+  field/numeric validation against persisted SQL rows; ECharts renderer
+  and PDF/review UI; reproducible standard-library synthetic PDF generator;
+  [algorithms](algorithms.md), [launch](application.md), dependency and evidence docs.
+- **Validation:** Docling 2.159.2 + local Heron/TableFormer weights extracted an
+  initial synthetic two-page PDF including a return-window table. Full live
+  `bash scripts/run_local.sh python3 scripts/smoke_vhin_multimedia.py .local/docling-fixture/retail.pdf`
+  passed; repeated with `python3 scripts/generate_demo_pdf.py .local/docling-fixture/generated.pdf`
+  and the generated PDF, exit 0. Both live launches executed M2 checks, exact
+  SQL-to-chart values, rejected invented chart field, registered/authorized
+  CSV and Parquet, extracted text/table and served original PDF, denied
+  unconfirmed and unauthorized sync, finished native source run, retrieved
+  real page citation. Second run additionally verified approved profile
+  retains the PDF hit, customers-only profile removes orders-linked PDF,
+  DRAFT not returned by analyst search, then PUBLISHED returned after
+  explicit user-review confirmation. Unit tests 5 passed. TypeScript/Vite/
+  ECharts build passed (821.56 kB minified JS; chunk-size warning).
+- **Limitations:** model-driven mixed investigation, Codex runtime tool
+  enforcement, live streamed model events, multi-turn continuity not tested
+  because dedicated compatible credential is missing. Browser visual/
+  interaction QA not performed. OCR/scanned-only PDFs unsupported;
+  single-owner local demo, no production multi-tenant/security claims.
+  Gates 1–3 remain pending formal acceptance; no M4 or release/tag.
+- **Next:** configure owner's permitted free endpoint and verify Codex
+  provider compatibility + native tool enforcement, complete mixed
+  investigations and browser QA, review gate acceptance before M4.
