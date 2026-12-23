@@ -23,3 +23,25 @@
   this checkpoint's push. No dependency, integration, or model access tested.
 - **Next:** inspect Kur, Elu, Unity Ontology and Omnigent source, then record the
   evidence-based scope and architecture (M0.02).
+
+## 2026-12-23 — M0.02: Evidence-based scope and architecture
+
+- **Objective:** lock the product boundaries against inspected upstream evidence.
+- **Changes:** README, scope, logical architecture with canonical owners and
+  source snapshot references, and ADR 0001. Studied Kur's documented structure
+  and Elu's semantic releases, hybrid retrieval, agent loop, gateway, conversation
+  types, activity and chart components. No historical code copied or modified.
+- **Evidence:** GitHub commit API and immutable source archives for Kur `c3058d0`,
+  Elu `7630f4e`, Unity Ontology `b71d00c`, Omnigent `2f59362`; official ontology,
+  Omnigent and OpenAI documentation. Inspected actual SQL demo and Codex executor.
+- **Validation:** `git diff --check` passed. Python local Markdown-link check
+  passed (6 links across 4 files); key referenced source paths all exist in
+  downloaded snapshots. Source confirms Codex app-server/dynamic-tools integration
+  and native-tool switches; no live execution is claimed.
+- **Tests:** documentation/source inspection only; application tests not available.
+- **Limitations:** runtime startup, installed-version compatibility, authentication,
+  tool restrictions and event payloads remain untested. Dependency commits are
+  inspection evidence, not verified production pins. Historical reuse licenses
+  unresolved; no reuse dependency introduced.
+- **Next:** M0.03 minimal development commands, configuration example and ignore
+  rules, without speculative application services.
