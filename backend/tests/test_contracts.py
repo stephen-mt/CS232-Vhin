@@ -61,3 +61,23 @@ def test_local_model_endpoint_is_fixed_by_deployment():
     assert local_model_url("http://model:18090/v1",True)=="http://model:18090/v1"
     with pytest.raises(ValueError):local_model_url("http://model:18090/v1")
     with pytest.raises(ValueError):local_model_url("https://example.com/v1",True)
+
+
+def test_chart_artifact_is_scoped_and_resolved(tmp_path):
+    from types import SimpleNamespace
+    from vhin.store import write,read
+    from vhin.charts import create_artifact,ChartRequest
+    cfg=SimpleNamespace(state=tmp_path)
+    rid="a"*32
+    pid="b"*32
+    result={"id":rid,"profile_id":pid,"columns":["channel","n"],"rows":[["web",3],["store",2]],"truncated":False}
+    write(tmp_path/"results"/(rid+".json"),result)
+    request=ChartRequest(result_id=rid,kind="bar",x="channel",y="n")
+    with pytest.raises(ValueError):create_artifact(cfg,"c"*32,request)
+    artifact=create_artifact(cfg,pid,request)
+    assert read(tmp_path/"charts",artifact["id"])==artifact
+    assert artifact["values"]==[{"label":"web","value":3},{"label":"store","value":2}]
+    event={"type":"function_call_output","output":{"chart_id":artifact["id"],"result_id":rid}}
+    assert public_item(event,cfg,pid)["chart_id"]==artifact["id"]
+    assert public_item(event,cfg,"c"*32)["chart_id"] is None
+    assert public_item({**event,"output":{**event["output"],"result_id":"d"*32}},cfg,pid)["chart_id"] is None

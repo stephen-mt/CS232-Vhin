@@ -70,5 +70,5 @@ class Config:
         return token
 
     def ensure(self):
-        for folder in ("agents","bundles","results","uploads","documents"):
+        for folder in ("agents","bundles","results","charts","uploads","documents"):
             (self.state/folder).mkdir(parents=True,exist_ok=True)

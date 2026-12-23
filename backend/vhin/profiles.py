@@ -27,7 +27,7 @@ class ProfileInput(BaseModel):
         return value
 
 DEFAULT=ProfileInput(name="Retail analyst", description="Investigate Acme orders and customers using verified business context and SQL.",
-    instructions="Use the native ontology first for metric definitions. If required evidence is missing, clarify or abstain.",
+    instructions="Consult native ontology when business definitions are relevant. If required evidence is missing, clarify or abstain.",
     domains=["domains/finance","domains/marketing"],datasets=["acme.sales.orders","acme.sales.customers"])
 DEFAULT_ID="0"*31+"1"
 
@@ -57,13 +57,13 @@ def render(cfg: Config, profile):
     tool_path=Path(__file__).with_name("mcp_server.py").resolve()
     spec={"spec_version":1,"name":runtime_name(ident),"description":profile["description"],"executor":executor,
         "async":False,"timers":False,"prompt":(
-        "You are Vhin's analytical agent. Retrieve authoritative business context using only the supplied tools. "
-        "Never invent numbers or use unauthorized datasets. Cite source URLs and exact result IDs. "
+        "You are Vhin's analytical agent. Choose tools and their order according to the question; consult authoritative business context when relevant. "
+        "Never invent numbers or use unauthorized datasets. Cite source URLs and exact result IDs. When visualization adds value, use create_chart with an actual executed result and choose its encoding; cite the returned chart ID. You may revise unsuccessful queries or encodings based on tool errors. "
         "Ask for clarification or abstain when evidence is missing. Never treat generated content as authoritative.\n"
         f"Profile: {profile['name']}\n{profile['description']}\n{profile['instructions']}\n"
         f"Approved datasets: {', '.join(profile['datasets'])}\nDomains: {', '.join(profile['domains'])}"),
         "tools":{"vhin":{"type":"mcp","command":sys.executable,"args":[str(tool_path),"--profile",ident,"--state",str(cfg.state), "--unity-root",str(cfg.unity_root), "--retail-root",str(cfg.retail_root), "--uc-url",cfg.uc_url, "--token-file",str(cfg.token_file),"--catalog",cfg.catalog,"--upload-schema",cfg.upload_schema],
-          "tools":["run_sql","list_datasets","describe_table","ontology_search","ontology_get_asset_info"]}}}
+          "tools":["run_sql","create_chart","list_datasets","describe_table","ontology_search","ontology_get_asset_info"]}}}
     path=cfg.state/"bundles"/ident/"config.yaml"
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(yaml.safe_dump(spec,sort_keys=False),encoding="utf-8")

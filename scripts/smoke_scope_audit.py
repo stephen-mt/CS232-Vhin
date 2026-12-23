@@ -48,6 +48,18 @@ async def run():
                 assert not detail.isError and payload(detail)["body"].endswith("verified body"),detail
                 denied=await s.call_tool("ontology_get_asset_info",{"asset_type":"knowledge_page","asset_id":pages[1]["name"]})
                 assert denied.isError,denied
+                result=await s.call_tool("run_sql",{"sql":"SELECT count(*) AS n FROM acme.sales.orders"})
+                assert not result.isError,result
+                rid=payload(result)["id"]
+                visual=await s.call_tool("create_chart",{"result_id":rid,"kind":"kpi","y":"n"})
+                assert not visual.isError,visual
+                artifact=call("/charts/"+payload(visual)["chart_id"])
+                assert artifact["profile_id"]==p["id"] and artifact["values"]==[{"label":"n","value":5000}],artifact
+                other=next(x for x in call("/agents") if x["name"]=="Retail analyst")
+                foreign=call("/query",{"profile_id":other["id"],"sql":"SELECT count(*) AS n FROM acme.sales.orders"})
+                denied_chart=await s.call_tool("create_chart",{"result_id":foreign["id"],"kind":"kpi","y":"n"})
+                assert denied_chart.isError,denied_chart
+                print("PASS: actual MCP SQL-to-chart artifact and cross-profile denial",flush=True)
                 print("PASS: native page hydration, profile-filtered links, direct scoped MCP lookup and denial")
     finally:
         for page in pages:admin.delete_page(page["name"])

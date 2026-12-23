@@ -7,10 +7,10 @@ import {CanvasRenderer} from 'echarts/renderers'
 import {api,post,display,type Dataset,type Domain,type Health,type Result} from './api'
 echarts.use([BarChart,LineChart,PieChart,ScatterChart,GridComponent,TooltipComponent,LegendComponent,CanvasRenderer])
 type ChartKind='bar'|'line'|'pie'|'donut'|'scatter'|'kpi'
-type ChartData={kind:ChartKind,result_id:string,x:string|null,y:string,values:{label:string|number,value:number}[],truncated:boolean}
-export function ChartView({result}:{result:Result}){
- const [kind,setKind]=useState<ChartKind>('bar'),[x,setX]=useState(result.columns[0]||''),[y,setY]=useState(result.columns[1]||result.columns[0]||'')
- const [data,setData]=useState<ChartData|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+export type ChartData={id:string,profile_id:string,kind:ChartKind,result_id:string,x:string|null,y:string,values:{label:string|number,value:number}[],truncated:boolean}
+export function ChartView({result,initial}:{result:Result,initial?:ChartData|null}){
+ const [kind,setKind]=useState<ChartKind>(initial?.kind||'bar'),[x,setX]=useState(initial?.x||result.columns[0]||''),[y,setY]=useState(initial?.y||result.columns[1]||result.columns[0]||'')
+ const [data,setData]=useState<ChartData|null>(initial||null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const ref=useRef<HTMLDivElement>(null)
  useEffect(()=>{if(!ref.current||!data||data.kind==='kpi')return
   const instance=echarts.init(ref.current)
@@ -26,7 +26,7 @@ export function ChartView({result}:{result:Result}){
   <div className="chart-inputs"><label>Chart<select value={kind} onChange={e=>{setKind(e.target.value as ChartKind);setData(null)}}>{(['bar','line','pie','donut','scatter','kpi'] as const).map(k=><option value={k} key={k}>{k.toUpperCase()}</option>)}</select></label>{kind!=='kpi'&&<label>X field<select value={x} onChange={e=>{setX(e.target.value);setData(null)}}>{result.columns.map(c=><option key={c}>{c}</option>)}</select></label>}<label>Y field<select value={y} onChange={e=>{setY(e.target.value);setData(null)}}>{result.columns.map(c=><option key={c}>{c}</option>)}</select></label><button className="secondary" disabled={busy} onClick={create}>{busy?'Validating…':'Render'}</button></div>
   {error&&<p className="notice" role="alert">{error}</p>}
   {data&&(data.kind==='kpi'?<div className="kpi"><span>{data.y}</span><strong>{new Intl.NumberFormat().format(data.values[0].value)}</strong></div>:<div className="chart-canvas" ref={ref} role="img" aria-label={data.kind+' chart of '+data.y+' by '+data.x}/>)}
-  {data&&<div className="result-footer">Source: result {data.result_id.slice(0,10)}{data.truncated?' · plotted returned rows only':''}</div>}
+  {data&&<div className="result-footer">Chart {data.id.slice(0,10)} · source result {data.result_id.slice(0,10)}{data.truncated?' · plotted returned rows only':''}</div>}
  </div>
 }
 type Doc={id:string,filename:string,status:string,extraction_status?:string,page_count?:number,pages?:{page:number,blocks:{kind:string,text:string}[]}[],source?:string,dataset_id?:string,error?:string}

@@ -38,6 +38,15 @@ def public_item(item,cfg=None,profile_id=None):
                 saved=read(cfg.state/"results",value["id"])
                 if saved["profile_id"]==profile_id:rid=saved["id"]
             except (KeyError,ValueError):pass
+        cid=None
+        if cfg and profile_id and value and isinstance(value.get("chart_id"),str):
+            try:
+                artifact=read(cfg.state/"charts",value["chart_id"])
+                result=read(cfg.state/"results",artifact["result_id"])
+                if artifact["profile_id"]==result["profile_id"]==profile_id and artifact["result_id"]==value.get("result_id"):
+                    cid=artifact["id"]
+                    rid=result["id"]
+            except (KeyError,ValueError):pass
         sources=[]
         hits=(value.get("results",[]) if value else [])
         if value and value.get("kind") in {"page","snippet"}:hits=[value]
@@ -53,7 +62,7 @@ def public_item(item,cfg=None,profile_id=None):
                         if parts.scheme in {"http","https"} and parts.hostname and not parts.username and not parts.password:
                             cite={"title":str(h.get("title") or "Unity source")[:200],"url":url}
                             if cite not in sources:sources.append(cite)
-        return {**common,"call_id":item.get("call_id"),"result_id":rid,"sources":sources[:20]}
+        return {**common,"call_id":item.get("call_id"),"result_id":rid,"chart_id":cid,"sources":sources[:20]}
     if kind=="error": return {**common,"text":"The upstream execution reported an error."}
     return None
 

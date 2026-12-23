@@ -18,7 +18,7 @@ from .query import execute
 from .ingest import receive,register
 from .sessions import upstream,owned,snapshot,summary,public_event
 from .documents import extract,sync
-from .charts import ChartRequest,chart
+from .charts import ChartRequest,create_artifact
 
 async def model_ready(cfg):
     if not cfg.inference or cfg.provider!="vhin-local" or not cfg.model_url:return False
@@ -214,9 +214,13 @@ def create_app(cfg=None):
     @app.get("/api/results")
     def list_results(profile_id:str):
         read(cfg.state/"agents",profile_id)
-        return [{k:v[k] for k in ("id","sql","row_count","elapsed_ms","created_at")} for v in records(cfg.state/"results") if v["profile_id"]==profile_id]
+        return [{k:v[k] for k in ("id","sql","row_count","elapsed_ms","created_at")} for v in sorted(records(cfg.state/"results"),key=lambda v:v["created_at"]) if v["profile_id"]==profile_id]
     @app.post("/api/charts")
-    def make_chart(body:ChartRequest):return chart(read(cfg.state/"results",body.result_id),body)
+    def make_chart(body:ChartRequest):
+        result=read(cfg.state/"results",body.result_id)
+        return create_artifact(cfg,result["profile_id"],body)
+    @app.get("/api/charts/{cid}")
+    def get_chart(cid:str):return read(cfg.state/"charts",cid)
     @app.get("/api/documents")
     def documents(): return [{k:v for k,v in r.items() if k!="pages"} for r in records(cfg.state/"documents")]
     @app.get("/api/documents/{ident}")

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start real upstream services and Vhin in isolated local state.
-# Prerequisites: exact upstream checkouts/environments from docs/feasibility.md.
+# Prerequisites: exact upstream checkouts/environments from docs/deployment.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
@@ -108,6 +108,23 @@ for _ in $(seq 1 45); do
   kill -0 "$omni_pid" || exit 1; sleep 1
 done
 curl -fsS "$VHIN_OMNI_URL/v1/info" >/dev/null
+# Refresh persisted user registrations after tool/model changes. Native
+# reinstallation preserves agent identity and updates the generated bundle.
+"$PY" - <<'PYREG'
+import asyncio
+from vhin.config import Config
+from vhin.store import records
+from vhin.profiles import install,runtime_name
+from vhin.sessions import upstream
+async def refresh():
+    cfg=Config.load()
+    async with upstream(cfg) as c:
+        users={a.name for a in await c.sessions.list_registered_agents() if a.source=="user"}
+    for profile in records(cfg.state/"agents"):
+        if runtime_name(profile["id"]) in users:
+            await install(cfg,profile)
+asyncio.run(refresh())
+PYREG
 if [[ "${VHIN_ENABLE_INFERENCE:-0}" == 1 ]]; then
     echo "Starting isolated Omnigent host..."
     (cd "$VHIN_STATE/runtime-workspace"; run_omni host --server "$VHIN_OMNI_URL" --non-interactive --no-open) > "$VHIN_STATE/omni-host.log" 2>&1 &

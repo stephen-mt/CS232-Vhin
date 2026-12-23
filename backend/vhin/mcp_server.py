@@ -3,12 +3,14 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import Literal
 from dataclasses import replace
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from mcp.server.fastmcp import FastMCP
 from vhin.config import Config
 from vhin.store import read
 from vhin.query import execute
+from vhin.charts import ChartRequest, create_artifact
 from vhin.ontology import tables,tool
 from vhin.knowledge import search, page_detail, effective_scope, scoped_results
 
@@ -20,6 +22,12 @@ def make_server(cfg,profile):
     def run_sql(sql:str)->dict:
         """Execute a single read-only analytical SELECT using only approved datasets."""
         return execute(cfg,profile,sql)
+
+    @server.tool()
+    def create_chart(result_id:str,kind:Literal["bar","line","pie","donut","scatter","kpi"],y:str,x:str|None=None)->dict:
+        """Create an inspectable chart from a previously executed result. Choose real column names; aggregate in SQL when needed. For KPI omit X."""
+        artifact=create_artifact(cfg,profile["id"],ChartRequest(result_id=result_id,kind=kind,x=x,y=y))
+        return {"chart_id":artifact["id"],"result_id":artifact["result_id"],"kind":kind,"x":x,"y":y}
 
     @server.tool()
     def list_datasets()->list[dict]:

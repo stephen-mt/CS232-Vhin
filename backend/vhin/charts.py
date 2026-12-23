@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from typing import Literal
 from pydantic import BaseModel
+from .store import new_id, read, write
 
 class ChartRequest(BaseModel):
     result_id:str
@@ -34,3 +35,13 @@ def chart(data:dict,request:ChartRequest):
         if request.kind in {"pie","donut"} and len({str(row[xi]) for row in rows})!=len(rows):raise ValueError("Pie/donut requires one row per category; use SQL GROUP BY")
         values=[{"label":row[xi],"value":row[yi]} for row in rows]
     return {"kind":request.kind,"result_id":data["id"],"x":request.x,"y":request.y,"values":values,"truncated":data["truncated"]}
+
+
+def create_artifact(cfg, profile_id: str, request: ChartRequest):
+    """Persist a validated visualization of an actual result in the caller's scope."""
+    data = read(cfg.state/"results", request.result_id)
+    if data["profile_id"] != profile_id:
+        raise ValueError("Result does not belong to this agent profile")
+    artifact = {"id": new_id(), "profile_id": profile_id, **chart(data, request)}
+    write(cfg.state/"charts"/(artifact["id"]+".json"), artifact)
+    return artifact
