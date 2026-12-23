@@ -163,3 +163,18 @@
   Gate 1 remains pending. No M2/M3 work is claimed or gate skipped.
 - **Next:** native ontology page lifecycle/RDF proof, model/harness selection
   and real tool/event/turn testing; Gate 1 review before M2.
+
+## 2026-12-23 — M1.05a: Free-provider compatibility probe
+
+- **Objective:** investigate the owner's preference for a free inference
+  endpoint without changing the locked harness or spending money.
+- **Changes:** candidate Groq standalone Responses probe, credential-free
+  environment template and [feasibility experiments](feasibility.md).
+- **Validation:** inspected official Groq Responses/limits docs and pinned
+  Omnigent provider routing; Python compile, default no-network probe, and
+  absence-of-key failure checked. `make check`.
+- **Limitations:** provider's Responses interface is beta and omits fields
+  that Codex may require. No key is present in this VM, no external inference
+  request was made, no paid fallback or harness change authorized/implemented.
+- **Next:** owner selects free-plan credential route; run actual probe then
+  end-to-end Codex tool turn and gate checks. Gate 1 pending.

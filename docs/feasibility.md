@@ -130,3 +130,40 @@ credentials or invoke an unrelated provider to claim Gate 1.
 Gate 1 is **not passed** until the actual model/harness, tool restrictions,
 public events, persisted turns, and end-to-end grounded answer all pass and
 the owner approves the gate.
+
+## M1.05a — proposed no-cost inference route (not verified)
+
+Owner prefers a free model endpoint. Groq is the first candidate, not a frozen
+dependency. Its [Responses API](https://console.groq.com/docs/responses-api)
+is beta and covers function calling but lacks some OpenAI request fields
+(including previous_response_id, store, include and prompt_cache_key at the
+time of inspection). Its [rate limits](https://console.groq.com/docs/rate-limits)
+list a Free Plan for openai/gpt-oss-20b and 120b; the owner's individual
+organization limits and plan must be checked before sending a request.
+The pinned Omnigent source configures Groq as chat wire by default, but
+`_provider_codex_config_overrides` emits Responses for Codex >=0.137.
+This combination therefore needs real compatibility evidence, not a blind
+provider switch. Do not implement an API protocol translator or another harness.
+
+The credential-free command performs no network calls:
+
+```bash
+python scripts/probe_groq_responses.py
+```
+
+The owner can create a key using the Groq console while remaining on the Free
+Plan, then export `GROQ_API_KEY` in their own terminal via a secure input method.
+Never paste it into Git, this documentation, or chat. After checking the plan,
+explicitly issue the following two synthetic requests (no real Vhin data):
+
+```bash
+python scripts/probe_groq_responses.py --run
+```
+
+The probe tests function-call output and an SSE follow-up without relying on
+previous_response_id. It never prints raw model output, reasoning, or keys,
+and does not retry or switch to a paid fallback. It is not a Codex protocol
+conformance test. On this VM GROQ_API_KEY is absent; only the no-network
+and missing-key behavior was tested. If the real probe or Codex fails, stop
+and obtain owner approval before selecting another **existing** Omnigent
+harness (such as openai-agents) that matches the provider's transport.
