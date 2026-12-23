@@ -57,14 +57,16 @@ uv pip install --python .local/docling-venv/bin/python docling==2.159.2 docling-
 
 The worker uses local artifacts, no OCR, no remote services, 20 MiB PDF / 30
 pages, 150 s wall deadline, 2 MiB extracted output. Text and table blocks retain
-native Docling page numbers. The user must review extraction and select a
+native Docling page numbers. Nonempty blocks without exactly one valid page
+are rejected rather than duplicated across citations. The user must review extraction and select a
 readable table; each page syncs as a Unity native snippet with its source URL
 and a RELATED_ASSETS UC table link. Domain membership is native inherited-tag
 behavior, not a separate Vhin index. The original file link opens the actual PDF
 at the cited page; links are local to this running instance.
 
 In **Analyze**, render bar, line, pie, donut, scatter or KPI from a stored SQL
-result; fields and numeric constraints are checked server-side. Table remains
+result; fields and numeric constraints are checked server-side. Pie/donut
+requires a complete result with one row per category (aggregate in SQL). Table remains
 the original rows. Chart rendering does not invent data or rerun SQL.
 In **Knowledge → Review**, create native DRAFT pages and explicitly confirm
 publication. These human operations use a local operator credential; the model

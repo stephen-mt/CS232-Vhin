@@ -3,6 +3,14 @@ from __future__ import annotations
 import json,sys
 from pathlib import Path
 
+def page_for_block(provenance):
+    """Do not invent a single-page citation for a cross-page or unlocated block."""
+    pages={prov.page_no for prov in provenance}
+    if len(pages)!=1:raise ValueError("A nonempty PDF block has ambiguous page provenance; split or review the original PDF")
+    page=pages.pop()
+    if not isinstance(page,int) or page<1:raise ValueError("Invalid native PDF page number")
+    return page
+
 def main():
     pdf,artifacts,output=map(Path,sys.argv[1:4])
     from docling.datamodel.base_models import InputFormat
@@ -18,12 +26,12 @@ def main():
     by_page={}
     for item,_ in doc.iterate_items():
         if not isinstance(item,(TextItem,TableItem)):continue
-        if not item.prov:continue
         text=item.export_to_markdown(doc=doc) if isinstance(item,TableItem) else item.text
         if not text or not text.strip():continue
         if len(text)>20000:raise ValueError("Extracted block exceeds 20,000 characters")
-        for p in sorted({prov.page_no for prov in item.prov}):
-            by_page.setdefault(p,[]).append({"kind":"table" if isinstance(item,TableItem) else "text","text":text})
+        p=page_for_block(item.prov)
+        if p not in doc.pages:raise ValueError("PDF block refers to a missing page")
+        by_page.setdefault(p,[]).append({"kind":"table" if isinstance(item,TableItem) else "text","text":text})
     pages=[{"page":int(n),"blocks":blocks} for n,blocks in sorted(by_page.items())]
     if not pages: raise ValueError("No text with page provenance. Scanned-only files require OCR and are unsupported.")
     data={"status":str(result.status.value),"page_count":len(doc.pages),"pages":pages}

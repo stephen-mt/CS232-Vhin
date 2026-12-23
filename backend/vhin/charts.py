@@ -27,7 +27,10 @@ def chart(data:dict,request:ChartRequest):
         xi=index(request.x)
         if xi==yi:raise ValueError("Choose different X and Y fields")
         if request.kind=="scatter" and any(not numeric(row[xi]) for row in rows):raise ValueError("Scatter X must be numeric")
-        if request.kind in {"pie","donut"} and (any(row[yi]<0 for row in rows) or sum(row[yi] for row in rows)<=0):raise ValueError("Pie values must be nonnegative with positive sum")
+        if request.kind in {"pie","donut"}:
+            if data["truncated"]:raise ValueError("Pie/donut requires a complete result; aggregate the full dataset in SQL first")
+            if any(row[yi]<0 for row in rows) or sum(row[yi] for row in rows)<=0:raise ValueError("Pie values must be nonnegative with positive sum")
         if any(not isinstance(row[xi],(str,int,float,bool)) or isinstance(row[xi],float) and not math.isfinite(row[xi]) for row in rows):raise ValueError("X must contain scalar non-null values")
+        if request.kind in {"pie","donut"} and len({str(row[xi]) for row in rows})!=len(rows):raise ValueError("Pie/donut requires one row per category; use SQL GROUP BY")
         values=[{"label":row[xi],"value":row[yi]} for row in rows]
     return {"kind":request.kind,"result_id":data["id"],"x":request.x,"y":request.y,"values":values,"truncated":data["truncated"]}

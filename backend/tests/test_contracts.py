@@ -37,3 +37,19 @@ def test_public_results_reference_only_persisted_profile_artifact(tmp_path):
     assert public_item(event,SimpleNamespace(state=tmp_path),"b"*32)["result_id"]==rid
     assert public_item(event,SimpleNamespace(state=tmp_path),"c"*32)["result_id"] is None
     assert public_item(event)["result_id"] is None
+
+
+def test_pdf_provenance_ambiguous_blocks_rejected():
+    from types import SimpleNamespace
+    from vhin.docling_worker import page_for_block
+    assert page_for_block([SimpleNamespace(page_no=2),SimpleNamespace(page_no=2)])==2
+    with pytest.raises(ValueError):page_for_block([])
+    with pytest.raises(ValueError):page_for_block([SimpleNamespace(page_no=1),SimpleNamespace(page_no=2)])
+
+def test_pie_requires_complete_grouped_data():
+    from vhin.charts import chart,ChartRequest
+    data={"id":"x","columns":["channel","count"],"rows":[["online",3],["store",2]],"truncated":False}
+    spec=ChartRequest(result_id="x",kind="pie",x="channel",y="count")
+    assert chart(data,spec)["values"]==[{"label":"online","value":3},{"label":"store","value":2}]
+    with pytest.raises(ValueError):chart({**data,"truncated":True},spec)
+    with pytest.raises(ValueError):chart({**data,"rows":[["online",3],["online",2]]},spec)

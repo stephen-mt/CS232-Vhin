@@ -26,7 +26,9 @@ A mock or version command never establishes runtime integration. Gates 1, 2 and 
 - Ontology is an OSS prototype: keyword retrieval and authorization differ from
   managed products. Feedback is not a durable store. Native DRAFT/PUBLISHED lifecycle and analyst retrieval visibility verified; RDF import remains pending.
 - Native-tool switches exist in source but effective enforcement is unproven.
-- Model endpoint access and authentication have not been tested. Takeover VM has no dedicated model credentials; owner must choose a permitted endpoint before testing model turns.
+- Authenticated local endpoint verified with actual Responses and Chat Completions function calls. VM blocks harness subprocess isolation; owner must run the preflight on a compatible machine. No hosted provider credentials used.
+- Native search returns a bounded top-ten before profile filtering; recall and keyword behavior have not been evaluated. No local reranker.
+- PDF blocks with ambiguous multi-page provenance are refused; scanned-only PDFs and OCR remain unsupported. No arbitrary percentage chart from truncated or ungrouped rows.
 - Demo SQL has useful restrictions, but Vhin's dataset, process, byte and artifact
   boundaries are implemented and basic denials tested. Demo security is not a production claim.
 

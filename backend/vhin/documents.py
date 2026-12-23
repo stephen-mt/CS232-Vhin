@@ -48,7 +48,7 @@ def sync(cfg,ident,dataset_id):
     run=admin.start_run(source)
     run_id=run["run_id"]
     results=admin.merge(source,run_id,items)
-    if len(results)!=len(items) or any(r.get("outcome") not in {"CREATED","REPLACED","UNCHANGED","STALE"} for r in results):
+    if len(results)!=len(items) or any(r.get("outcome") not in {"CREATED","REPLACED","UNCHANGED"} for r in results):
         raise ValueError("Native sync merge failed; run was not finalized")
     finished=admin.finish_run(source,run_id)
     if finished.get("state")!="FINISHED":raise ValueError("Native sync did not finish")

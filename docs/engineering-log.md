@@ -311,3 +311,20 @@
   local model did not substitute for blocked Omnigent execution.
 - **Next:** browser acceptance and actual integrated agent turn on compatible
   owner machine; confirm gates before M4.
+
+## 2026-12-24 — M3 audit.04: Prevent misleading document and chart provenance
+
+- **Changes:** reject nonempty Docling blocks with missing/ambiguous multi-page
+  provenance instead of duplicating a whole block into every cited page.
+  Do not finalize a native sync as successful if an item merge is STALE.
+  Pie/donut charts require complete results and unique category labels;
+  aggregate in SQL rather than inventing a denominator or grouping in UI.
+- **Validation:** 9 backend unit tests passed, including explicit ambiguous
+  provenance, truncated pie and repeated category denial. Actual Docling CPU
+  worker extracted the two-page synthetic fixture under stricter page
+  validation (status success, expected native table). `make check` passed.
+  Full live service regression passed in audit.02; not repeated after this
+  narrower hardening step.
+- **Limits:** OCR, cross-page multi-block citation representation, production
+  authorization and actual integrated model turns remain out of verified
+  scope. No milestone advancement.
