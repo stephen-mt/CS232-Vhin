@@ -1,0 +1,57 @@
+"""Local, single-owner Vhin configuration. No secret is returned by the API."""
+from __future__ import annotations
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+from dataclasses import dataclass
+
+ROOT = Path(__file__).resolve().parents[2]
+
+def local_url(value: str) -> str:
+    u = urlsplit(value)
+    if u.scheme != "http" or u.hostname not in {"localhost", "127.0.0.1"} or u.username or u.password or u.path not in {"", "/"} or u.query or u.fragment:
+        raise ValueError("Service URLs must be plain loopback HTTP origins")
+    return value.rstrip("/")
+
+@dataclass(frozen=True)
+class Config:
+    state: Path
+    unity_root: Path
+    retail_root: Path
+    uc_url: str
+    omni_url: str
+    token_file: Path
+    admin_token_file: Path | None
+    analyst: str
+    inference: bool
+    model: str
+    provider: str
+    docling_python: Path
+    docling_artifacts: Path
+
+    @classmethod
+    def load(cls):
+        state = Path(os.getenv("VHIN_STATE", ROOT/".local/vhin")).resolve()
+        admin = os.getenv("VHIN_UC_ADMIN_TOKEN_FILE")
+        return cls(state, Path(os.getenv("VHIN_UNITY_ROOT",ROOT/".local/unitycatalog")).resolve(),
+            Path(os.getenv("VHIN_RETAIL_ROOT",ROOT/".local/uc-auth-state/retail")).resolve(),
+            local_url(os.getenv("VHIN_UC_URL","http://127.0.0.1:18080")),
+            local_url(os.getenv("VHIN_OMNI_URL","http://127.0.0.1:16767")),
+            Path(os.getenv("VHIN_UC_TOKEN_FILE",ROOT/".local/uc-auth-state/analyst.token")).resolve(),
+            Path(admin).resolve() if admin else None, os.getenv("VHIN_ANALYST","analyst@acme.example"),
+            os.getenv("VHIN_ENABLE_INFERENCE")=="1", os.getenv("VHIN_MODEL","openai/gpt-oss-20b"),
+            os.getenv("VHIN_PROVIDER",""), Path(os.getenv("VHIN_DOCLING_PYTHON",ROOT/".local/docling-venv/bin/python")).absolute(),
+            Path(os.getenv("VHIN_DOCLING_ARTIFACTS",ROOT/".local/docling-models")).resolve())
+
+    def token(self, admin=False):
+        p = self.admin_token_file if admin else self.token_file
+        if not p or not p.is_file():
+            raise ValueError("Required local Unity token file is not configured")
+        token = p.read_text().strip()
+        if not token:
+            raise ValueError("Empty Unity token file")
+        return token
+
+    def ensure(self):
+        for folder in ("agents","bundles","results","uploads","documents"):
+            (self.state/folder).mkdir(parents=True,exist_ok=True)

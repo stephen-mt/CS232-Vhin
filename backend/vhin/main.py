@@ -1,0 +1,168 @@
+"""Vhin's single-owner, loopback-only API; no home-grown session or model engine."""
+import asyncio,json
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse,StreamingResponse,FileResponse
+from fastapi.staticfiles import StaticFiles
+from .config import ROOT
+from pydantic import BaseModel,Field
+from unitycatalog.knowledge.errors import KnowledgeApiError
+from omnigent_client import OmnigentError
+from .config import Config
+from .profiles import ProfileInput,ensure_default,save,runtime_name
+from .store import read,records,new_id
+from .ontology import tables,tool
+from .query import execute
+from .ingest import receive,register
+from .sessions import upstream,owned,snapshot,summary,public_event
+
+def create_app(cfg=None):
+    cfg=cfg or Config.load()
+    @asynccontextmanager
+    async def lifespan(app):
+        cfg.ensure();ensure_default(cfg)
+        yield
+    app=FastAPI(title="Vhin",lifespan=lifespan)
+    # No cross-origin mutation. The dev UI proxies /api; production is same-origin.
+    @app.middleware("http")
+    async def origin_guard(request: Request,call_next):
+        if request.method not in {"GET","HEAD","OPTIONS"}:
+            origin=request.headers.get("origin")
+            if origin and origin not in {"http://localhost:5173","http://127.0.0.1:5173","http://localhost:8000","http://127.0.0.1:8000"}:
+                return JSONResponse({"detail":"Cross-origin writes denied"},status_code=403)
+        return await call_next(request)
+    @app.exception_handler(KeyError)
+    async def key_error(request,e): return JSONResponse({"detail":"Not found"},status_code=404)
+    @app.exception_handler(ValueError)
+    async def value_error(request,e): return JSONResponse({"detail":str(e)[:1000]},status_code=400)
+    @app.exception_handler(KnowledgeApiError)
+    async def knowledge_error(request,e): return JSONResponse({"detail":"Unity Catalog refused the operation"},status_code=e.status if e.status in (400,403,404,409) else 502)
+    @app.exception_handler(OmnigentError)
+    async def omni_error(request,e): return JSONResponse({"detail":"Omnigent request failed; check isolated upstream logs"},status_code=502)
+    @app.get("/api/health")
+    async def health():
+        omni=False; unity=False
+        try:
+            async with upstream(cfg) as c: await c.info();omni=True
+        except Exception: pass
+        try: await asyncio.to_thread(tables,cfg);unity=True
+        except Exception: pass
+        return {"omni":omni,"unity":unity,"inference_enabled":cfg.inference,
+                "model":cfg.model,"admin_configured":bool(cfg.admin_token_file and cfg.admin_token_file.is_file())}
+    @app.get("/api/agents")
+    async def agents():
+        rows=records(cfg.state/"agents")
+        active=set()
+        try:
+            async with upstream(cfg) as c: active={a.name for a in await c.sessions.list_registered_agents()}
+        except Exception: pass
+        return [{**v,"active":runtime_name(v["id"]) in active} for v in rows]
+    @app.post("/api/agents",status_code=201)
+    async def add_agent(body:ProfileInput):
+        available={t["id"] for t in await asyncio.to_thread(tables,cfg)}
+        if not set(body.datasets)<=available: raise HTTPException(403,"Dataset is not authorized")
+        data=save(cfg,body)
+        return {**data,"active":False,"notice":"Saved. Restart Omnigent using generated bundles to register this profile."}
+    @app.get("/api/datasets")
+    def datasets(): return tables(cfg)
+    @app.post("/api/datasets/upload",status_code=201)
+    async def upload_dataset(file:UploadFile):
+        if not cfg.admin_token_file or not cfg.admin_token_file.is_file(): raise HTTPException(409,"Operator Unity admin token is required to register a dataset")
+        label=(file.filename or "dataset")[:120]
+        kind=label.rsplit(".",1)[-1].lower()
+        if kind not in {"csv","parquet"}: raise ValueError("Only CSV and Parquet are supported")
+        ident=new_id();folder=cfg.state/"uploads"/ident;folder.mkdir()
+        path=folder/("input."+kind)
+        await receive(file,path)
+        try:return await asyncio.to_thread(register,cfg,ident,folder,kind,label)
+        finally:path.unlink(missing_ok=True)
+    @app.get("/api/knowledge/domains")
+    async def domains(): return await tool(cfg,"ontology_list_domains",{})
+    @app.get("/api/knowledge/search")
+    async def search(q:str):
+        if not 1<=len(q)<=200: raise ValueError("Query must be 1–200 characters")
+        return await tool(cfg,"ontology_search",{"search_query":q,"max_results":10})
+    class CreateSession(BaseModel):
+        profile_id:str
+        title:str=Field(default="New analysis",max_length=120)
+    @app.get("/api/sessions")
+    async def sessions():
+        async with upstream(cfg) as c:
+            rows=await c.sessions.list(limit=100)
+            known={r["id"] for r in records(cfg.state/"agents")}
+            return [summary(x) for x in rows if x.labels.get("vhin_profile") in known]
+    @app.post("/api/sessions",status_code=201)
+    async def new_session(body:CreateSession):
+        read(cfg.state/"agents",body.profile_id)
+        async with upstream(cfg) as c:
+            agent=next((a for a in await c.sessions.list_registered_agents() if a.name==runtime_name(body.profile_id) and a.harness=="codex"),None)
+            if not agent: raise HTTPException(409,"Profile is not registered; restart Omnigent")
+            s=await c.sessions.create_from_agent_id(agent.id,title=body.title,labels={"vhin_profile":body.profile_id})
+            return summary(s)
+    @app.get("/api/sessions/{sid}")
+    async def get_session(sid:str):
+        async with upstream(cfg) as c:return await snapshot(cfg,c,sid)
+    class Turn(BaseModel): text:str=Field(min_length=1,max_length=12000)
+    @app.post("/api/sessions/{sid}/turn")
+    async def send_turn(sid:str,body:Turn):
+        if not cfg.inference: raise HTTPException(409,"Inference is disabled until owner verifies model and harness restrictions")
+        async with upstream(cfg) as c:
+            s=await owned(cfg,c,sid)
+            if s.status!="idle": raise HTTPException(409,"Session is not idle")
+            if not s.runner_id:
+                runner=await c.sessions.resolve_online_runner(harness="codex")
+                if not runner: raise HTTPException(409,"No verified Codex runner online")
+                await c.sessions.bind_runner(sid,runner_id=runner)
+            return await c.sessions.post_event(sid,{"type":"message","data":{"role":"user","content":[{"type":"input_text","text":body.text}]}})
+    @app.post("/api/sessions/{sid}/cancel")
+    async def cancel(sid:str):
+        async with upstream(cfg) as c:
+            await owned(cfg,c,sid);await c.sessions.interrupt(sid)
+        return {"requested":True}
+    @app.get("/api/sessions/{sid}/events")
+    async def events(sid:str,request:Request):
+        async with upstream(cfg) as c: await owned(cfg,c,sid)
+        async def stream():
+            try:
+                async with upstream(cfg) as c:
+                    # Reconcile durable snapshot after connecting; live SSE has no replay.
+                    opened=asyncio.Event()
+                    async def consume(queue):
+                        async for e in c.sessions.stream(sid,opened=opened):
+                            v=public_event(e)
+                            if v: await queue.put(v)
+                    q=asyncio.Queue(maxsize=128);task=asyncio.create_task(consume(q))
+                    try:
+                        await asyncio.wait_for(opened.wait(),10)
+                        yield "data: "+json.dumps({"type":"snapshot","session":await snapshot(cfg,c,sid)})+"\n\n"
+                        while not await request.is_disconnected():
+                            try: v=await asyncio.wait_for(q.get(),15)
+                            except asyncio.TimeoutError:
+                                if task.done(): break
+                                yield ": heartbeat\n\n";continue
+                            if v["type"]=="refresh":v={"type":"snapshot","session":await snapshot(cfg,c,sid)}
+                            yield "data: "+json.dumps(v)+"\n\n"
+                    finally:
+                        task.cancel();await asyncio.gather(task,return_exceptions=True)
+            except Exception:
+                yield 'data: {"type":"disconnected"}\n\n'
+        return StreamingResponse(stream(),media_type="text/event-stream",headers={"Cache-Control":"no-store","X-Accel-Buffering":"no"})
+    class Query(BaseModel):
+        profile_id:str
+        sql:str=Field(min_length=1,max_length=12000)
+    @app.post("/api/query")
+    def query(body:Query):return execute(cfg,read(cfg.state/"agents",body.profile_id),body.sql)
+    @app.get("/api/results")
+    def list_results(profile_id:str):
+        read(cfg.state/"agents",profile_id)
+        return [{k:v[k] for k in ("id","sql","row_count","elapsed_ms","created_at")} for v in records(cfg.state/"results") if v["profile_id"]==profile_id]
+    @app.get("/api/results/{rid}")
+    def result(rid:str): return read(cfg.state/"results",rid)
+    dist=ROOT/"frontend/dist"
+    if dist.is_dir():
+        app.mount("/assets",StaticFiles(directory=dist/"assets"),name="assets")
+        @app.get("/",include_in_schema=False)
+        def index(): return FileResponse(dist/"index.html")
+    return app
+
+app=create_app()

@@ -178,3 +178,28 @@
   request was made, no paid fallback or harness change authorized/implemented.
 - **Next:** owner selects free-plan credential route; run actual probe then
   end-to-end Codex tool turn and gate checks. Gate 1 pending.
+
+## 2026-12-23 — M2.01: Local analytical application
+
+- **Objective:** owner requested continuation through M3 even while the free
+  model credential is unavailable; build independent, working application
+  components without marking inference acceptance passed.
+- **Changes:** FastAPI adapter, native ontology MCP/authorized datasets,
+  immutable description-driven profile bundles, real Omnigent session API,
+  public-event SSE adapter, isolated DuckDB SQL/result artifacts, bounded
+  CSV/Parquet import, original React workspace, local launcher and smoke test.
+- **Validation:** `PYTHONPATH=backend .local/omnigent/.venv/bin/python -m pytest -q backend/tests`
+  (3 passed); `cd frontend && npm run build` (passed); live
+  `bash scripts/run_local.sh python3 scripts/smoke_vhin_api.py` (exit 0):
+  actual UC/Omnigent connections, profile registration, native retrieval,
+  session create/reopen, turn refused without inference opt-in, orders count
+  5000 and persisted result, refunds/external-file/write denied. First smoke
+  found local request model annotation resolution and allocation failures;
+  fixed annotation evaluation and 6 GiB virtual-memory ceiling plus CPU
+  affinity (DuckDB still limits query memory to 1 GB). CSV conversion worker
+  independently produced 2-row Parquet; live upload registration pending.
+- **Limitations:** no model credentials, paid fallback, real agent turn or
+  model-generated event evidence. Gates 1 and 2 remain pending; M3 independent
+  implementation authorized by owner. Single-owner prototype, not multi-user.
+- **Next:** M3 PDF extraction/sync, operator knowledge review, chart rendering
+  from saved query results, live import tests.

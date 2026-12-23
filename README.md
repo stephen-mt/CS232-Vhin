@@ -4,9 +4,9 @@ Ontology-grounded multimodal analytical AI for UIT's Multimedia Computing course
 Vhin composes Unity Ontology, Omnigent with Codex, DuckDB, and Docling behind an
 original React/TypeScript analytical workspace and a thin FastAPI adapter.
 
-**Status:** repository foundation and source inspection. No application or verified
-end-to-end integration exists yet. Infrastructure feasibility is the next phase;
-Gate 1 approval is required before core application implementation.
+**Status:** M2 local application implementation. Native Unity retrieval, authorized
+DuckDB and Omnigent session integration; model-driven analysis remains blocked
+pending credential and harness verification. See [local application](docs/application.md).
 
 - [Scope and acceptance criteria](docs/scope.md)
 - [Architecture and source evidence](docs/architecture.md)
@@ -31,4 +31,4 @@ make doctor
 Keep source downloads and local service state under ignored `.local/`, and Python
 environments under `.venv/` or `.local/`. `.env.example` is a credential-free
 template, not a working service configuration. Never commit generated credentials.
-Application folders and launch commands will be added when their integrations work.
+Launch and validation commands: [local application](docs/application.md).
