@@ -57,3 +57,12 @@ Native ontology is a prototype, not feature parity with a managed platform.
 Search recall after filtering, model correctness and isolation are not
 production-certified. No enterprise writes, multi-tenant authentication,
 custom memory infrastructure or audio/video ingestion.
+
+
+The architecture marks are sourced from the pinned [Simple Icons](https://github.com/simple-icons/simple-icons/tree/8bfa5320cbdd23ae5160ec5bb74e8464d1f48480)
+collection (CC0) and the upstream
+[Omnigent](https://github.com/omnigent-ai/omnigent/blob/2f593625cb5b90a39d8558c958d5db1713e0e608/editors/vscode/media/omnigent-icon.svg),
+[Unity Catalog](https://github.com/unitycatalog/unitycatalog/blob/b71d00c6a4ce56a24d05c8c3d056de25d1f749cf/ui-new/web/public/favicon.svg)
+and [Docling](https://github.com/docling-project/docling/blob/1e2a3945af208aed7074a92f6db3228ffa04b90e/docs/assets/logo.svg)
+repositories. They identify dependencies, not endorsements. Regenerate the
+self-contained SVG with `python3 assets/render-diagram.py` (Graphviz required).

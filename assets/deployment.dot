@@ -1,37 +1,56 @@
+// Run from repository root: python3 assets/render-diagram.py
 digraph Vhin {
-    graph [rankdir=TB, newrank=true, bgcolor="#FFFFFF", fontname="DejaVu Sans", pad="0.28",
-           nodesep="0.34", ranksep="0.45", splines=ortho, outputorder=edgesfirst, compound=true];
-    node [shape=box, style="rounded,filled", color="#CBD5E1", fillcolor="#FFFFFF",
-          fontname="DejaVu Sans", fontcolor="#172337", fontsize=11, margin="0.20,0.13"];
-    edge [color="#7890AA", penwidth=1.3, arrowsize=0.7];
+    graph [rankdir=TB, newrank=true, bgcolor="#FFFFFF", fontname="DejaVu Sans", pad="0.23",
+           nodesep="0.35", ranksep="0.45", splines=ortho, outputorder=edgesfirst, compound=true];
+    node [shape=box, style="rounded,filled", color="#D1DCE3", fillcolor="#FFFFFF",
+          fontname="DejaVu Sans", fontcolor="#152D2B", fontsize=11, margin="0.15,0.10"];
+    edge [color="#829B98", penwidth=1.3, arrowsize=0.65];
 
     browser [label=<<B>Browser</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">localhost:8000</FONT>>, fillcolor="#F8FAFC"];
 
     subgraph cluster_app {
-        label=<<B>APPLICATION CONTAINER</B>>;
-        labelloc=t; labeljust=l; fontsize=10; fontcolor="#45638A";
-        color="#D8E4F4"; fillcolor="#F4F8FE"; style="rounded,filled"; penwidth=1.3; margin=22;
-        api [label=<<B>Vhin</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Web · API · Access scope</FONT>>, fillcolor="#E4EDFC", color="#91ABD1", penwidth=1.5];
-        runtime [label=<<B>Omnigent</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Sessions · Agent runtime</FONT>>];
-        docling [label=<<B>Docling</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Document extraction</FONT>>];
-        tools [label=<<B>Analytical tools</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">MCP · Retrieval · SQL · Charts</FONT>>];
-        uc [label=<<B>Unity Ontology</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Business knowledge · Catalog</FONT>>];
-        duckdb [label=<<B>DuckDB</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Query execution</FONT>>];
+        label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/docker.svg"/></TD><TD><B>APP CONTAINER</B></TD></TR></TABLE>>;
+        labelloc=t; labeljust=l; fontsize=11; fontcolor="#355B56";
+        color="#C7DFD7"; fillcolor="#F4FAF7"; style="rounded,filled"; penwidth=1.3; margin=22;
+        ui [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+            <TR><TD><IMG SRC="assets/icons/react.svg"/></TD><TD><IMG SRC="assets/icons/apacheecharts.svg"/></TD><TD ALIGN="LEFT"><B>Vhin Workspace</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">React · ECharts</FONT></TD></TR>
+        </TABLE>>, fillcolor="#E7F3EC", color="#8CBBA9", penwidth=1.5];
+        api [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+            <TR><TD><IMG SRC="assets/icons/fastapi.svg"/></TD><TD ALIGN="LEFT"><B>FastAPI</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">REST · SSE · Access scope</FONT></TD></TR>
+        </TABLE>>];
+        runtime [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+            <TR><TD><IMG SRC="assets/icons/omnigent.svg"/></TD><TD ALIGN="LEFT"><B>Omnigent</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Harness · Session context</FONT></TD></TR>
+        </TABLE>>];
+        docling [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+            <TR><TD><IMG SRC="assets/icons/docling.svg"/></TD><TD ALIGN="LEFT"><B>Docling</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">PDF evidence · Reviewed sync</FONT></TD></TR>
+        </TABLE>>];
+        tools [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+            <TR><TD><IMG SRC="assets/icons/modelcontextprotocol.svg"/></TD><TD ALIGN="LEFT"><B>Analytical MCP tools</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Ontology · Schema · SQL · Charts</FONT></TD></TR>
+        </TABLE>>];
+        uc [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+            <TR><TD><IMG SRC="assets/icons/unitycatalog.svg"/></TD><TD ALIGN="LEFT"><B>Unity Catalog</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Ontology · Business knowledge</FONT></TD></TR>
+        </TABLE>>];
+        duckdb [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+            <TR><TD BGCOLOR="#FFE65C"><IMG SRC="assets/icons/duckdb.svg"/></TD><TD ALIGN="LEFT"><B>DuckDB</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Read-only SQL</FONT></TD></TR>
+        </TABLE>>];
         {rank=same; docling; runtime;}
         {rank=same; uc; duckdb;}
+        ui -> api [dir=both];
         api -> runtime [dir=both];
         api -> docling [dir=both];
         runtime -> tools [dir=both];
         tools -> uc [dir=both];
         tools -> duckdb [dir=both];
-        docling -> uc [style=dashed, xlabel="Reviewed sync", fontsize=9, fontname="DejaVu Sans", fontcolor="#64748B"];
+        docling -> uc [style=dashed];
     }
-    model [label=<<B>MODEL CONTAINER</B><BR/><FONT POINT-SIZE="11">Local inference</FONT><BR/><FONT POINT-SIZE="9" COLOR="#64748B">llama.cpp · Qwen</FONT>>,
-           fillcolor="#F0F8F3", color="#A6C4B2", penwidth=1.5];
+    model [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+        <TR><TD COLSPAN="2" ALIGN="CENTER"><FONT POINT-SIZE="10" COLOR="#355B56"><B>MODEL CONTAINER</B></FONT></TD></TR>
+        <TR><TD><IMG SRC="assets/icons/qwen.svg"/></TD><TD ALIGN="LEFT"><B>Qwen3 4B</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">llama.cpp · CPU inference</FONT></TD></TR>
+        </TABLE>>, fillcolor="#F0F8F3", color="#A6C4B2", penwidth=1.5];
     app_state [shape=cylinder, style=filled, fillcolor="#F1F5F9", label=<<B>Application volume</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Sessions · Results · Charts · Files</FONT>>];
     catalog_state [shape=cylinder, style=filled, fillcolor="#F1F5F9", label=<<B>Catalog volume</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Metadata · Sample data</FONT>>];
 
-    browser -> api [dir=both, color="#557AA7", penwidth=1.8];
+    browser -> ui [dir=both, color="#4B8074", penwidth=1.8];
     runtime -> model [dir=both, color="#54846D", penwidth=1.8, constraint=false];
     runtime -> app_state [ltail=cluster_app, style=dashed, minlen=3];
     uc -> catalog_state [style=dashed];

@@ -54,3 +54,8 @@ Native service startup, actual model endpoint calls, multimedia processing and
 restart retention are recorded in the Git history. Latest regression: 11 backend tests passed; TypeScript/Vite build passed
 (with bundle-size warning); real Unity + Omnigent + MCP scope audit passed. Remaining limits: top-ten retrieval recall, scanned PDF
 support, single-owner deployment; the full model/harness E2E remains the release gate.
+
+The dependency-branded deployment diagram was regenerated with Graphviz and
+visually inspected after rendering, and README shell blocks were syntax-checked.
+The Docker credential workaround uses an isolated CLI config; its actual
+behavior must be verified on the host with the affected credential store.
