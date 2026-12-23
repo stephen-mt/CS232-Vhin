@@ -1,15 +1,12 @@
-# Local deployment
+# Deployment
 
-The Compose stack consists of an application container and a CPU model
-container. Both are unprivileged users on one internal Docker network; the
-only published port is `127.0.0.1:8000`. The application container runs Vhin,
-the pinned Unity Catalog JVM, Omnigent, DuckDB and a separate Docling Python
-environment. Build the upstream dependencies and frontend during image build,
-not at service startup. The model container contains the checksum-verified
-local llama.cpp/GGUF artifacts. It creates a private random authentication key
-in its own volume, shared read-only with the application.
+The application container runs FastAPI, Unity Catalog JVM, Omnigent, DuckDB and
+Docling. The model container runs a checksum-pinned local llama.cpp/GGUF model.
+Both run unprivileged on an internal network; only localhost:8000 is exposed.
 
-## Start and validate
+## Run
+
+Requires Docker Engine, Compose v2, x86-64; recommended 16 GB RAM and 30 GB disk.
 
 ```sh
 docker compose up --build -d
@@ -17,47 +14,38 @@ docker compose ps
 docker compose logs -f app model
 ```
 
-The first start can take several minutes. The application runs a real
-model/Omnigent/MCP preflight before enabling inference. After it is healthy:
+Open http://localhost:8000 when healthy. Initial build downloads dependencies and
+weights; subsequent runs reuse persistent state. No cloud API key is needed.
+The local mode must pass actual Omnigent/MCP/model preflight before enabling chat.
 
 ```sh
 docker compose exec app .local/omnigent/.venv/bin/python scripts/smoke_agent_e2e.py
 ```
 
-The check uses the synthetic retail data, creates a dedicated session, verifies
-native ontology and SQL tool calls, a persisted result of 5,000 orders and a
-second turn using the same conversation. It does not use a hosted model.
-
-If a service exits, inspect the Compose logs and the application's persistent
-logs. The latest catalog/runtime/API logs are in `/data/vhin`; a failed
-preflight retains its isolated logs under `/data/vhin/preflight`. Use
-`docker compose cp app:/data/vhin/catalog.log ./catalog.log` or the corresponding
-runtime log if the container is stopped. Review/sanitize logs before sharing.
-
-For analysis without inference (no model dependency required):
+This checks genuine grounded SQL, conversation follow-up and model-created
+chart artifacts. If it fails, inspect the logs rather than demoing fake answers.
+For SQL, knowledge, PDF and manual visualization without model inference:
 
 ```sh
 VHIN_MODE=off docker compose up --build -d --no-deps app
 ```
 
-## Persisted data
+`/data/vhin` holds service logs; failed preflight logs are under
+`/data/vhin/preflight`. Review/sanitize logs before sharing. Compose volumes
+`application` and `catalog` retain sessions, artifacts (including charts), uploads,
+PDFs and ontology; `model-key` contains the private local credential. Catalog
+bootstrap runs once; native credentials renew automatically.
 
-`application` retains profiles, Omnigent sessions, query results, original PDFs,
-registered uploaded datasets and extraction artifacts. `catalog` retains
-Unity's database, sample data and signing state. `model-key` retains the
-local model credential; do not export it. `docker compose down` preserves
-all volumes. Removing volumes deliberately resets the workspace.
+```sh
+docker compose down
+```
 
-Sample catalog bootstrap is performed once and native credentials are renewed
-before their expiry. Startup checks actual dependency readiness and shuts down
-the service group if a child exits. The first seed is synthetic; uploaded data
-is stored separately. This is not an internet-facing multi-tenant deployment.
+Do not remove volumes unless deliberately resetting the workspace. The local
+operator is trusted; this is not an internet-facing server.
 
-## Verification status
+## Verification
 
-The Compose configuration passed the official Compose JSON Schema and
-Docker Compose CLI v2.39.4 `config -q`. The exact native catalog bootstrap and
-launcher passed fresh M2/M3 regression and a restart-preservation check on
-the development VM. Docker Engine is unavailable in that VM: neither the
-container build nor running the Compose stack and complete model turn has been
-verified yet. Run the above acceptance before treating the product as complete.
+Compose CLI v2.39.4 and the official Compose JSON schema validated the stack.
+The native launcher passed actual service and persistence tests in development;
+Docker Engine was unavailable there. Container build, browser visuals and
+the integrated model-turn acceptance must still be checked on a Docker host.

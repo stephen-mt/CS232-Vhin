@@ -14,7 +14,7 @@ digraph Vhin {
         api [label=<<B>Vhin</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Web · API · Access scope</FONT>>, fillcolor="#E4EDFC", color="#91ABD1", penwidth=1.5];
         runtime [label=<<B>Omnigent</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Sessions · Agent runtime</FONT>>];
         docling [label=<<B>Docling</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Document extraction</FONT>>];
-        tools [label=<<B>Analytical tools</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">MCP · Retrieval · SQL</FONT>>];
+        tools [label=<<B>Analytical tools</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">MCP · Retrieval · SQL · Charts</FONT>>];
         uc [label=<<B>Unity Ontology</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Business knowledge · Catalog</FONT>>];
         duckdb [label=<<B>DuckDB</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Query execution</FONT>>];
         {rank=same; docling; runtime;}
@@ -28,7 +28,7 @@ digraph Vhin {
     }
     model [label=<<B>MODEL CONTAINER</B><BR/><FONT POINT-SIZE="11">Local inference</FONT><BR/><FONT POINT-SIZE="9" COLOR="#64748B">llama.cpp · Qwen</FONT>>,
            fillcolor="#F0F8F3", color="#A6C4B2", penwidth=1.5];
-    app_state [shape=cylinder, style=filled, fillcolor="#F1F5F9", label=<<B>Application volume</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Sessions · Results · Files</FONT>>];
+    app_state [shape=cylinder, style=filled, fillcolor="#F1F5F9", label=<<B>Application volume</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Sessions · Results · Charts · Files</FONT>>];
     catalog_state [shape=cylinder, style=filled, fillcolor="#F1F5F9", label=<<B>Catalog volume</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Metadata · Sample data</FONT>>];
 
     browser -> api [dir=both, color="#557AA7", penwidth=1.8];

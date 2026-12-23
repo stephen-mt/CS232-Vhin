@@ -2,7 +2,7 @@
 
 A local analytical workspace for exploring structured data, business knowledge, and documents through conversation, with inspectable query results and source evidence.
 
-![Vhin architecture](docs/deployment.svg)
+![Vhin architecture](assets/deployment.svg)
 
 ## Setup
 

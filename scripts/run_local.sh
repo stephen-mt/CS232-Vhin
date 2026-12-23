@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start real upstream services and Vhin in isolated local state.
-# Prerequisites: exact upstream checkouts/environments from docs/deployment.md.
+# Prerequisites: upstream checkouts and environments built by Dockerfile.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"

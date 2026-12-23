@@ -2,7 +2,7 @@
 
 This is an isolated engine smoke test, NOT proof of UC authorization, MCP
 transport, process-level time limits, or Vhin's application integration.
-Run with the knowledge-demo environment; see docs/feasibility.md.
+Run with the pinned Unity knowledge-demo environment.
 """
 from __future__ import annotations
 

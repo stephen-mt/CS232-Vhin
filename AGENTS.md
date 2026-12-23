@@ -1,7 +1,7 @@
 # Vhin engineering instructions
 
-Vhin is an ontology-grounded analytical application for UIT's Multimedia Computing
-course. Compose existing infrastructure; do not build another agent framework.
+Vhin is an ontology-grounded analytical application.
+Compose existing infrastructure; do not build another agent framework.
 
 ## Repository workflow
 
@@ -9,7 +9,7 @@ course. Compose existing infrastructure; do not build another agent framework.
   or switch branches, change remotes/authentication, or edit Git internals.
 - Inspect status and preserve unrelated changes before every step.
 - Deliver one meaningful checkpoint at a time: implement, inspect diff, validate,
-  update `docs/engineering-log.md`, stage only relevant files, commit using
+  update `docs/evaluation.md`, stage only relevant files, commit using
   conventional commits, push to the configured upstream, verify the remote hash,
   and report. Never accumulate completed unpushed steps.
 - Stop on failed push, unexpected remote changes, missing credentials, verified
@@ -44,6 +44,5 @@ before moving past each gate: (1) architecture/infrastructure feasibility,
 (2) core analytical application, (3) multimedia integration, (4) final evaluation
 and release. Do not tag or publish a release without approval.
 
-Maintain README and concise documentation for architecture, scope, dependencies,
-integration status, engineering history, evaluation, and significant ADRs.
+Maintain README and exactly three concise documents for architecture, deployment and evaluation. Keep detailed historical evidence in Git.
 Only create components when their implementation step needs them.

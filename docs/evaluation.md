@@ -1,39 +1,56 @@
-# Evaluation protocol
+# Demo and evaluation
 
-Status: planned; no accuracy, latency, tokens, costs or retrieval metrics measured.
-Research question: does governed business context improve analytical correctness
-and reliability while the model, harness, SQL engine and datasets remain constant?
+## Demonstration
 
-| Group | Available business context |
+1. In **Agents**, create a role with a business description, finance domain and
+   approved orders dataset. It registers dynamically through Omnigent.
+2. In **Analyze**, ask a business question, inspect the recorded ontology and
+   SQL calls, cite the executed result and ask a follow-up in the same session.
+3. Ask for a comparison as a chart; inspect the actual tool-generated chart and
+   its SQL result through Activity. Try a question requiring an unapproved table:
+   the model should clarify or abstain; the tool refuses unauthorized access.
+4. In **Knowledge**, import CSV/Parquet, upload a text-based PDF, review extracted
+   text/tables and publish linked snippets. Ask a question about the new business
+   rule and verify the original page citation. Reopen after restart.
+
+## Evidence so far
+
+| Check | Status |
 | --- | --- |
-| A | Schema metadata and approved SQL tools |
-| B | Same setup plus native Unity Ontology retrieval |
-| C | Same setup plus ontology knowledge derived from PDFs |
+| Native Unity retrieval, pages, domains, permissions and links | Live tested |
+| Omnigent profile registration, session persistence | Live tested |
+| DuckDB SQL / approved result IDs, external files and writes denied | Live tested |
+| CSV/Parquet upload; Docling two-page text/table PDF and native snippet sync | Live tested |
+| Human-confirmed draft/publication, restart persistence | Live tested |
+| Local Qwen3 tool calls via Responses and Chat Completions | Live endpoint tested |
+| Codex sandbox / Omnigent openai-agents integrated turn | Blocked by development VM isolation (kernel sandbox / Unix socket) |
+| Compose config, React production build | Validated; actual Docker run/browser interaction pending |
+| SQL-to-chart creation and cross-profile denial | Real MCP call, retrieved persisted chart, wrong-profile result refused |
+| Model-generated chart | Integrated model decision pending |
 
-Start from the official Unity Ontology knowledge-demo evaluation. Use at least 20
-questions across aggregations, joins, business metrics, ambiguous terms, multi-step
-investigation, document rules, insufficient evidence and conflicting knowledge.
-Include cases requiring clarification or abstention. Use synthetic retail data and
-fixed reporting dates rather than a changing interpretation of "last month".
+See [deployment](deployment.md) for acceptance. Do not claim integrated agent
+accuracy or release readiness until it passes on the owner's machine.
 
-Before runs, record model identity, endpoint, harness/runtime versions, dataset and
-knowledge versions, question-set revision, applicable instructions, execution/token
-budgets and conditions. Keep these constant where possible; disclose differences.
-Gold answers should be deterministic SQL values or explicit acceptable behaviors
-with provenance. Document-dependent cases must identify the original PDF and page.
+## Experimental protocol
 
-Measure answer, SQL, business-definition and citation correctness, evidence
-availability, retrieval effectiveness, tool counts and end-to-end time. Record
-usage only if exposed, cost only with verifiable pricing and usage. Unknown values
-remain unknown, never zero. Distinguish mechanical comparisons from human judgments.
+Compare three controlled configurations on at least 20 fixed questions:
+A (schema + SQL), B (A + native ontology), C (B + reviewed PDF knowledge).
+Use the same model, harness, data, dates, prompts, and execution budgets except
+the context being compared. Include aggregation, joins, business definitions,
+ambiguity, evidence absence, conflicts, unauthorized data and document rules.
 
-Each run needs a question/group ID, source versions, actual tool observations,
-executed SQL/result reference, answer/citations, terminal status, timing and available
-usage. Exclude secrets and private model reasoning from saved traces. Label test
-mocks clearly and never count them as integration/evaluation successes.
+Record actual tool calls, SQL/result IDs, answer and citations, completion and
+time; log token usage only if provided. Check against deterministic reference
+SQL, correct definitions and original PDF pages. Report answer correctness,
+citation correctness, retrieval relevance, refusal/clarification and latency;
+separate mechanical checks from human judgments. Analyze unsuccessful runs
+as retrieval, SQL, interpretation, access, citation or runtime failures.
+No measured accuracy, latency or cost claims yet.
 
-Failure analysis distinguishes retrieval, metric interpretation, SQL, tool access,
-missing evidence, citation and runtime errors. Fix verified problems separately,
-then run relevant regression checks. Preserve failed runs; do not select only easy
-questions or successful outputs. Evaluation commands will be added with the actual
-runner at M4, not documented as runnable before implementation.
+## Engineering evidence
+
+Development used the pinned upstream services, not mocks, for integration tests.
+Native service startup, actual model endpoint calls, multimedia processing and
+restart retention are recorded in the Git history. Latest regression: 11 backend tests passed; TypeScript/Vite build passed
+(with bundle-size warning); real Unity + Omnigent + MCP scope audit passed. Remaining limits: top-ten retrieval recall, scanned PDF
+support, single-owner deployment; the full model/harness E2E remains the release gate.
