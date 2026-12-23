@@ -25,3 +25,15 @@ def test_raw_pages_and_unknown_assets_not_authorized():
     assert scoped_results({"results":[{**r,"detail_verified":True}]},p)["results"]
     assert not scoped_results({"results":[{**r,"detail_verified":True,"data_mapping":{"asset_type":"ASSET_TYPE_UC_TABLE","asset_id":"acme.sales.customers"}}]},p)["results"]
     assert not scoped_results({"results":[{**r,"detail_verified":True,"links":[{"asset_type":"ASSET_TYPE_UC_SCHEMA","asset_id":"acme.sales"}]}]},p)["results"]
+
+def test_public_results_reference_only_persisted_profile_artifact(tmp_path):
+    from types import SimpleNamespace
+    from vhin.store import write
+    import json
+    rid="a"*32
+    result={"id":rid,"profile_id":"b"*32,"rows":[[42]]}
+    write(tmp_path/"results"/(rid+".json"),result)
+    event={"type":"function_call_output","output":json.dumps([{"type":"text","text":json.dumps(result)}])}
+    assert public_item(event,SimpleNamespace(state=tmp_path),"b"*32)["result_id"]==rid
+    assert public_item(event,SimpleNamespace(state=tmp_path),"c"*32)["result_id"] is None
+    assert public_item(event)["result_id"] is None

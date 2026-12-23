@@ -167,3 +167,40 @@ conformance test. On this VM GROQ_API_KEY is absent; only the no-network
 and missing-key behavior was tested. If the real probe or Codex fails, stop
 and obtain owner approval before selecting another **existing** Omnigent
 harness (such as openai-agents) that matches the provider's transport.
+
+
+## 2026-12-24 — Local inference experiments
+
+No cloud key or paid inference was used. Pin llama.cpp release b13647 and
+unsloth Qwen3-4B-Instruct-2507 Q4_K_M at revision
+`a06e946bb6b655725eafa393f4a9745d460374c9`; see the SHA-256-checked
+installer in `scripts/install_local_model.sh`. CPU only, 16,384 context,
+one slot, authenticated 127.0.0.1 endpoint. Model weights are approximately
+2.5 GB. Reproducible probes:
+
+- `bash scripts/run_local_model.sh .local/omnigent/.venv/bin/python scripts/smoke_local_model.py`
+  passed: real Responses function call, synthetic tool result 42 and grounded
+  follow-up, real Chat Completions function call.
+- Codex CLI 0.172.0-alpha.2 with fresh isolated HOME, local endpoint only,
+  read-only sandbox: kernel denied bubblewrap netlink setup. Legacy Landlock
+  option also refused because restricted app-server isolation requires
+  bubblewrap. No sandbox bypass; no Codex model turn proved.
+- Owner authorized testing Omnigent's supported `openai-agents` executor.
+  `bash scripts/run_local_model.sh .local/omnigent/.venv/bin/python scripts/smoke_local_harness.py`
+  connected the real Omnigent host, advertised harness, registered bundle,
+  created a session via `list_launch_hosts` and `create_from_agent_id`,
+  bound a real runner, discovered the synthetic MCP tool, submitted a turn.
+  Runner's harness subprocess failed at Unix-domain socket creation:
+  `PermissionError: [Errno 1] Operation not permitted`. No completed model
+  turn through Omnigent; direct model probe does not substitute for it.
+- Groq Responses beta remains unverified without owner-provided key and
+  lacks several fields required by newer Codex (e.g. store and include).
+  No cloud fallback, proxy or protocol shim introduced.
+
+The preflight must pass on a compatible machine before Vhin starts the
+experimental host. Guardrails, mixed investigations, public events,
+multi-turn continuity and formal gates remain pending.
+
+Upstreams: [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b13647),
+[Qwen weight artifact](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF),
+[Groq Responses documentation](https://console.groq.com/docs/responses-api).

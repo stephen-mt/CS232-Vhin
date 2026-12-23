@@ -47,7 +47,9 @@ def runtime_name(ident): return "vhin-"+ident
 def render(cfg: Config, profile):
     # No arbitrary commands, endpoints, auth or tools originate from a profile.
     ident=profile["id"]
-    executor={"type":"omnigent","config":{"harness":"codex","web_search":False,"disable_native_tools":True},
+    options={"harness":cfg.harness}
+    if cfg.harness=="codex":options.update(web_search=False,disable_native_tools=True)
+    executor={"type":"omnigent","config":options,
               "model":cfg.model}
     if cfg.provider: executor["auth"]={"type":"provider","name":cfg.provider}
     # Agent access is restricted by the server-side tool adapter as well as prompt.

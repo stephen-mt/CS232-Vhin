@@ -22,8 +22,9 @@ course. Compose existing infrastructure; do not build another agent framework.
 ## Locked boundaries
 
 - Unity Catalog OSS's ontology prototype owns authoritative business context.
-- Omnigent owns sessions and execution lifecycle; its supported Codex harness
-  owns the agent loop. Verify actual APIs before implementing adapters.
+- Omnigent owns sessions and execution lifecycle; its supported Codex harness (target) or owner-approved
+  experimental openai-agents harness owns the agent loop. Do not enable an
+  unverified harness or bypass its OS isolation. Verify actual APIs before implementing adapters.
 - DuckDB executes approved analytical queries; Docling processes PDFs.
 - Vhin owns the React/TypeScript analytical UI and a thin FastAPI integration.
 - Support one model endpoint and one working harness. Credentials stay server-side.

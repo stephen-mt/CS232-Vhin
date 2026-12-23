@@ -260,3 +260,32 @@
   catalog and supported local Parquet storage, not arbitrary remote tables.
   Profile selection is not an identity or tenant authorization mechanism.
 - **Next:** local model/harness feasibility and workspace UI.
+
+## 2026-12-24 — M3 audit.02: Local inference feasibility and real host adapter
+
+- **Changes:** owner-approved alternative Omnigent openai-agents experiment,
+  retaining Codex as target/default. Pinned checksum-verified llama.cpp and
+  Qwen3 CPU artifacts, authenticated loopback launcher, standalone model
+  probe, actual Omnigent host/MCP fixture and fail-closed preflight.
+  Profile bundles select one harness/provider; Vhin uses actual launch-host
+  API, binds sessions at creation, rejects unbound/mismatched session turns.
+  Isolate Omnigent server/host environment from ambient credentials.
+  Public tool output result links are checked against same-profile persisted
+  artifacts; extract actual native source links, never private reasoning.
+- **Validation:** actual local Responses function call + grounded 42, actual
+  Chat Completions function call passed. Separate Codex probe with isolated
+  HOME failed bubblewrap and legacy Landlock restrictions. Omnigent
+  openai-agents actual host connected, session/runner bound, MCP discovered;
+  submitted turn failed when kernel denied Unix socket bind. Not a successful
+  integrated model turn. Seven backend unit tests passed, `make check`
+  passed, shell syntax/compile passed. Full live
+  `bash scripts/run_local.sh python3 scripts/smoke_vhin_multimedia.py .local/docling-fixture/final-audit.pdf`
+  passed: actual M2 and M3, including CSV/Parquet registration, PDF table,
+  reviewed source and citation, native draft/publish, SQL and chart checks.
+- **Limits:** experimental app launch path requires a passing real fixture;
+  not verified in this VM. No cloud inference or paid fallback, kernel
+  isolation unchanged. End-to-end analysis, source event stream from real
+  model, post-restart multi-turn memory and security checks remain blocked.
+  Gates 1–3 not formally accepted, no M4.
+- **Next:** run preflight on a compatible Linux host, then actual Vhin
+  mixed question/SQL/citation/continuity and scope acceptance.

@@ -10,7 +10,9 @@ A mock or version command never establishes runtime integration. Gates 1, 2 and 
 | Retail demo/catalog | Runtime verified | Authorized demo loaded customers/orders/refunds; native sync created 15 wiki snippets; RDF imports pending; native draft/publish lifecycle tested |
 | Ontology MCP | Runtime verified | Native HTTP MCP discovery (5 tools), analyst search and orders asset lookup passed; native draft/publish visibility passed in M3 |
 | Omnigent server/session API | Runtime verified | Loopback info/agents 200, typed create/get/list-items after real server restart; no inference |
-| Codex harness/model | Source inspected | Prove authentication, dynamic tools, native-tool restrictions and continuity |
+| Codex harness/model | Blocked | Local model endpoint proven; Codex sandbox fails under VM kernel |
+| Local Qwen3 / llama.cpp | Runtime verified (endpoint only) | Responses + Chat Completions function calls; grounded fixture follow-up |
+| Omnigent openai-agents | Blocked | Actual host/session/runner + MCP discovery pass; harness subprocess Unix socket denied; preflight prevents enabling |
 | Runtime event stream | Source inspected | Capture public lifecycle/tool/answer events; test errors and persistence |
 | SQL MCP/DuckDB | Runtime verified | Synthetic engine smoke and real stdio MCP: orders count 5000; refunds denied; Vhin M2 worker applies CPU/wall/output bounds and allowlist; live API count and denial passed |
 | End-to-end analysis | Planned | One business question grounded in retrieved definition and actual SQL results |

@@ -7,7 +7,7 @@ Status: proposed application composition, grounded in source inspection on
 flowchart TD
     UI[React analytical workspace] -->|REST / SSE| API[Thin FastAPI adapter]
     API -->|Supported HTTP / SSE client| O[Omnigent sessions and events]
-    O --> C[Codex app-server through Omnigent harness]
+    O --> C[Omnigent supported harness: Codex target / openai-agents experiment]
     C --> M[One compatible model endpoint]
     C -->|Omnigent tool bridge| T[Approved analytical tools]
     T -->|Streamable HTTP MCP| U[Unity Ontology / Unity Catalog]
@@ -23,7 +23,8 @@ service state for feasibility. No polished UI or speculative service scaffold.
 
 ## Ownership and invariants
 
-Omnigent owns session lifecycle, persistence and conversation history. Codex owns
+Omnigent owns session lifecycle, persistence and conversation history. Its
+selected upstream harness owns
 the working context and agent loop. Unity Ontology owns semantic business memory;
 conversation history and generated claims never automatically become authoritative
 knowledge. DuckDB owns analytical execution; Docling owns document extraction.
@@ -120,3 +121,14 @@ Gate 1 requires measured evidence and owner approval; this document alone does
 not pass it. See [ADR 0001](adr/0001-compose-existing-owners.md).
 
 Detailed API findings: [M1.01 upstream inspection](upstream-inspection.md).
+
+
+### Owner-approved local harness experiment (2026-12-24)
+
+One explicitly configured model endpoint per run. The local route is
+Omnigent's existing openai-agents SDK executor → llama.cpp Chat Completions
+→ pinned Qwen3 4B GGUF. Omnigent still owns running sessions, tool dispatch
+and persistence. The application does not implement provider protocol
+translation or a standalone agent loop. Codex remains the target for a
+compatible host. The local CPU endpoint has passed direct model probes; the
+Omnigent harness preflight is blocked by VM Unix socket creation, not passed.

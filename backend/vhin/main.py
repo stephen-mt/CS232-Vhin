@@ -8,7 +8,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .config import ROOT
 from pydantic import BaseModel,Field
 from unitycatalog.knowledge.errors import KnowledgeApiError
-from omnigent_client import OmnigentError
+from omnigent_client import OmnigentError,OmnigentClient
 from .config import Config
 from .profiles import ProfileInput,ensure_default,save,runtime_name
 from .store import read,records,new_id,write
@@ -46,20 +46,22 @@ def create_app(cfg=None):
     async def omni_error(request,e): return JSONResponse({"detail":"Omnigent request failed; check isolated upstream logs"},status_code=502)
     @app.get("/api/health")
     async def health():
-        omni=False; unity=False
+        omni=False; unity=False; host_ready=False
         try:
-            async with upstream(cfg) as c: await c.info();omni=True
+            async with upstream(cfg) as c:
+                await c.info();omni=True
+                if cfg.inference:host_ready=sum(bool(h.launchable) for h in await c.sessions.list_launch_hosts(harness=cfg.harness))==1
         except Exception: pass
         try: await asyncio.to_thread(tables,cfg);unity=True
         except Exception: pass
-        return {"omni":omni,"unity":unity,"inference_enabled":cfg.inference,
+        return {"omni":omni,"unity":unity,"inference_enabled":cfg.inference and host_ready,"host_ready":host_ready,"harness":cfg.harness,
                 "model":cfg.model,"admin_configured":bool(cfg.admin_token_file and cfg.admin_token_file.is_file())}
     @app.get("/api/agents")
     async def agents():
         rows=records(cfg.state/"agents")
         active=set()
         try:
-            async with upstream(cfg) as c: active={a.name for a in await c.sessions.list_registered_agents()}
+            async with upstream(cfg) as c: active={a.name for a in await c.sessions.list_registered_agents() if a.harness==cfg.harness}
         except Exception: pass
         return [{**v,"active":runtime_name(v["id"]) in active} for v in rows]
     @app.post("/api/agents",status_code=201)
@@ -113,9 +115,19 @@ def create_app(cfg=None):
     async def new_session(body:CreateSession):
         read(cfg.state/"agents",body.profile_id)
         async with upstream(cfg) as c:
-            agent=next((a for a in await c.sessions.list_registered_agents() if a.name==runtime_name(body.profile_id) and a.harness=="codex"),None)
+            agent=next((a for a in await c.sessions.list_registered_agents() if a.name==runtime_name(body.profile_id) and a.harness==cfg.harness),None)
             if not agent: raise HTTPException(409,"Profile is not registered; restart Omnigent")
-            s=await c.sessions.create_from_agent_id(agent.id,title=body.title,labels={"vhin_profile":body.profile_id})
+            args={"title":body.title,"labels":{"vhin_profile":body.profile_id}}
+            if cfg.inference:
+                hosts=[h for h in await c.sessions.list_launch_hosts(harness=cfg.harness) if h.launchable]
+                if len(hosts)!=1:raise HTTPException(409,"Expected exactly one isolated launchable Omnigent host")
+                workspace=cfg.state/"runtime-workspace";workspace.mkdir(exist_ok=True)
+                args.update(host_id=hosts[0].host_id,workspace=str(workspace))
+                async with asyncio.timeout(90):
+                    async with OmnigentClient(base_url=cfg.omni_url,timeout=85) as launcher:
+                        s=await launcher.sessions.create_from_agent_id(agent.id,**args)
+                if s.host_id!=hosts[0].host_id or not s.runner_id:raise HTTPException(502,"Omnigent did not bind the session to its host")
+            else:s=await c.sessions.create_from_agent_id(agent.id,**args)
             return summary(s)
     @app.get("/api/sessions/{sid}")
     async def get_session(sid:str):
@@ -127,10 +139,11 @@ def create_app(cfg=None):
         async with upstream(cfg) as c:
             s=await owned(cfg,c,sid)
             if s.status!="idle": raise HTTPException(409,"Session is not idle")
-            if not s.runner_id:
-                runner=await c.sessions.resolve_online_runner(harness="codex")
-                if not runner: raise HTTPException(409,"No verified Codex runner online")
-                await c.sessions.bind_runner(sid,runner_id=runner)
+            if s.harness!=cfg.harness or not s.host_id or not s.runner_id:
+                raise HTTPException(409,"Session is not bound to the configured harness; create a new session")
+            hosts=[h for h in await c.sessions.list_launch_hosts(harness=cfg.harness) if h.launchable]
+            if len(hosts)!=1 or hosts[0].host_id!=s.host_id:
+                raise HTTPException(409,"Session owner host is not the sole launchable local host")
             return await c.sessions.post_event(sid,{"type":"message","data":{"role":"user","content":[{"type":"input_text","text":body.text}]}})
     @app.post("/api/sessions/{sid}/cancel")
     async def cancel(sid:str):
@@ -139,7 +152,8 @@ def create_app(cfg=None):
         return {"requested":True}
     @app.get("/api/sessions/{sid}/events")
     async def events(sid:str,request:Request):
-        async with upstream(cfg) as c: await owned(cfg,c,sid)
+        async with upstream(cfg) as c: session=await owned(cfg,c,sid)
+        profile_id=session.labels.get("vhin_profile")
         async def stream():
             try:
                 async with upstream(cfg) as c:
@@ -147,7 +161,7 @@ def create_app(cfg=None):
                     opened=asyncio.Event()
                     async def consume(queue):
                         async for e in c.sessions.stream(sid,opened=opened):
-                            v=public_event(e)
+                            v=public_event(e,cfg,profile_id)
                             if v: await queue.put(v)
                     q=asyncio.Queue(maxsize=128);task=asyncio.create_task(consume(q))
                     try:

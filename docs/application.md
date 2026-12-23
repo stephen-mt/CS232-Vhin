@@ -18,7 +18,7 @@ cd frontend && npm ci && npm run build && cd ..
 bash scripts/run_local.sh
 ```
 
-Open http://127.0.0.1:8000/; stopping the launcher stops the three services.
+Open http://127.0.0.1:8000/; stopping the launcher stops the services.
 For a live smoke test use `bash scripts/run_local.sh python3 scripts/smoke_vhin_api.py`.
 All persistent artifacts and generated credentials remain in ignored local state.
 Use the Java truststore options documented in feasibility for this VM if needed.
@@ -29,7 +29,7 @@ Use the Java truststore options documented in feasibility for this VM if needed.
   manually execute a scoped SELECT and inspect its saved rows/metadata.
   The UI connects to the real upstream event stream. No fabricated messages.
 - **Agents:** save a description, instructions, ontology domains, approved data.
-  Restart the launcher to register the generated immutable Codex bundle.
+  Restart the launcher to register the generated immutable harness bundle.
 - **Knowledge:** search Unity's native ontology and inspect authorized table
   schemas. Import a bounded CSV/Parquet as a real Unity external table; it is
   granted to the demo analyst, but must still be included in an agent profile.
@@ -79,5 +79,31 @@ bash scripts/run_local.sh python3 scripts/smoke_vhin_multimedia.py .local/fixtur
 ```
 
 This tests M2/M3 without inference. A mixed natural-language investigation
-through the actual model/Codex harness still requires the missing compatible
-credential and acceptance testing. Avoid real confidential data in the local demo.
+through the actual model/harness still requires a compatible host and
+acceptance testing. Avoid real confidential data in the local demo.
+
+## Experimental zero-cost inference (owner-approved)
+
+The default launcher remains inference-off. Codex remains the architectural
+target; its VM sandbox could not start. The pinned Omnigent implementation
+also supports `openai-agents` with a provider configured for Chat Completions.
+No custom agent loop or compatibility proxy is added.
+
+On a Linux machine with functional Unix-domain sockets, enough RAM for the
+2.5 GB quantized model plus the JVM and workers, and network access to the
+public artifacts:
+
+```sh
+bash scripts/install_local_model.sh
+bash scripts/run_local_model.sh .local/omnigent/.venv/bin/python scripts/smoke_local_model.py
+bash scripts/run_local_model.sh bash scripts/run_local_agent.sh
+```
+
+The first smoke checks only the actual model endpoint. The final command
+runs a real Omnigent + MCP fixture preflight and **exits on failure**, before
+starting model-enabled Vhin. Separate local state, isolated host/server
+environment, ephemeral loopback authentication, no ambient cloud credentials,
+no paid fallback. The experimental app uses the real launch-host API to bind
+a session; existing unbound sessions cannot send turns. Host readiness is not
+proof of model completion. See [feasibility](feasibility.md) for the current
+kernel restriction. Do not disable isolation to force the experiment through.

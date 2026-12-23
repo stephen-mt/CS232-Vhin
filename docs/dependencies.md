@@ -10,6 +10,8 @@ installations for an experiment. Prefer isolated environments and existing locks
 | Unity Catalog ontology | `b71d00c6a4ce56a24d05c8c3d056de25d1f749cf` on ontology branch | Repository LICENSE: Apache-2.0 | Packaged, authorized demo loaded and live native MCP tested |
 | unitycatalog-knowledge | Same tree; package `0.1.0.dev0`, Python >=3.11 | pyproject: Apache-2.0 | Installed with demo/RDF extras in isolated VM environment |
 | Omnigent | Inspected `2f593625cb5b90a39d8558c958d5db1713e0e608`, package `0.28.0.dev0`, Python >=3.12 | Repository LICENSE: Apache-2.0 | Takeover VM: exact source + matching SDKs, loopback session persisted across restart |
+| llama.cpp / Qwen3 | b13647 / Qwen3-4B-Instruct-2507 Q4_K_M (pinned revision + checksum in installer) | llama.cpp MIT; upstream Qwen3 Apache-2.0, artifact/model notice review pending gate freeze | Local endpoint actual function calls passed |
+| openai-agents | Existing Omnigent SDK executor, from pinned tree | Existing dependency, Apache-2.0 SDK | Real host startup and MCP discovery passed; Unix socket blocked |
 | Codex | Original CLI 0.153.2; takeover VM 0.172.0-alpha.2; app-server adapter inspected | Upstream license check pending | Version command only; no model task |
 | DuckDB | Ontology demo requests 2.0.1 | Installed metadata: MIT | Synthetic engine and authorized demo SQL MCP count/denial passed |
 | Docling / model weights | Docling 2.159.2, core 2.110.0; Torch 2.16.0+cpu, torchvision 0.29.2+cpu | Package MIT, Heron Apache-2.0, model artifacts CDLA-Permissive-2.0 (local metadata/cards) | CPU two-page text/table extraction and native source sync passed |

@@ -30,21 +30,26 @@ class Config:
     docling_artifacts: Path
     catalog: str = "acme"
     upload_schema: str = "vhin"
+    harness: str = "codex"
 
     @classmethod
     def load(cls):
         state = Path(os.getenv("VHIN_STATE", ROOT/".local/vhin")).resolve()
         admin = os.getenv("VHIN_UC_ADMIN_TOKEN_FILE")
+        harness=os.getenv("VHIN_HARNESS","codex")
+        if harness not in {"codex","openai-agents"}:raise ValueError("Unsupported harness")
+        inference=os.getenv("VHIN_ENABLE_INFERENCE")=="1"
+        if inference and not os.getenv("VHIN_PROVIDER"):raise ValueError("Inference requires explicit provider configuration")
         return cls(state, Path(os.getenv("VHIN_UNITY_ROOT",ROOT/".local/unitycatalog")).resolve(),
             Path(os.getenv("VHIN_RETAIL_ROOT",ROOT/".local/uc-auth-state/retail")).resolve(),
             local_url(os.getenv("VHIN_UC_URL","http://127.0.0.1:18080")),
             local_url(os.getenv("VHIN_OMNI_URL","http://127.0.0.1:16767")),
             Path(os.getenv("VHIN_UC_TOKEN_FILE",ROOT/".local/uc-auth-state/analyst.token")).resolve(),
             Path(admin).resolve() if admin else None, os.getenv("VHIN_ANALYST","analyst@acme.example"),
-            os.getenv("VHIN_ENABLE_INFERENCE")=="1", os.getenv("VHIN_MODEL","openai/gpt-oss-20b"),
+            inference, os.getenv("VHIN_MODEL","openai/gpt-oss-20b"),
             os.getenv("VHIN_PROVIDER",""), Path(os.getenv("VHIN_DOCLING_PYTHON",ROOT/".local/docling-venv/bin/python")).absolute(),
             Path(os.getenv("VHIN_DOCLING_ARTIFACTS",ROOT/".local/docling-models")).resolve(),
-            os.getenv("VHIN_CATALOG","acme"),os.getenv("VHIN_UPLOAD_SCHEMA","vhin"))
+            os.getenv("VHIN_CATALOG","acme"),os.getenv("VHIN_UPLOAD_SCHEMA","vhin"),harness)
 
     def token(self, admin=False):
         p = self.admin_token_file if admin else self.token_file
