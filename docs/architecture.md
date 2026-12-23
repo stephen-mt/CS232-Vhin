@@ -29,8 +29,10 @@ template library, fixed agent graph, or custom agent loop.
 - **Agent and memory:** the harness/model decide the next tool call from
   descriptions and observed outputs. Omnigent retains conversation context;
   Unity retains authoritative business context. The six MCP tools provide
-  schema discovery, ontology search/details, SQL and chart creation. No
-  automatic promotion of generated answers to durable knowledge.
+  schema discovery, ontology search/details, SQL and chart creation. Native
+  `tool_groups` opt-outs omit unrelated framework browser, scheduling,
+  project, policy-editing and writable memory tools; session context stays
+  native. No automatic promotion of generated answers to durable knowledge.
 - **SQL:** DuckDB chooses relational plans for filters, joins and aggregates.
   Native READ authorization, approved dataset loading, SELECT-only parsing,
   disabled external access, CPU/memory/wall-clock and result limits

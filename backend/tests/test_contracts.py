@@ -81,3 +81,27 @@ def test_chart_artifact_is_scoped_and_resolved(tmp_path):
     assert public_item(event,cfg,pid)["chart_id"]==artifact["id"]
     assert public_item(event,cfg,"c"*32)["chart_id"] is None
     assert public_item({**event,"output":{**event["output"],"result_id":"d"*32}},cfg,pid)["chart_id"] is None
+
+
+def test_analytical_scope_with_pinned_omnigent(tmp_path):
+    from dataclasses import fields, replace
+    from omnigent.spec import load
+    from omnigent.spec.types import ToolGroupsConfig
+    from omnigent.tools.manager import ToolManager
+    from vhin.agent_scope import analytical_tool_groups
+    from vhin.config import Config
+    from vhin.profiles import DEFAULT, DEFAULT_ID, render
+    import json
+    cfg=replace(Config.load(),state=tmp_path,harness="openai-agents",provider="vhin-local",model="qwen3-4b-instruct-2507")
+    path=render(cfg,{"id":DEFAULT_ID,**DEFAULT.model_dump()})
+    spec=load(path.parent)
+    assert analytical_tool_groups()=={f.name:False for f in fields(ToolGroupsConfig)}
+    assert not spec.spawn and not spec.async_enabled and not spec.timers
+    assert all(not getattr(spec.tool_groups,f.name) for f in fields(ToolGroupsConfig))
+    baseline=ToolManager(replace(spec,tool_groups=ToolGroupsConfig()),os_env_schema_only=True)
+    scoped=ToolManager(spec,os_env_schema_only=True)
+    assert len(scoped.get_tool_schemas())<len(baseline.get_tool_schemas())
+    assert len(json.dumps(scoped.get_tool_schemas()))<len(json.dumps(baseline.get_tool_schemas()))//3
+    names=set(scoped.get_tool_names())
+    assert not any(n.startswith(("browser_","memory_","sys_space_","sys_os_","sys_scheduled_task_","sys_agent_")) for n in names)
+    assert "sys_session_get_history" in names  # Native session functionality remains.

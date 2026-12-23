@@ -80,3 +80,16 @@ was still starting and its localhost port was not published (internal-only
 bridge). Added a regular app ingress bridge, retaining the isolated model.
 Both Compose variants were validated; host port publication and completion of
 the fixture turn still need confirmation on the owner's machine.
+
+Owner Docker runner logs confirmed harness spawn, MCP discovery and an HTTP 200
+stream from Qwen. CPU preflight expired while processing an approximately 15.7K
+token prompt. The optional REPL terminal could not find bubblewrap; it did not
+prevent this model request. No sandbox bypass was introduced. Both fixture and
+analyst now opt out of unrelated native tool groups. Pinned ToolManager audit:
+70 to 9 framework schemas (84,354 to 11,241 JSON bytes). Local llama.cpp
+`/apply-template` + `/tokenize` with the same synthetic fixture yielded 20,802
+vs 2,766 tokens using the unfiltered static schema sets, not an E2E latency
+measurement. The real local Qwen Chat Completions request with the reduced
+schema selected `fixture_total`. The preflight now logs public call/output/answer
+counts and last status on timeout. Twelve backend tests pass; the complete
+Docker fixture (including actual tool execution and final answer) must be rerun.

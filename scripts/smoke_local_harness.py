@@ -10,6 +10,8 @@ import httpx
 from omnigent_client import OmnigentClient
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"backend"))
+from vhin.agent_scope import analytical_tool_groups
 PY=Path(sys.executable).resolve()
 OMNI=Path(sys.executable).parent/"omnigent"
 MODEL=os.environ.get("VHIN_MODEL","qwen3-4b-instruct-2507")
@@ -49,7 +51,7 @@ async def verify():
         "spec_version":1,"name":"vhin-local-fixture","description":"Synthetic tool fixture",
         "executor":{"type":"omnigent","config":{"harness":"openai-agents"},"model":MODEL,
                     "auth":{"type":"provider","name":PROVIDER}},
-        "async":False,"timers":False,
+        "async":False,"timers":False,"spawn":False,"tool_groups":analytical_tool_groups(),
         "prompt":"Answer only using the supplied fixture tool result. Call fixture_total when asked for the total.",
         "tools":{"fixture":{"type":"mcp","command":sys.executable,
                  "args":[str(Path(__file__).resolve()),"--fixture"],"tools":["fixture_total"]}},
@@ -109,6 +111,7 @@ async def verify():
                 await c.sessions.post_event(session.id,{"type":"message","data":{"role":"user",
                     "content":[{"type":"input_text","text":"Use the fixture_total tool, then report its value."}]}})
                 print("Turn submitted",flush=True)
+                last_progress=None
                 for _ in range(240):
                     await asyncio.sleep(1)
                     snap=await c.sessions.get(session.id)
@@ -116,6 +119,10 @@ async def verify():
                     answers=[i for i in items if i.get("type")=="message" and i.get("role")=="assistant" and not i.get("is_meta")]
                     tool_calls=[i for i in items if i.get("type")=="function_call"]
                     outputs=[i for i in items if i.get("type")=="function_call_output"]
+                    progress=(snap.status,len(tool_calls),len(outputs),len(answers))
+                    if progress!=last_progress:
+                        print(f"Preflight: status={progress[0]} calls={progress[1]} outputs={progress[2]} answers={progress[3]}",flush=True)
+                        last_progress=progress
                     if answers and outputs and snap.status=="idle":
                         assert any("42" in json.dumps(i) for i in answers),answers
                         assert any("fixture_total" in str(i.get("name","")) for i in tool_calls),tool_calls
@@ -125,7 +132,7 @@ async def verify():
                         passed=True
                         return
                     if snap.status in {"failed","error"}:raise RuntimeError(f"Upstream status {snap.status}; inspect local logs")
-                raise RuntimeError("Timed out waiting for completed grounded answer")
+                raise RuntimeError(f"Timed out waiting for completed grounded answer; last progress={last_progress}; inspect {state}/data/logs/runner")
             finally:
                 task.cancel();await asyncio.gather(task,return_exceptions=True)
     finally:

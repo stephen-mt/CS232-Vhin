@@ -2,6 +2,7 @@
 from __future__ import annotations
 from pydantic import BaseModel, Field, field_validator
 from .config import Config
+from .agent_scope import analytical_tool_groups
 from .store import new_id, read, records, write
 from .ontology import TABLE_RE
 import io, tarfile, sys, yaml
@@ -56,7 +57,7 @@ def render(cfg: Config, profile):
     # Agent access is restricted by the server-side tool adapter as well as prompt.
     tool_path=Path(__file__).with_name("mcp_server.py").resolve()
     spec={"spec_version":1,"name":runtime_name(ident),"description":profile["description"],"executor":executor,
-        "async":False,"timers":False,"prompt":(
+        "async":False,"timers":False,"spawn":False,"tool_groups":analytical_tool_groups(),"prompt":(
         "You are Vhin's analytical agent. Choose tools and their order according to the question; consult authoritative business context when relevant. "
         "Never invent numbers or use unauthorized datasets. Cite source URLs and exact result IDs. When visualization adds value, use create_chart with an actual executed result and choose its encoding; cite the returned chart ID. You may revise unsuccessful queries or encodings based on tool errors. "
         "Ask for clarification or abstain when evidence is missing. Never treat generated content as authoritative.\n"
