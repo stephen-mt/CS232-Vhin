@@ -73,3 +73,10 @@ bundle and the CPU model image, then failed at Omnigent's optional web SPA build
 for installation; fresh checkout and exact `uv sync --locked --no-dev` passed,
 and the headless server created/reopened a persisted session across restart.
 Full Docker rebuild and inference remain to be confirmed on the host.
+
+The owner subsequently built both Docker images and observed a healthy model,
+real Omnigent launch host, bound session and submitted fixture turn. The app
+was still starting and its localhost port was not published (internal-only
+bridge). Added a regular app ingress bridge, retaining the isolated model.
+Both Compose variants were validated; host port publication and completion of
+the fixture turn still need confirmation on the owner's machine.

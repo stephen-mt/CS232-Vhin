@@ -17,7 +17,11 @@ services:
       - application:/data/vhin
       - catalog:/data/catalog
       - model-key:/run/vhin-model:ro
-    networks: [backend]
+    networks:
+      backend: {}
+      # A regular bridge is required for host port publishing.
+      ingress:
+        gw_priority: 1
     depends_on:
       model:
         condition: service_healthy
@@ -54,6 +58,8 @@ services:
 networks:
   backend:
     internal: true
+  ingress:
+    driver: bridge
 
 volumes:
   application:

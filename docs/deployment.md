@@ -2,7 +2,9 @@
 
 The application container runs FastAPI, Unity Catalog JVM, Omnigent, DuckDB and
 Docling. The model container runs a checksum-pinned local llama.cpp/GGUF model.
-Both run unprivileged on an internal network; only localhost:8000 is exposed.
+Both run unprivileged. The model stays on the internal `backend` network.
+The app also joins an ordinary `ingress` bridge to publish localhost:8000;
+this gives the app outbound network access, but the model has no host port.
 
 ## Run
 

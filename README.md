@@ -41,8 +41,10 @@ Follow startup progress in another terminal:
 docker compose logs -f app model
 ```
 
-Wait for both containers to be healthy. Open **http://localhost:8000**.
-To check service and inference readiness:
+Wait for both containers to be healthy. The app runs a real model/MCP
+preflight before starting the HTTP server, which may take several minutes on CPU.
+`docker compose ps` should show `127.0.0.1:8000->8000/tcp` for the app.
+Open **http://localhost:8000**. To check service and inference readiness:
 
 ```sh
 curl -fsS http://localhost:8000/api/health
