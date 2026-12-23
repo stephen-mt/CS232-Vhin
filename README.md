@@ -10,6 +10,9 @@ Gate 1 approval is required before core application implementation.
 
 - [Scope and acceptance criteria](docs/scope.md)
 - [Architecture and source evidence](docs/architecture.md)
+- [Dependency matrix](docs/dependencies.md)
+- [Integration status](docs/integration-status.md)
+- [Evaluation protocol](docs/evaluation.md)
 - [Engineering log](docs/engineering-log.md)
 - [Repository working rules](AGENTS.md)
 

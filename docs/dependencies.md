@@ -1,0 +1,30 @@
+# Dependency matrix
+
+No application dependency freeze has been approved. Inspection snapshots are
+recorded in [architecture](architecture.md); an installed CLI is not proof of
+compatibility. Do not automatically upgrade core dependencies or change global
+installations for an experiment. Prefer isolated environments and existing locks.
+
+| Component | Evidence / candidate | License evidence | Validation state |
+| --- | --- | --- | --- |
+| Unity Catalog ontology | `b71d00c6a4ce56a24d05c8c3d056de25d1f749cf` on ontology branch | Repository LICENSE: Apache-2.0 | Source inspected; server not built |
+| unitycatalog-knowledge | Same tree; package `0.1.0.dev0`, Python >=3.11 | pyproject: Apache-2.0 | Not installed/tested |
+| Omnigent | Inspected `2f593625cb5b90a39d8558c958d5db1713e0e608`, package `0.28.0.dev0`, Python >=3.12 | Repository LICENSE: Apache-2.0 | Installed CLI 0.9.0 differs; no API test |
+| Codex | Installed CLI 0.153.2; Omnigent app-server adapter inspected | Upstream license check pending | Version command only; no model task |
+| DuckDB | Ontology demo requests 2.0.1 | Upstream license check pending | No query test |
+| Docling / model weights | No candidate selected | Package and individual weights pending | Deferred to M3 |
+| FastAPI | No candidate selected | Pending | Deferred to M2 |
+| React / TypeScript / Tailwind | No candidate selected | Pending | Deferred to M2 |
+| shadcn/ui | Optional, only if useful | Component/dependency review pending | Not introduced |
+| Apache ECharts | No candidate selected | Pending | Deferred to M3 |
+| Kur / Elu | Historical snapshots, not runtime dependencies | No top-level license found | Inspection only; no code copied |
+
+Host inventory: Git 2.54.0, Python 3.13.5, uv 0.8.22, Java 21.0.11, Node
+22.22.0, npm 10.9.4, Docker client/server 29.5.3. `buf` was not on PATH.
+Use `make doctor` to reproduce the tool inventory; it does not inspect credentials.
+
+Before adopting a release/commit: record the installation command, Python/Node/JDK
+requirements, transitive lock strategy, license/notice obligations, live integration
+results and remaining limitations. Freeze only the tested combination at M1.10.
+Package and model-weight rights are separate checks. Preserve notices when adapting
+upstream code. Substantial infrastructure needs an ADR before introduction.

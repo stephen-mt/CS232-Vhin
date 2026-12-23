@@ -64,3 +64,18 @@
   may affect a later upstream build. No service is started by these commands.
 - **Next:** M0.04 dependency/integration matrices, evaluation protocol and ADR
   conventions with explicit unverified states.
+
+## 2026-12-23 — M0.04: Supervisor-visible engineering records
+
+- **Objective:** make integration progress, dependency uncertainty and evaluation
+  requirements independently reviewable.
+- **Changes:** dependency matrix, integration state/risk matrix, controlled A/B/C
+  evaluation protocol, ADR conventions/index and README navigation.
+- **Validation:** `make check` passed (11 local links across 10 Markdown files;
+  staged/unstaged whitespace checks clean). Manually compared matrices against
+  inspected source/version output; no untested component marked runtime verified.
+- **Tests:** documentation validation only; application tests not yet available.
+- **Limitations:** no dependency freeze or gate approval; no model call, server
+  startup, document extraction or evaluation measurement has occurred.
+- **Next:** M1.01 inspect concrete ontology schemas/search behavior and Omnigent
+  registration/session/event/tool controls, then run isolated startup experiments.

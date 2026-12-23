@@ -1,0 +1,32 @@
+# Integration status
+
+Evidence levels: **planned**, **source inspected**, **runtime verified**, **blocked**.
+A mock or version command never establishes runtime integration. Gate 1 is pending.
+
+| Integration | State | Evidence / next proof |
+| --- | --- | --- |
+| Repository workflow | Runtime verified | M0.01–M0.03 separately committed, pushed, remote hashes matched |
+| Unity Ontology server | Source inspected | Build/start isolated upstream demo; verify actual readiness |
+| Retail demo/catalog | Source inspected | Load catalog, source snippets and ontology; inspect real records |
+| Ontology MCP | Source inspected | Discover schemas with MCP client; search and asset lookup with real responses |
+| Omnigent server/session API | Source inspected | Select matching source/install, start isolated state, create/reopen session |
+| Codex harness/model | Source inspected | Prove authentication, dynamic tools, native-tool restrictions and continuity |
+| Runtime event stream | Source inspected | Capture public lifecycle/tool/answer events; test errors and persistence |
+| SQL MCP/DuckDB | Source inspected | Execute approved query, denial cases, timeout and output limits |
+| End-to-end analysis | Planned | One business question grounded in retrieved definition and actual SQL results |
+| PDF/Docling sync | Planned | M3 extraction and source-page provenance through native knowledge sync |
+| UI/chart artifacts | Planned | M2/M3 live results, validated fields and inspectable sources |
+| Controlled evaluation | Planned | M4; no measured results yet |
+
+## Open risks
+
+- Omnigent's installed 0.9.0 differs from the inspected development tree. Never
+  implement an adapter from one version's documentation against another by guesswork.
+- Ontology is an OSS prototype: keyword retrieval and authorization differ from
+  managed products. Feedback is not a durable store. Test draft/public visibility.
+- Native-tool switches exist in source but effective enforcement is unproven.
+- Model endpoint access and authentication have not been tested.
+- Demo SQL has useful restrictions, but Vhin's dataset, process, byte and artifact
+  boundaries remain unimplemented. Demo security is not a production claim.
+
+Record exact blocker and owner action here when a feasibility experiment fails.
