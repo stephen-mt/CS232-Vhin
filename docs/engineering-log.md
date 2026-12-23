@@ -45,3 +45,22 @@
   unresolved; no reuse dependency introduced.
 - **Next:** M0.03 minimal development commands, configuration example and ignore
   rules, without speculative application services.
+
+## 2026-12-23 — M0.03: Minimal workspace conventions
+
+- **Objective:** provide reproducible foundation checks without speculative services.
+- **Changes:** Makefile (`help`, `check`, `doctor`), standard-library documentation
+  link checker and tool inventory, ignore rules, credential-free `.env.example`,
+  and README usage. Components are created only when needed.
+- **Validation:** `make help`, `make check`, `make doctor`, `git diff --check`,
+  and `git check-ignore` for local configuration, state, environments and tokens.
+  All commands passed; 6 local links across 6 Markdown files valid. Explicit
+  check confirms `.env.example` is not ignored. Inventory found Python 3.13.5,
+  uv 0.8.22, Java 21.0.11, Node 22.22.0, npm 10.9.4, Codex 0.153.2,
+  Omnigent 0.9.0 and Docker 29.5.3; `buf` missing.
+- **Tests:** command smoke checks only; no application test suite yet.
+- **Limitations:** doctor reports availability, not compatibility or credentials;
+  link checker validates local files, not anchors or external URLs. Missing buf
+  may affect a later upstream build. No service is started by these commands.
+- **Next:** M0.04 dependency/integration matrices, evaluation protocol and ADR
+  conventions with explicit unverified states.

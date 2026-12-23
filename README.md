@@ -16,3 +16,16 @@ Gate 1 approval is required before core application implementation.
 The owner manages Git setup. Each meaningful step is independently validated,
 committed, pushed, and verified on the configured upstream. Kur and Elu are
 read-only historical references, not dependencies.
+
+From the repository root, with Python 3 and Make available:
+
+```sh
+make help
+make check
+make doctor
+```
+
+Keep source downloads and local service state under ignored `.local/`, and Python
+environments under `.venv/` or `.local/`. `.env.example` is a credential-free
+template, not a working service configuration. Never commit generated credentials.
+Application folders and launch commands will be added when their integrations work.
