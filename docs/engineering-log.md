@@ -289,3 +289,25 @@
   Gates 1–3 not formally accepted, no M4.
 - **Next:** run preflight on a compatible Linux host, then actual Vhin
   mixed question/SQL/citation/continuity and scope acceptance.
+
+## 2026-12-24 — M3 audit.03: Data workspace and trace inspector
+
+- **Changes:** inspired by the owner's Elu activity/result separation,
+  not copied code or a Databricks skin. Compact original slate/indigo
+  workspace, separate SQL, actual public tool activity and source inspector.
+  Remove fixed question suggestions, prefilled SQL and search query.
+  Domain checkboxes and draft domain selector use actual native inventory;
+  knowledge search can select an existing profile scope. Display configured
+  harness and failed turns, reconnect SSE, guard stale session/profile result
+  fetches and prevent cross-profile result selection.
+- **Validation:** TypeScript/Vite production build passed (823.47 kB minified
+  JS, 273.55 kB gzip, existing chunk-size warning). `make check` passed.
+  Sandboxed Chromium launch in VM failed; visual/interactive browser
+  acceptance remains pending. Real API M3 regression passed in audit.02;
+  no claim of live model-driven UI events.
+- **Additional fail-closed check:** actual
+  `bash scripts/run_local_model.sh bash scripts/run_local_agent.sh`
+  repeated host fixture and exited 1 before starting the Vhin services;
+  local model did not substitute for blocked Omnigent execution.
+- **Next:** browser acceptance and actual integrated agent turn on compatible
+  owner machine; confirm gates before M4.
