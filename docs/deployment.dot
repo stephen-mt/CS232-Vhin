@@ -1,0 +1,40 @@
+digraph Vhin {
+    graph [rankdir=TB, newrank=true, bgcolor="#FFFFFF", fontname="DejaVu Sans", pad="0.28",
+           nodesep="0.34", ranksep="0.45", splines=ortho, outputorder=edgesfirst, compound=true];
+    node [shape=box, style="rounded,filled", color="#CBD5E1", fillcolor="#FFFFFF",
+          fontname="DejaVu Sans", fontcolor="#172337", fontsize=11, margin="0.20,0.13"];
+    edge [color="#7890AA", penwidth=1.3, arrowsize=0.7];
+
+    browser [label=<<B>Browser</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">localhost:8000</FONT>>, fillcolor="#F8FAFC"];
+
+    subgraph cluster_app {
+        label=<<B>APPLICATION CONTAINER</B>>;
+        labelloc=t; labeljust=l; fontsize=10; fontcolor="#45638A";
+        color="#D8E4F4"; fillcolor="#F4F8FE"; style="rounded,filled"; penwidth=1.3; margin=22;
+        api [label=<<B>Vhin</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Web · API · Access scope</FONT>>, fillcolor="#E4EDFC", color="#91ABD1", penwidth=1.5];
+        runtime [label=<<B>Omnigent</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Sessions · Agent runtime</FONT>>];
+        docling [label=<<B>Docling</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Document extraction</FONT>>];
+        tools [label=<<B>Analytical tools</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">MCP · Retrieval · SQL</FONT>>];
+        uc [label=<<B>Unity Ontology</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Business knowledge · Catalog</FONT>>];
+        duckdb [label=<<B>DuckDB</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Query execution</FONT>>];
+        {rank=same; docling; runtime;}
+        {rank=same; uc; duckdb;}
+        api -> runtime [dir=both];
+        api -> docling [dir=both];
+        runtime -> tools [dir=both];
+        tools -> uc [dir=both];
+        tools -> duckdb [dir=both];
+        docling -> uc [style=dashed, xlabel="Reviewed sync", fontsize=9, fontname="DejaVu Sans", fontcolor="#64748B"];
+    }
+    model [label=<<B>MODEL CONTAINER</B><BR/><FONT POINT-SIZE="11">Local inference</FONT><BR/><FONT POINT-SIZE="9" COLOR="#64748B">llama.cpp · Qwen</FONT>>,
+           fillcolor="#F0F8F3", color="#A6C4B2", penwidth=1.5];
+    app_state [shape=cylinder, style=filled, fillcolor="#F1F5F9", label=<<B>Application volume</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Sessions · Results · Files</FONT>>];
+    catalog_state [shape=cylinder, style=filled, fillcolor="#F1F5F9", label=<<B>Catalog volume</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Metadata · Sample data</FONT>>];
+
+    browser -> api [dir=both, color="#557AA7", penwidth=1.8];
+    runtime -> model [dir=both, color="#54846D", penwidth=1.8, constraint=false];
+    runtime -> app_state [ltail=cluster_app, style=dashed, minlen=3];
+    uc -> catalog_state [style=dashed];
+    {rank=same; app_state; catalog_state;}
+    {rank=same; runtime; model;}
+}

@@ -1,37 +1,43 @@
 # Vhin
 
-Ontology-grounded multimodal analytical AI for UIT's Multimedia Computing course.
-Vhin composes Unity Ontology, Omnigent (Codex target; openai-agents local experiment), DuckDB, and Docling behind an
-original React/TypeScript analytical workspace and a thin FastAPI adapter.
+A local analytical workspace for exploring structured data, business knowledge, and documents through conversation, with inspectable query results and source evidence.
 
-**Status:** M3 local application implementation. Native Unity retrieval, authorized
-DuckDB, Omnigent session integration, Docling PDF sync, ECharts and reviewed native drafts; model-driven analysis remains blocked
-pending compatible harness verification. An authenticated local CPU model has
-passed tool-call probes, but this VM blocks both tested Omnigent/Codex and
-openai-agents execution. See [local application](docs/application.md).
+![Vhin architecture](docs/deployment.svg)
 
-- [Scope and acceptance criteria](docs/scope.md)
-- [Architecture and source evidence](docs/architecture.md)
-- [Dependency matrix](docs/dependencies.md)
-- [Integration status](docs/integration-status.md)
-- [Algorithms and component responsibilities](docs/algorithms.md)
-- [Evaluation protocol](docs/evaluation.md)
-- [Engineering log](docs/engineering-log.md)
-- [Repository working rules](AGENTS.md)
+## Setup
 
-The owner manages Git setup. Each meaningful step is independently validated,
-committed, pushed, and verified on the configured upstream. Kur and Elu are
-read-only historical references, not dependencies.
-
-From the repository root, with Python 3 and Make available:
+Requirements: Docker Engine and Docker Compose v2 on an x86-64 machine. A Linux host with at least 16 GB RAM and 30 GB free disk space is recommended for the initial build and local CPU inference.
 
 ```sh
-make help
-make check
-make doctor
+git clone https://github.com/stephen-mt/CS232-Vhin.git
+cd CS232-Vhin
 ```
 
-Keep source downloads and local service state under ignored `.local/`, and Python
-environments under `.venv/` or `.local/`. `.env.example` is a credential-free
-template, not a working service configuration. Never commit generated credentials.
-Launch and validation commands: [local application](docs/application.md).
+## Run
+
+```sh
+docker compose up --build -d
+docker compose ps
+```
+
+Open **http://localhost:8000** once the application is healthy. The first build downloads the dependencies and model weights. No cloud API key is required.
+
+To inspect startup logs:
+
+```sh
+docker compose logs -f app model
+```
+
+Inference is enabled only after the runtime completes a real tool-call preflight. If the host does not support the runtime, start the analytical workspace without inference:
+
+```sh
+VHIN_MODE=off docker compose up --build -d --no-deps app
+```
+
+## Stop
+
+```sh
+docker compose down
+```
+
+Data and conversations persist in Docker volumes. The web interface is exposed only on localhost. This is a single-owner local deployment.

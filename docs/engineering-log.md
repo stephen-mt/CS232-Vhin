@@ -370,3 +370,16 @@
   machine. Owner opted to test locally, no GitHub Actions added. No claim of
   production tenant isolation. Keep test/engineering evidence until integrated
   acceptance as owner requested; no gate or release advancement.
+
+## 2026-12-24 — Product.03: Product-facing README
+
+- **Changes:** README describes the product, one original vector architecture
+  diagram, local setup, Compose start/logs/stop and persisted state; no course,
+  milestone log, agent-instruction link or historical experiment narrative.
+  The editable Graphviz source and rendered SVG are both tracked.
+- **Validation:** rendered SVG to PNG and inspected layout and labels, including
+  container boundaries, private model and volumes; local Markdown links and
+  whitespace checked.
+- **Hold:** do not delete AGENTS, feasibility evidence or the acceptance
+  scripts until the owner verifies the actual Compose build and integrated
+  inference as requested. The product-facing README no longer links them.
