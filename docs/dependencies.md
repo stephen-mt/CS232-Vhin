@@ -7,11 +7,11 @@ installations for an experiment. Prefer isolated environments and existing locks
 
 | Component | Evidence / candidate | License evidence | Validation state |
 | --- | --- | --- | --- |
-| Unity Catalog ontology | `b71d00c6a4ce56a24d05c8c3d056de25d1f749cf` on ontology branch | Repository LICENSE: Apache-2.0 | Packaged and isolated server ready; demo load separate |
+| Unity Catalog ontology | `b71d00c6a4ce56a24d05c8c3d056de25d1f749cf` on ontology branch | Repository LICENSE: Apache-2.0 | Packaged, authorized demo loaded and live native MCP tested |
 | unitycatalog-knowledge | Same tree; package `0.1.0.dev0`, Python >=3.11 | pyproject: Apache-2.0 | Installed with demo/RDF extras in isolated VM environment |
 | Omnigent | Inspected `2f593625cb5b90a39d8558c958d5db1713e0e608`, package `0.28.0.dev0`, Python >=3.12 | Repository LICENSE: Apache-2.0 | Takeover VM: exact source + matching SDKs, loopback session persisted across restart |
-| Codex | Installed CLI 0.153.2; Omnigent app-server adapter inspected | Upstream license check pending | Version command only; no model task |
-| DuckDB | Ontology demo requests 2.0.1 | Upstream license check pending | Synthetic Parquet engine smoke passed; catalog/MCP untested |
+| Codex | Original CLI 0.153.2; takeover VM 0.172.0-alpha.2; app-server adapter inspected | Upstream license check pending | Version command only; no model task |
+| DuckDB | Ontology demo requests 2.0.1 | Upstream license check pending | Synthetic engine and authorized demo SQL MCP count/denial passed |
 | Docling / model weights | No candidate selected | Package and individual weights pending | Deferred to M3 |
 | FastAPI | No candidate selected | Pending | Deferred to M2 |
 | React / TypeScript / Tailwind | No candidate selected | Pending | Deferred to M2 |

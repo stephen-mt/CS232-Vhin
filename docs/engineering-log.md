@@ -141,3 +141,25 @@
   tools, multi-turn messages, SSE or runtime enforcement tested. Gate 1 pending.
 - **Next:** complete demo data and native ontology MCP proof; then model
   authentication and real tool/event checks.
+
+
+## 2026-12-23 — M1.03–M1.04: Authorized demo and live MCP smoke
+
+- **Objective:** prove native UC retrieval and SQL MCP against the real
+  synthetic retail catalog, not a mock or a separate knowledge system.
+- **Changes:** reusable live MCP smoke script and updated evidence matrices
+  and [feasibility experiments](feasibility.md).
+- **Validation:** authenticated upstream demo `up --server-only --auth` exited 0,
+  HTTP readiness 200, loaded customers/orders/refunds; native wiki sync
+  reported CREATED 15. MCP discovered five tools, analyst search returned
+  Gross bookings and Average order value, and native orders asset lookup
+  succeeded. Real stdio SQL MCP discovered three tools; orders count 5000,
+  refunds read denied. Reopened demo and ran the reusable smoke successfully.
+  `make check` and Python compile checks passed.
+- **Limitations:** RDF/curated pages, draft publication and comprehensive
+  authorization/SQL resource restrictions remain pending; no model call,
+  real runner/event stream, multi-turn inference or end-to-end answer. Owner
+  must select permitted model credentials/endpoint; no host login copied.
+  Gate 1 remains pending. No M2/M3 work is claimed or gate skipped.
+- **Next:** native ontology page lifecycle/RDF proof, model/harness selection
+  and real tool/event/turn testing; Gate 1 review before M2.

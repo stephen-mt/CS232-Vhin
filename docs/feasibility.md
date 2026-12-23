@@ -84,3 +84,49 @@ client, uses a fresh ignored state/config directory and never invokes a model.
 Session persistence is verified for metadata; multi-turn message history,
 runner attachment, SSE, model authentication, and effective tool denials still
 need live tests. No custom session database was introduced.
+
+## M1.03–M1.04 — native catalog, retrieval and authorized SQL MCP
+
+After installing socksio locally, the authenticated upstream demo completed:
+`run_demo.sh up --server-only --auth` loaded customers, orders and refunds,
+created the demo analyst and granted access to orders and customers (not refunds).
+Actual readiness returned HTTP 200. Admin-side native `run_demo.sh sync` reported
+`CREATED 15` for the synthetic wiki. Use an admin token only for that authorized
+ingestion step; ordinary probes use the generated analyst token file.
+
+With the live demo already synchronized, run:
+
+```bash
+.local/omnigent/.venv/bin/python scripts/smoke_unity_mcp.py \
+  --unity-root .local/unitycatalog \
+  --analyst-token-file .local/uc-auth-state/analyst.token
+```
+
+Observed on a restarted authorized server, preserving the demo's own data:
+
+- Native streamable HTTP MCP discovered five tools, including search, asset
+  lookup and domain listing.
+- Analyst `ontology_search("net revenue")` returned **Gross bookings** and
+  **Average order value**, with `partial: false`. The direct Net revenue
+  snippet was absent, consistent with its link to the inaccessible refunds
+  table. This requires the agent to clarify/abstain rather than infer a missing
+  metric definition; do not bypass the analyst's permissions.
+- Native `ontology_get_asset_info` for `acme.sales.orders` succeeded.
+- Actual upstream stdio SQL MCP discovered all three SQL tools. The analyst
+  count over orders returned **5000**; the count over refunds returned an
+  error. This is separate from the synthetic local-engine checks in M1.02a.
+- Servers stopped with the upstream demo's `down` command; generated data and
+  token files remain ignored. The scope of these proofs is the synthetic
+  demo, not all authorization paths or all possible harmful SQL.
+
+RDF import/curated page lifecycle, broader visibility tests, process-level
+timeout/byte limits, CSV registration, and an actual Codex turn remain open.
+The VM reports a Codex ChatGPT login, but its account/quota has not been
+verified for Vhin; it has no dedicated `OPENAI_API_KEY`, `DATABRICKS_TOKEN`
+or configured model base URL in its environment. The owner must select a
+dedicated permitted endpoint/authentication route. Never copy host login
+credentials or invoke an unrelated provider to claim Gate 1.
+
+Gate 1 is **not passed** until the actual model/harness, tool restrictions,
+public events, persisted turns, and end-to-end grounded answer all pass and
+the owner approves the gate.
