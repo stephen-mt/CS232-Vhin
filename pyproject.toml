@@ -8,9 +8,18 @@ dependencies = [
   "sqlglot>=27", "pyyaml>=6", "python-multipart>=0.0.20", "pillow>=11",
 ]
 [project.optional-dependencies]
-ingest = ["docling>=2.75", "pymupdf>=1.26"]
+ingest = ["docling>=2.75", "pymupdf>=1.26", "torch", "torchvision"]
 local-embedding = ["fastembed>=0.6"]
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.25", "reportlab>=4"]
 [tool.pytest.ini_options]
 pythonpath = ["backend"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

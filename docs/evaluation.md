@@ -106,3 +106,8 @@ reproduction of Databricks OntoRank. Cloud embeddings and agent integration
 remain separate acceptance checks.
 
 - V2 data plane: 17 targeted tests passed; spawned read-only queries, allowlist rejection, timeout, deterministic metric compiler and ontology service startup verified. Cloud embedding still untested.
+
+- Native Gemini SDK loop with injected SDK-shaped responses passed (not live inference).
+- Real HTTP API → FastMCP Streamable HTTP → DuckDB spawned worker: net revenue by region returned 3 rows and the certified policy. No key needed for manual metrics.
+- Locked CPU Docling/PyMuPDF converted a real two-page PDF, yielding four positioned evidence elements including a table with HTML/Markdown and a crop. Digital PDF tested with OCR off.
+- TypeScript/Vite production build passed; 20 targeted tests passed. Compose YAML parsed; Docker daemon and cloud key are not available in this environment.

@@ -1,67 +1,98 @@
 name: vhin
-
+x-common: &common
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+x-provider: &provider
+  GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+  GEMINI_MODEL: "${GEMINI_MODEL:-}"
+  GEMINI_EMBEDDING_MODEL: "${GEMINI_EMBEDDING_MODEL:-}"
+  EMBEDDING_PROVIDER: "${EMBEDDING_PROVIDER:-gemini}"
+  LOCAL_EMBEDDING_MODEL: "${LOCAL_EMBEDDING_MODEL:-}"
+  GEMINI_VISION_MODEL: "${GEMINI_VISION_MODEL:-}"
 services:
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    platform: linux/amd64
-    init: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    ports:
-      - "127.0.0.1:8000:8000"
+  api:
+    <<: *common
+    build: {context: ., target: api}
+    ports: ["127.0.0.1:8000:8000"]
     environment:
-      VHIN_MODE: ${VHIN_MODE:-local}
+      <<: *provider
+      VHIN_SESSIONS_DB: /data/sessions/sessions.db
+      VHIN_UPLOADS: /data/uploads
+      VHIN_EVIDENCE: /data/evidence
+      VHIN_ONTOLOGY_URL: http://ontology-mcp:8011
+      VHIN_WAREHOUSE_URL: http://duckdb-worker:8012
     volumes:
-      - application:/data/vhin
-      - catalog:/data/catalog
-      - model-key:/run/vhin-model:ro
-    networks:
-      backend: {}
-      # A regular bridge is required for host port publishing.
-      ingress:
-        gw_priority: 1
+      - v2-sessions:/data/sessions
+      - v2-uploads:/data/uploads
+      - v2-evidence:/data/evidence:ro
+    networks: [app_net, exec_internal]
     depends_on:
-      model:
-        condition: service_healthy
+      ontology-mcp: {condition: service_healthy}
+      duckdb-worker: {condition: service_healthy}
     healthcheck:
-      test: ["CMD", "python", "-c", "import os,json,urllib.request; h=json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=15)); assert h['unity'] and h['omni'] and (os.getenv('VHIN_MODE') == 'off' or h['inference_enabled'])"]
-      start_period: 6m
-      interval: 20s
-      timeout: 20s
-      retries: 10
-    stop_grace_period: 45s
-
-  model:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.model
-      target: model
-    platform: linux/amd64
-    init: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    environment:
-      VHIN_LOCAL_THREADS: ${VHIN_LOCAL_THREADS:-6}
-    volumes:
-      - model-key:/run/vhin-model
-    networks: [backend]
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18090/health"]
-      start_period: 2m
+      test: ["CMD","python","-c","import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=8))['ready']"]
       interval: 15s
-      timeout: 5s
-      retries: 12
-    stop_grace_period: 30s
-
+      timeout: 10s
+      retries: 10
+  ontology-mcp:
+    <<: *common
+    build: {context: ., target: ontology}
+    environment:
+      <<: *provider
+      VHIN_ONTOLOGY_DB: /data/ontology/ontology.db
+      VHIN_AUTO_INDEX: "${VHIN_AUTO_INDEX:-off}"
+      VHIN_EMBEDDING_CACHE: /data/ontology/embedding-models
+      VHIN_WAREHOUSE_URL: http://duckdb-worker:8012
+    volumes: [v2-ontology:/data/ontology]
+    networks: [app_net, exec_internal]
+    depends_on:
+      duckdb-worker: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8011/health',timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 10
+  ingest-worker:
+    <<: *common
+    build: {context: ., target: ingest}
+    environment:
+      <<: *provider
+      VHIN_UPLOADS: /data/uploads
+      VHIN_EVIDENCE: /data/evidence
+      VHIN_ONTOLOGY_URL: http://ontology-mcp:8011
+      VHIN_OCR: "${VHIN_OCR:-on}"
+    volumes:
+      - v2-uploads:/data/uploads:ro
+      - v2-evidence:/data/evidence
+      - v2-models:/data/models
+    networks: [app_net]
+    depends_on:
+      ontology-mcp: {condition: service_healthy}
+    mem_limit: 4g
+  duckdb-worker:
+    <<: *common
+    build: {context: ., target: warehouse}
+    environment:
+      VHIN_SNAPSHOT_DIR: /opt/demo
+      VHIN_SQL_TIMEOUT: "${VHIN_SQL_TIMEOUT:-10}"
+    read_only: true
+    tmpfs: ["/tmp:size=768m,mode=1777"]
+    networks: [exec_internal]
+    mem_limit: 1536m
+    pids_limit: 80
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8012/health',timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 10
 networks:
-  backend:
-    internal: true
-  ingress:
-    driver: bridge
-
+  app_net: {driver: bridge}
+  exec_internal: {internal: true}
 volumes:
-  application:
-  catalog:
-  model-key:
+  v2-ontology:
+  v2-sessions:
+  v2-evidence:
+  v2-uploads:
+  v2-models:

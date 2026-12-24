@@ -4,8 +4,22 @@ from functools import lru_cache
 from google import genai
 from google.genai import types
 
+def embedding_model():
+    provider=os.getenv("EMBEDDING_PROVIDER","gemini")
+    if provider=="local_cpu" and os.getenv("LOCAL_EMBEDDING_MODEL"):
+        return "fastembed:"+os.environ["LOCAL_EMBEDDING_MODEL"]
+    if provider=="gemini" and os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_EMBEDDING_MODEL"):
+        return "gemini:"+os.environ["GEMINI_EMBEDDING_MODEL"]
+    return None
+
 def model_config():
-    return {"chat":bool(os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_MODEL")),"embedding":bool(os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_EMBEDDING_MODEL")),"vision":bool(os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_VISION_MODEL"))}
+    return {"chat":bool(os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_MODEL")),"embedding":bool(embedding_model()),"vision":bool(os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_VISION_MODEL"))}
+
+@lru_cache(maxsize=1)
+def local_embedder(model):
+    from fastembed import TextEmbedding
+    return TextEmbedding(model_name=model,cache_dir=os.getenv("VHIN_EMBEDDING_CACHE","/tmp/vhin-embeddings"),threads=2)
+
 
 @lru_cache(maxsize=1)
 def client():
@@ -14,8 +28,12 @@ def client():
     return genai.Client(api_key=key,http_options=types.HttpOptions(timeout=45000))
 
 def embed(text,query=False):
-    model=os.getenv("GEMINI_EMBEDDING_MODEL")
-    if not model: raise RuntimeError("Embedding model is not configured")
+    configured=embedding_model()
+    if not configured: raise RuntimeError("Embedding model is not configured")
+    kind,model=configured.split(":",1)
+    if kind=="fastembed":
+        e=local_embedder(model);values=next(e.query_embed([text[:8000]]) if query else e.passage_embed([text[:8000]]))
+        return values.tolist()
     # Task type is optional; use a consistent model coordinate space.
     cfg=types.EmbedContentConfig(task_type="RETRIEVAL_QUERY" if query else "RETRIEVAL_DOCUMENT")
     res=client().models.embed_content(model=model,contents=text[:16000],config=cfg)

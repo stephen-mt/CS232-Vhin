@@ -1,0 +1,284 @@
+"""Public local workspace API. The internal services do not publish ports."""
+from __future__ import annotations
+import asyncio
+import csv
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi.responses import StreamingResponse, JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from pydantic import BaseModel,Field
+from .context import Mode,uid,ID
+from .workspace import Workspace,ALL_TOOLS
+from .metrics import definitions,compile_metric,MetricQuery
+from .charts import ChartRequest,chart
+from .agent import run_agent
+from .provider import model_config
+
+ONT=os.getenv("VHIN_ONTOLOGY_URL","http://ontology-mcp:8011")
+WH=os.getenv("VHIN_WAREHOUSE_URL","http://duckdb-worker:8012")
+state=Workspace(os.getenv("VHIN_SESSIONS_DB","/tmp/vhin-v2/sessions.db"))
+uploads=Path(os.getenv("VHIN_UPLOADS","/tmp/vhin-v2/uploads"))
+evidence_root=Path(os.getenv("VHIN_EVIDENCE","/tmp/vhin-v2/evidence"))
+uploads.mkdir(parents=True,exist_ok=True)
+app=FastAPI(title="Vhin")
+@app.exception_handler(ValueError)
+async def invalid(req,exc):return JSONResponse({"detail":str(exc)},status_code=400)
+@app.exception_handler(KeyError)
+async def missing(req,exc):return JSONResponse({"detail":"Object not found in this session"},status_code=404)
+
+async def request(method,base,path,data=None,timeout=25):
+    try:
+        async with httpx.AsyncClient(timeout=timeout,trust_env=False) as c:
+            r=await c.request(method,base+path,json=data)
+        if r.is_error:
+            try:detail=r.json().get("detail","Internal service rejected request")
+            except ValueError:detail="Internal service rejected request"
+            raise HTTPException(r.status_code if r.status_code in (400,404,409,422,429) else 502,detail)
+        return r.json()
+    except httpx.HTTPError as e:raise HTTPException(503,"Internal service unavailable") from e
+
+async def mcp_call(name,args):
+    try:
+        return await _mcp_call(name,args)
+    except ValueError:raise
+    except Exception as e:raise HTTPException(503,"Ontology MCP unavailable") from e
+
+async def _mcp_call(name,args):
+    async with httpx.AsyncClient(timeout=httpx.Timeout(55,read=70),trust_env=False) as http, streamable_http_client(ONT+"/mcp/",http_client=http) as (r,w,_):
+        async with ClientSession(r,w) as sess:
+            await sess.initialize()
+            res=await sess.call_tool(name,args)
+            if res.isError:raise ValueError("Ontology tool rejected the request: "+str(res.content[0].text if res.content else "")[:350])
+            if res.structuredContent is not None:
+                value=res.structuredContent
+                return value["result"] if list(value)==["result"] else value
+            if len(res.content)==1:return json.loads(res.content[0].text)
+            return [json.loads(item.text) for item in res.content]
+
+def scope(p):return {"domains":p["domains"],"datasets":p["datasets"]}
+def profile_for(s):return state.profile(state.session(s)["profile_id"])
+
+def model_item(item):
+    v={k:item[k] for k in ("id","title","domain_id","kind","status","concept_key","version","body","assets","score_breakdown","edges","source_ref") if k in item}
+    v["body"]=v.get("body","")[:4500]
+    v["evidence"]=[{k:e.get(k) for k in ("id","filename","page_num","element_type","bbox","summary","table_markdown","vision_enriched")} | {"table_markdown":(e.get("table_markdown") or "")[:2000],"summary":(e.get("summary") or "")[:1200]} for e in item.get("evidence",[])[:6]]
+    return v
+async def run_sql(s,p,sql,params=None):
+    r=await request("POST",WH,"/execute",{"sql":sql,"allowed":p["datasets"],"params":params or []})
+    if "error" in r:raise ValueError(r["error"])
+    return state.save_result(s,r)
+async def run_metric(s,p,q):
+    m=definitions().get(q.metric_id)
+    if not m:raise ValueError("Unknown metric")
+    item=await mcp_call("ontology_get_asset_info",{"asset_name_or_id":m["ontology_page_id"],"scope":scope(p)})
+    if item.get("status")!="certified":raise ValueError("Metric definition is not currently certified")
+    sql,params=compile_metric(m,q,p["datasets"])
+    r=await run_sql(s,p,sql,params)
+    return r,item
+
+@app.get("/api/health")
+async def health():
+    checks={}
+    for name,url in [("ontology",ONT),("warehouse",WH)]:
+        try: checks[name]=(await request("GET",url,"/health",timeout=3))["ready"]
+        except Exception:checks[name]=False
+    return {"ready":all(checks.values()),"services":checks,"providers":model_config()}
+@app.get("/api/manifest")
+async def manifest():return await request("GET",WH,"/manifest")
+@app.get("/api/profiles")
+def profiles():return state.profiles()
+class Profile(BaseModel):
+    id:str;name:str=Field(min_length=1,max_length=120);instructions:str=Field(default="",max_length=5000)
+    domains:list[str]=Field(max_length=32);datasets:list[str]=Field(max_length=64)
+    tools:list[str]=Field(default_factory=lambda:ALL_TOOLS.copy(),max_length=12)
+    mode:Mode="multimodal_ontorank"
+@app.post("/api/profiles")
+async def save_profile(p:Profile):
+    if not ID.fullmatch(p.id) or not set(p.tools).issubset(ALL_TOOLS):raise ValueError("Invalid agent profile")
+    ds=await request("GET",WH,"/manifest");ds2=await request("GET",ONT,"/internal/domains")
+    if not set(p.datasets).issubset(ds["tables"]) or not set(p.domains).issubset(d["id"] for d in ds2):raise ValueError("Invalid agent scope")
+    return state.save_profile(p.model_dump())
+@app.get("/api/sessions")
+def sessions(profile_id:str|None=None):return state.sessions(profile_id)
+@app.post("/api/sessions")
+def create_session(q:dict):return state.new_session(q["profile_id"])
+@app.get("/api/sessions/{s}")
+def session(s:str):return state.session(s)
+@app.post("/api/sessions/{s}/sql")
+async def manual_sql(s:str,q:dict):
+    p=profile_for(s)
+    if "execute_sql" not in p["tools"]:raise ValueError("SQL not enabled")
+    return await run_sql(s,p,q["sql"])
+@app.get("/api/sessions/{s}/metrics")
+async def metric_list(s:str):
+    p=profile_for(s);listing=[]
+    if "execute_metric" not in p["tools"]:return listing
+    for m in definitions().values():
+        if m["base_table"] not in p["datasets"] or m["status"]!="certified":continue
+        try:
+            item=await mcp_call("ontology_get_asset_info",{"asset_name_or_id":m["ontology_page_id"],"scope":scope(p)})
+            if item.get("status")=="certified":listing.append(m)
+        except ValueError:pass
+    return listing
+@app.post("/api/sessions/{s}/metric")
+async def manual_metric(s:str,q:MetricQuery):
+    p=profile_for(s)
+    if "execute_metric" not in p["tools"]:raise ValueError("Metrics not enabled")
+    r,item=await run_metric(s,p,q);return r|{"knowledge":model_item(item)}
+@app.get("/api/sessions/{s}/results")
+def result_list(s:str):
+    state.session(s);return state.results(s)
+@app.get("/api/sessions/{s}/results/{r}")
+def result(s:str,r:str):return state.result(s,r)
+@app.get("/api/sessions/{s}/results/{r}/csv")
+def export(s:str,r:str):
+    data=state.result(s,r);buf=io.StringIO();writer=csv.writer(buf)
+    def cell(v):
+        # Prevent spreadsheet formula injection on opening exports.
+        return "'"+v if isinstance(v,str) and v.startswith(("=","+","-","@","\t","\r")) else v
+    writer.writerow([cell(v) for v in data["columns"]]);writer.writerows([[cell(v) for v in row] for row in data["rows"]])
+    return StreamingResponse(iter([buf.getvalue()]),media_type="text/csv",headers={"Content-Disposition":f'attachment; filename="{r}.csv"'})
+@app.post("/api/sessions/{s}/chart")
+def make_chart(s:str,q:ChartRequest):return chart(state.result(s,q.result_id),q)
+
+class Message(BaseModel):question:str=Field(min_length=1,max_length=9000)
+@app.post("/api/sessions/{s}/messages")
+async def message(s:str,q:Message):
+    p=profile_for(s)
+    if not model_config()["chat"]:raise HTTPException(503,"Configure GEMINI_API_KEY and GEMINI_MODEL in .env, then recreate the API container. Manual data and knowledge tools still work.")
+    history=[t for t in state.session(s)["turns"] if t["status"]=="done" and t.get("answer")]
+    turn=state.start(s,q.question);events=asyncio.Queue(maxsize=60);retrieved={};evidence={};results={};trace=[]
+    async def emit(kind,data):
+        trace.append({"type":kind,**data});await events.put((kind,data))
+    def register(item):
+        if item.get("id"):retrieved[item["id"]]=model_item(item)
+        for e in item.get("evidence",[]):evidence[e["id"]]=e
+    async def dispatch(name,args):
+        if name=="finish_analysis":
+            answer=args.get("answer")
+            if not isinstance(answer,str) or not answer.strip() or len(answer)>20000:raise ValueError("Missing valid answer")
+            ids=list(dict.fromkeys(args.get("knowledge_ids",[])));ev=list(dict.fromkeys(args.get("evidence_ids",[])))
+            if not set(ids).issubset(retrieved) or not set(ev).issubset(evidence):raise ValueError("Citation ID not retrieved in this turn")
+            r=args.get("result_id")
+            if r and r not in results:raise ValueError("Result was not executed in this turn")
+            spec=None
+            if r and args.get("chart_kind"):
+                spec=chart(results[r],ChartRequest(result_id=r,kind=args["chart_kind"],x=args.get("x"),y=args.get("y")))
+            return {"answer":answer,"knowledge":[retrieved[i] for i in ids],"evidence_ids":ev,"result_id":r,"chart":spec,"retrieved_ids":list(retrieved),"trace":trace,"unstructured":bool(args.get("unstructured"))}
+        if name=="ontology_create_page":
+            return await mcp_call(name,{"draft":args,"scope":scope(p)})
+        if name=="inspect_result":
+            r=state.result(s,args["result_id"]);results[r["id"]]=r
+            return {k:r[k] for k in ("id","columns","row_count","truncated","sanity_warnings","snapshot_id","sql")} | {"rows":r["rows"][:15],"preview_only":len(r["rows"])>15}
+        if name in ("ontology_search","ontology_get_asset_info","ontology_list_domains"):
+            params=args|{"scope":scope(p)}
+            if name=="ontology_search":params|={"mode":p["mode"],"top_k":5}
+            value=await mcp_call(name,params)
+            if name=="ontology_search":
+                for item in value["results"]:register(item)
+                return value|{"results":[model_item(i) for i in value["results"]]}
+            if isinstance(value,dict) and "body" in value:register(value);return model_item(value)
+            return value
+        try:
+            if name=="execute_metric":
+                r,item=await run_metric(s,p,MetricQuery(**args));register(item)
+            elif name=="execute_sql":r=await run_sql(s,p,args["sql"])
+            else:raise ValueError("Unsupported tool")
+        except HTTPException as e:raise ValueError(str(e.detail)) from e
+        results[r["id"]]=r
+        await emit("result",{"result_id":r["id"],"row_count":r["row_count"]})
+        return {k:r[k] for k in ("id","columns","row_count","truncated","sanity_warnings","snapshot_id","sql")} | {"rows":r["rows"][:15],"preview_only":len(r["rows"])>15}
+    async def work():
+        try:
+            data=await asyncio.wait_for(run_agent(p,history,q.question,dispatch,emit,artifacts=state.results(s)[:6]),timeout=180)
+            state.finish(turn,"done",data);await events.put(("final",{"turn_id":turn,**data}))
+        except asyncio.CancelledError:
+            state.finish(turn,"failed",{"error":"Turn cancelled","trace":trace});raise
+        except Exception as exc:
+            # Do not expose provider credentials/HTTP diagnostics in UI.
+            error=str(exc)[:500] if isinstance(exc,(ValueError,RuntimeError)) else "Agent/provider request failed. Check API key, model and quota."
+            state.finish(turn,"failed",{"error":error,"trace":trace});await events.put(("error",{"turn_id":turn,"error":error}))
+        finally:
+            await events.put(("end",{}))
+    async def stream():
+        task=asyncio.create_task(work())
+        try:
+            yield "event: start\ndata: "+json.dumps({"turn_id":turn})+"\n\n"
+            while True:
+                try:kind,data=await asyncio.wait_for(events.get(),15)
+                except asyncio.TimeoutError:yield ": heartbeat\n\n";continue
+                if kind=="end":break
+                yield "event: "+kind+"\ndata: "+json.dumps(data,ensure_ascii=False,default=str)+"\n\n"
+        finally:
+            if not task.done():task.cancel()
+            await asyncio.gather(task,return_exceptions=True)
+    return StreamingResponse(stream(),media_type="text/event-stream",headers={"Cache-Control":"no-cache","X-Accel-Buffering":"no"})
+
+@app.post("/api/sessions/{s}/turns/{t}/feedback")
+async def feedback(s:str,t:str,q:dict):
+    p=profile_for(s);turn=next((x for x in state.session(s)["turns"] if x["id"]==t and x["status"]=="done"),None)
+    if not turn:raise KeyError(t)
+    # Only actual cited certified IDs; retired IDs are not fed back as authority.
+    ids=[i["id"] for i in turn.get("knowledge",[]) if i["status"]=="certified"]
+    return await mcp_call("ontology_submit_feedback",{"session_id":s,"turn_id":t,"verdict":q["verdict"],"used_ids":ids,"correction":q.get("correction",""),"scope":scope(p)})
+
+# Owner-only local management surface (not multi-tenant access control).
+@app.get("/api/domains")
+async def domains():return await request("GET",ONT,"/internal/domains")
+@app.post("/api/domains")
+async def domain(q:dict):return await request("POST",ONT,"/internal/domains",q)
+@app.get("/api/knowledge")
+async def knowledge():return await request("GET",ONT,"/internal/items")
+@app.get("/api/knowledge/{ident}")
+async def knowledge_item(ident:str):return await request("GET",ONT,"/internal/items/"+ident)
+@app.post("/api/knowledge")
+async def create_knowledge(q:dict):return await request("POST",ONT,"/internal/items",q)
+@app.post("/api/knowledge/{ident}/review")
+async def review(ident:str,q:dict):return await request("POST",ONT,f"/internal/items/{ident}/review",q)
+@app.get("/api/graph")
+async def graph():return await request("GET",ONT,"/internal/graph")
+@app.post("/api/graph")
+async def edge(q:dict):return await request("POST",ONT,"/internal/edges",q)
+@app.post("/api/reindex")
+async def reindex():return await request("POST",ONT,"/internal/reindex",timeout=180)
+@app.post("/api/search")
+async def search(q:dict):return await request("POST",ONT,"/internal/search",q,timeout=60)
+@app.get("/api/documents")
+async def documents():return await request("GET",ONT,"/internal/documents")
+@app.post("/api/documents")
+async def upload(file:UploadFile=File(...),domain_id:str=Form(...)):
+    name=Path(file.filename or "").name;mime={".pdf":"application/pdf",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg"}.get(Path(name).suffix.lower())
+    if not mime:raise ValueError("Upload PDF, PNG or JPEG")
+    data=await file.read(20*1024*1024+1)
+    if not data or len(data)>20*1024*1024:raise ValueError("File limit: 20 MiB")
+    if not ((mime=="application/pdf" and data[:5]==b"%PDF-") or (mime=="image/png" and data[:8]==b"\x89PNG\r\n\x1a\n") or (mime=="image/jpeg" and data[:2]==b"\xff\xd8")):raise ValueError("File signature does not match type")
+    ident=uid();path=uploads/ident;path.write_bytes(data)
+    try:
+        res=await request("POST",ONT,"/internal/documents",{"id":ident,"filename":name[:200],"sha256":hashlib.sha256(data).hexdigest(),"mime":mime,"domain_id":domain_id})
+        if res["duplicate"]:path.unlink()
+        return res
+    except Exception:path.unlink(missing_ok=True);raise
+@app.post("/api/documents/{ident}/retry")
+async def retry(ident:str):return await request("POST",ONT,f"/internal/documents/{ident}/retry")
+@app.get("/api/documents/{ident}/evidence")
+async def doc_evidence(ident:str):return await request("GET",ONT,f"/internal/documents/{ident}/evidence")
+@app.get("/api/evidence/{ident}")
+async def evidence_item(ident:str):return await request("GET",ONT,f"/internal/evidence/{ident}")
+@app.get("/api/evidence/{ident}/image/{kind}")
+async def evidence_image(ident:str,kind:str):
+    if kind not in ("page","crop"):raise KeyError(kind)
+    e=await evidence_item(ident);rel=e.get(kind+"_image_path")
+    if not rel:raise KeyError(ident)
+    path=(evidence_root/rel).resolve()
+    if not path.is_relative_to(evidence_root.resolve()) or not path.is_file():raise KeyError(ident)
+    return FileResponse(path,media_type="image/png")
+
+dist=Path(os.getenv("VHIN_FRONTEND","frontend/dist"))
+if dist.is_dir():app.mount("/",StaticFiles(directory=dist,html=True),name="workspace")

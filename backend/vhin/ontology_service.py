@@ -1,6 +1,7 @@
 """Single-writer ontology owner, real MCP tools and internal lifecycle API."""
 from contextlib import asynccontextmanager
 import asyncio
+from datetime import datetime, timezone, timedelta
 import json
 import os
 import threading
@@ -12,7 +13,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, Field
 from .context import ContextStore, KnowledgeDraft, Scope, Mode, EdgeKind, uid, now, dump, MODAL
-from .provider import embed, model_config
+from .provider import embed, model_config, embedding_model
 from .metrics import definitions
 
 store=ContextStore(Path(os.getenv("VHIN_ONTOLOGY_DB","/tmp/vhin-v2/ontology.db")))
@@ -50,7 +51,7 @@ def check_assets(assets):
 def reindex(limit=20):
     if not model_config()["embedding"]: return {"indexed":0,"available":False}
     if not index_lock.acquire(False): return {"indexed":0,"busy":True}
-    model=os.environ["GEMINI_EMBEDDING_MODEL"];count=0
+    model=embedding_model();count=0
     try:
         for variant in ("text","media"):
             for ident,text,digest in store.embedding_texts(variant,model,limit):
@@ -61,13 +62,13 @@ def reindex(limit=20):
 @mcp.tool()
 def ontology_search(query:str,scope:Scope,mode:Mode="multimodal_ontorank",top_k:int=6,include_drafts:bool=False,include_deprecated:bool=False,as_of:str|None=None)->dict:
     """Search scoped knowledge with transparent relevance and authority; draft and historical items require opt-in."""
-    vector=None; model=os.getenv("GEMINI_EMBEDDING_MODEL");warning=None
+    vector=None; model=embedding_model();warning=None
     if mode!="keyword_strict" and model_config()["embedding"]:
         try: vector=embed(query,query=True)
         except Exception: warning="Embedding provider unavailable; lexical fallback."
     result=store.search(query,scope,mode,top_k,vector,model,include_drafts,include_deprecated,as_of)
     if warning: result["warning"]=warning
-    return result
+    return result|{"embedding_model":model}
 
 @mcp.tool()
 def ontology_get_asset_info(asset_name_or_id:str,scope:Scope,include_drafts:bool=False,include_deprecated:bool=False)->dict:
@@ -106,7 +107,16 @@ async def lifespan(app):
     with store.connect(True) as db:
         db.execute("UPDATE documents SET status='queued',updated_at=? WHERE id IN (SELECT document_id FROM jobs WHERE status='running')",(now(),))
         db.execute("UPDATE jobs SET status='queued',stage='recovered',updated_at=? WHERE status='running'",(now(),))
-    async with mcp.session_manager.run(): yield
+    async def index_loop():
+        while True:
+            if model_config()["embedding"] and os.getenv("VHIN_AUTO_INDEX","off")=="on":
+                try: await asyncio.to_thread(reindex,5)
+                except Exception: pass # Health and explicit reindex expose provider state.
+            await asyncio.sleep(90)
+    task=asyncio.create_task(index_loop())
+    try:
+        async with mcp.session_manager.run(): yield
+    finally: task.cancel()
 
 app=FastAPI(title="Vhin ontology",lifespan=lifespan)
 app.mount("/mcp",mcp.streamable_http_app())
@@ -172,6 +182,8 @@ def register(d:Document):
 @app.post("/internal/jobs/claim")
 def claim():
     with store.connect(True) as db:
+        cutoff=(datetime.now(timezone.utc)-timedelta(minutes=15)).isoformat()
+        db.execute("UPDATE jobs SET status='queued',stage='lease expired',updated_at=? WHERE status='running' AND updated_at<?",(now(),cutoff))
         r=db.execute("SELECT j.id job_id,d.* FROM jobs j JOIN documents d ON d.id=j.document_id WHERE j.status='queued' ORDER BY j.updated_at LIMIT 1").fetchone()
         if not r: return None
         db.execute("UPDATE jobs SET status='running',stage='extracting',progress=5,updated_at=? WHERE id=?",(now(),r["job_id"]))

@@ -1,0 +1,6 @@
+services:
+  duckdb-worker:
+    environment:
+      VHIN_SNAPSHOT_DIR: /snapshot
+    volumes:
+      - ./data/snapshot:/snapshot:ro

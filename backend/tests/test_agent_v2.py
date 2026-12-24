@@ -1,0 +1,39 @@
+import pytest
+from google.genai import types
+from vhin.agent import run_agent
+from vhin.workspace import Workspace,ALL_TOOLS
+from vhin.ingest_v2 import normalized_bbox,crop_bounds
+
+@pytest.mark.asyncio
+async def test_function_loop():
+    # SDK-shaped test double, not a model/API integration claim.
+    calls=[]
+    def response(name,args):
+        return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(role="model",parts=[types.Part(function_call=types.FunctionCall(name=name,args=args))]))])
+    sequence=iter([response("ontology_search",{"query":"revenue"}),response("execute_metric",{"metric_id":"net_revenue"}),response("finish_analysis",{"answer":"Result","result_id":"r","knowledge_ids":["k"]})])
+    async def generate(**kwargs):
+        if calls:assert kwargs["contents"][-1].parts[0].function_response is not None
+        return next(sequence)
+    async def dispatch(name,args):
+        calls.append(name)
+        return {"answer":args["answer"]} if name=="finish_analysis" else {"id":"k" if name=="ontology_search" else "r"}
+    async def emit(*args):pass
+    p={"instructions":"","datasets":["sales"],"tools":ALL_TOOLS}
+    assert await run_agent(p,[],"Revenue?",dispatch,emit,generate)=={"answer":"Result"}
+    assert calls==["ontology_search","execute_metric","finish_analysis"]
+
+def test_session_scope(tmp_path):
+    w=Workspace(tmp_path/"session.db");a=w.new_session("retail");b=w.new_session("retail")
+    r=w.save_result(a["id"],{"rows":[[1]]})
+    with pytest.raises(KeyError):w.result(b["id"],r["id"])
+    t=w.start(a["id"],"x")
+    with pytest.raises(ValueError):w.start(a["id"],"y")
+    w.finish(t,"done",{"answer":"ok"})
+    assert w.session(a["id"])["turns"][0]["answer"]=="ok"
+    with pytest.raises(ValueError):w.save_profile(w.profile("retail"))
+
+def test_bbox():
+    assert normalized_bbox((10,80,90,20),100,100,"BOTTOMLEFT")==pytest.approx([.1,.2,.9,.8])
+    assert normalized_bbox((10,20,90,80),100,100,"TOPLEFT")==pytest.approx([.1,.2,.9,.8])
+    assert crop_bounds([0,0,1,1],100,100)==(0,0,100,100)
+    with pytest.raises(ValueError):normalized_bbox((10,20,10,80),100,100,"TOPLEFT")
