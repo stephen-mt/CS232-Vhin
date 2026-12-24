@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useState } from 'react'
 import {
   ArrowUpRight,
@@ -129,8 +130,11 @@ export function Admin({
                       <div className="list-primary">
                         <strong>{p.name}</strong>
                         <small>
-                          {p.domains.length} domains · {p.datasets.length}{' '}
-                          datasets · {p.tools.length} tools
+                          {p.domains.length}{' '}
+                          {p.domains.length === 1 ? 'domain' : 'domains'} ·{' '}
+                          {p.datasets.length}{' '}
+                          {p.datasets.length === 1 ? 'dataset' : 'datasets'} ·{' '}
+                          {p.tools.length} tools
                         </small>
                       </div>
                       <ChevronRight size={17} />
@@ -496,7 +500,8 @@ function AgentDialog({
           <div className="form-stack advanced-settings">
             <label>
               Retrieval mode
-              <select
+              <Select
+                aria-label="Retrieval mode"
                 value={d.mode}
                 onChange={(e) => update('mode', e.target.value)}
               >
@@ -505,7 +510,7 @@ function AgentDialog({
                     {pretty(v)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <fieldset>
               <legend>Allowed tools</legend>

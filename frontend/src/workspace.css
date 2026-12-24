@@ -1,0 +1,547 @@
+/* Vhin product palette and page rhythm. Warm navigation, cool work surface,
+   restrained mineral-blue interactions; the copper mark is brand-only. */
+:root {
+  --radius: 10px;
+  --surface: #fff;
+  --canvas: #f8f9fa;
+  --brand: #b9503b;
+  --shadow: 0 12px 44px #182e3f26;
+}
+.app {
+  grid-template-columns: 250px minmax(0, 1fr);
+}
+.rail {
+  padding: 22px 13px 12px;
+  gap: 22px;
+}
+.brand {
+  padding: 0 7px;
+  gap: 11px;
+}
+.brand strong {
+  font-size: 24px;
+  letter-spacing: -1px;
+  font-weight: 750;
+}
+.logo {
+  background: var(--brand);
+  border-color: var(--brand);
+  border-radius: 9px;
+  width: 35px;
+  height: 35px;
+}
+.role-field {
+  padding: 0 2px;
+  gap: 7px;
+}
+.role-field label {
+  padding-left: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.role-field .picker-trigger {
+  box-shadow: 0 1px 2px #193c530a;
+}
+.railnav button,
+.session-list button {
+  border-radius: 6px;
+}
+.railnav button {
+  position: relative;
+  min-height: 42px;
+  font-size: 14px;
+}
+.railnav button.selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.railnav button.selected,
+.session-list button.active {
+  background: #e6edf3;
+}
+.rail-history {
+  padding-top: 18px;
+  gap: 10px;
+}
+.history-title {
+  padding-left: 9px;
+  color: var(--muted);
+}
+.new-chat {
+  margin: 0 1px;
+  min-height: 38px;
+}
+.session-list button {
+  min-height: 36px;
+  font-size: 13px;
+}
+.railbottom {
+  font-size: 12px;
+}
+.top {
+  height: 60px;
+  min-height: 60px;
+  padding-left: 28px;
+  padding-right: 28px;
+}
+.top strong {
+  font-size: 14px;
+}
+.main {
+  background: var(--canvas);
+}
+.management {
+  padding: 32px 32px 42px;
+  gap: 20px;
+  max-width: 1540px;
+}
+.section-title {
+  align-items: center;
+}
+h1 {
+  font-size: 28px;
+  letter-spacing: -0.7px;
+  font-weight: 700;
+}
+.section-title p {
+  font-size: 14px;
+  margin-top: 5px;
+}
+.section-title .heading-actions {
+  gap: 8px;
+}
+.panel {
+  border-radius: 9px;
+}
+.tabs {
+  gap: 22px;
+}
+.tabs button {
+  min-height: 44px;
+  font-size: 14px;
+  padding: 9px 4px;
+}
+button,
+.button-link,
+.upload {
+  min-height: 38px;
+  font-weight: 600;
+}
+.primary {
+  box-shadow: 0 1px 2px #152c4020;
+}
+button.primary svg {
+  color: inherit;
+}
+input,
+.search-box {
+  height: 40px;
+}
+.search-box input {
+  height: 38px;
+}
+label {
+  color: #3e5260;
+  font-weight: 600;
+  font-size: 13px;
+  gap: 6px;
+}
+.catalog-layout {
+  gap: 14px;
+  grid-template-columns: minmax(210px, 245px) minmax(0, 1fr);
+}
+.catalog-tree {
+  padding: 12px;
+}
+.catalog-table,
+.domain-button {
+  min-height: 44px;
+  font-weight: 550;
+}
+.catalog-table.active,
+.domain-button.active {
+  background: #e8f0f7;
+}
+.catalog-detail .panel-title,
+.list-toolbar {
+  padding: 18px 20px;
+}
+.catalog-detail h2,
+.list-toolbar h2 {
+  font-size: 20px;
+}
+.table-scroll th {
+  background: #f3f5f6;
+  color: #435965;
+  font-weight: 650;
+}
+.table-scroll td {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.list-icon {
+  background: #eef1f4;
+  color: #536f86;
+}
+.knowledge-list > button {
+  padding: 14px 20px;
+  gap: 14px;
+}
+.knowledge-list > button:hover {
+  background: #f5f8fb;
+}
+.list-primary strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+.list-primary small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.chat-view {
+  background: #fff;
+}
+.chat-header {
+  padding: 16px 28px;
+}
+.chat-header .agent-icon {
+  background: #f0f3f7;
+  border: 0;
+  color: #355c76;
+}
+.chat-header h1 {
+  font-size: 18px;
+}
+.chat-inner {
+  max-width: 930px;
+}
+.welcome {
+  max-width: 660px;
+  padding-bottom: 56px;
+}
+.welcome-icon {
+  width: 50px;
+  height: 50px;
+  background: #f7ebe7;
+  color: var(--brand);
+  border-color: #efd6cd;
+}
+.welcome h2 {
+  font-size: 32px;
+  font-weight: 690;
+  letter-spacing: -0.8px;
+}
+.welcome p {
+  font-size: 15px;
+}
+.suggestions {
+  gap: 10px;
+  margin-top: 26px;
+}
+.suggestions button {
+  min-height: 60px;
+  gap: 12px;
+  justify-content: flex-start;
+  padding: 10px 14px;
+  border-color: #d8e1e7;
+  font-size: 14px;
+}
+.suggestion-icon {
+  display: grid;
+  place-items: center;
+  background: #eef3f7;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  flex: none;
+}
+.suggestions .suggestion-icon svg {
+  color: #4a7190;
+}
+.suggestion-text {
+  flex: 1;
+}
+.suggestion-arrow {
+  margin-left: auto;
+}
+.composer {
+  border: 1px solid #c4d0d8;
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 4px 15px #1e354c0b;
+}
+.composer textarea {
+  min-height: 66px;
+}
+.composer .send {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+}
+.composer-area {
+  padding-bottom: 20px;
+}
+.query-workspace {
+  gap: 16px;
+}
+.query-panel {
+  padding: 22px;
+}
+.query-title {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 22px;
+}
+.query-title h2 {
+  font-size: 18px;
+}
+.query-title p {
+  margin-top: 2px;
+}
+.query-symbol {
+  height: 42px;
+  width: 42px;
+  border-radius: 7px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #e9f0f6;
+  color: #345c7b;
+}
+.query-scope {
+  margin-left: auto;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  font-size: 12px;
+}
+.metricform {
+  grid-template-columns: minmax(180px, 1.45fr) minmax(140px, 1fr) auto;
+  gap: 14px;
+}
+.metricform .picker-trigger {
+  min-height: 45px;
+}
+.metricform .run-metric {
+  height: 45px;
+  padding: 0 18px;
+}
+.metric-definition {
+  margin-top: 16px;
+  padding: 13px 15px;
+  background: #f6f8fa;
+  border: 1px solid #e2e7ea;
+  border-radius: 6px;
+}
+.metric-meta {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.metric-meta > span:not(.badge) {
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.metric-definition p {
+  margin-top: 7px;
+  font-size: 13px;
+  color: #435968;
+}
+.query-actions {
+  justify-content: flex-end;
+}
+.query-result-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+.query-result-toolbar h2 {
+  font-size: 19px;
+}
+.query-result-toolbar .history-select {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+}
+.history-select > span {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.query-result-toolbar .history-select .picker-trigger {
+  max-width: 260px;
+  font-size: 12px;
+}
+.result-card {
+  border-radius: 9px;
+}
+.dialog {
+  border-radius: 12px;
+}
+.dialog header h2 {
+  font-size: 19px;
+}
+.dialog-body label {
+  font-size: 13px;
+}
+@media (max-width: 1100px) {
+  .app {
+    grid-template-columns: 236px minmax(0, 1fr);
+  }
+  .management {
+    padding: 25px 22px 35px;
+  }
+  .catalog-layout {
+    grid-template-columns: minmax(175px, 205px) minmax(0, 1fr);
+  }
+  .metricform {
+    grid-template-columns: minmax(150px, 1fr) minmax(130px, 0.9fr) auto;
+    gap: 10px;
+  }
+  .query-panel {
+    padding: 18px;
+  }
+}
+@media (max-width: 760px) {
+  .app {
+    display: block;
+  }
+  .rail {
+    width: min(275px, 86vw);
+  }
+  .top {
+    min-height: 54px;
+    height: 54px;
+    padding: 0 12px;
+  }
+  .management {
+    padding: 20px 15px 32px;
+    gap: 15px;
+  }
+  .section-title h1 {
+    font-size: 24px;
+  }
+  .section-title p {
+    font-size: 13px;
+  }
+  .tabs {
+    gap: 0 15px;
+  }
+  .tabs button {
+    font-size: 13px;
+  }
+  .catalog-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .list-toolbar,
+  .catalog-detail .panel-title {
+    padding: 14px;
+  }
+  .knowledge-list > button {
+    padding: 12px;
+    gap: 9px;
+  }
+  .list-primary strong {
+    font-size: 13px;
+  }
+  .chat-header {
+    padding: 12px 15px;
+  }
+  .chat-header h1 {
+    font-size: 15px;
+  }
+  .welcome h2 {
+    font-size: 26px;
+  }
+  .welcome p {
+    font-size: 14px;
+  }
+  .welcome {
+    padding-bottom: 24px;
+  }
+  .suggestions {
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .suggestions button {
+    min-height: 54px;
+    font-size: 13px;
+    padding: 9px 11px;
+  }
+  .composer-area {
+    padding: 8px 14px 12px;
+  }
+  .composer {
+    padding: 8px;
+  }
+  .composer textarea {
+    min-height: 48px;
+  }
+  .query-panel {
+    padding: 15px;
+  }
+  .query-title {
+    gap: 8px;
+    margin-bottom: 15px;
+  }
+  .query-title h2 {
+    font-size: 16px;
+  }
+  .query-title p {
+    font-size: 11px;
+  }
+  .query-scope {
+    display: none;
+  }
+  .metricform {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .metricform .run-metric {
+    width: 100%;
+  }
+  .query-result-toolbar .history-select {
+    flex: 1;
+    min-width: min(100%, 250px);
+  }
+  .query-result-toolbar .history-select .picker-trigger {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* Keep a focused-knowledge selector compact instead of spanning the canvas. */
+.graph-explorer > .row > label.grow {
+  max-width: 460px;
+}
+.graph-explorer > .row {
+  align-items: flex-end;
+}
+.graph-explorer > .row > .inline-check {
+  min-height: 40px;
+  align-items: center;
+}
+@media (max-width: 760px) {
+  .graph-explorer > .row > label.grow {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+}

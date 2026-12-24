@@ -9,6 +9,11 @@
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource/dm-mono": "^5.3.1",
+    "@radix-ui/react-popover": "^1.4.1",
+    "@radix-ui/react-select": "^2.5.1",
+    "cmdk": "^1.1.1",
     "echarts": "^6.0.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",

@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -6,7 +7,11 @@ import {
   Plus,
   MessageSquare,
   RefreshCw,
-  ChevronDown,
+  ChevronRight,
+  Bot,
+  Database,
+  ShieldCheck,
+  ChartNoAxesCombined,
   X,
 } from 'lucide-react'
 import { api } from './api'
@@ -15,7 +20,11 @@ import { ErrorMessage, Spinner, getQuerySession, type Row } from './ui'
 import { Analyst } from './Analyst'
 import { Knowledge, Documents } from './Knowledge'
 import { Admin } from './Admin'
+import '@fontsource-variable/dm-sans'
+import '@fontsource/dm-mono/400.css'
 import './style.css'
+import './picker.css'
+import './workspace.css'
 
 function App() {
   const [role, setRole] = useState<Role>(initialRole),
@@ -137,22 +146,35 @@ function App() {
         </div>
         <div className="role-field">
           <label htmlFor="role">Workspace</label>
-          <div className="select-wrap">
-            <select
-              id="role"
-              aria-label="Workspace role"
-              value={role}
-              disabled={chatBusy}
-              onChange={(e) => changeRole(e.target.value as Role)}
-            >
-              {Object.entries(roles).map(([r, v]) => (
-                <option value={r} key={r}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={13} />
-          </div>
+          <Select
+            id="role"
+            aria-label="Workspace role"
+            value={role}
+            disabled={chatBusy}
+            rich
+            menuLabel="Switch workspace"
+            onChange={(e) => changeRole(e.target.value as Role)}
+            options={[
+              {
+                value: 'analyst',
+                label: roles.analyst.label,
+                description: 'Ask and explore data',
+                icon: <ChartNoAxesCombined size={17} />,
+              },
+              {
+                value: 'steward',
+                label: roles.steward.label,
+                description: 'Curate shared knowledge',
+                icon: <Database size={17} />,
+              },
+              {
+                value: 'admin',
+                label: roles.admin.label,
+                description: 'Manage agents and quality',
+                icon: <ShieldCheck size={17} />,
+              },
+            ]}
+          />
         </div>
         <nav className="railnav" aria-label="Workspace navigation">
           {roles[role].nav.map(({ page: p, label, icon: Icon }) => (
@@ -238,28 +260,30 @@ function App() {
             >
               <Menu size={21} />
             </button>
-            <span className="top-parent">Workspace</span>
-            <span className="crumb">/</span>
+            <span className="top-parent">{roles[role].label}</span>
+            <ChevronRight className="crumb" size={14} />
             <strong>{current?.label}</strong>
           </div>
           {role === 'analyst' && profiles.length > 0 && (
             <label className="agent-select">
               <span>Agent</span>
-              <select
+              <Select
                 aria-label="Agent profile"
                 disabled={chatBusy}
                 value={profileId}
+                menuLabel="Available agents"
+                className="agent-picker"
                 onChange={(e) => {
                   setProfileId(e.target.value)
                   setSessionId('')
                 }}
-              >
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                options={profiles.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  description: p.description || (p.domains || []).join(', '),
+                  icon: <Bot size={16} />,
+                }))}
+              />
             </label>
           )}
         </header>

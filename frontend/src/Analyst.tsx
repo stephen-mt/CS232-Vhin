@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
@@ -15,6 +16,18 @@ import {
   MoreHorizontal,
   Terminal,
   Table2,
+  Play,
+  History,
+  Sigma,
+  Layers,
+  ShieldCheck,
+  Clock3,
+  ChartColumn,
+  ChartLine,
+  ChartPie,
+  ChartScatter,
+  Donut,
+  Hash,
 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -201,29 +214,64 @@ function Result({
             >
               <label>
                 Chart
-                <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                  {['bar', 'line', 'pie', 'donut', 'scatter', 'kpi'].map(
-                    (k) => (
-                      <option key={k}>{k}</option>
-                    ),
-                  )}
-                </select>
+                <Select
+                  aria-label="Chart"
+                  value={kind}
+                  menuLabel="Chart type"
+                  onChange={(e) => setKind(e.target.value)}
+                  options={[
+                    {
+                      value: 'bar',
+                      label: 'Bar chart',
+                      icon: <ChartColumn size={16} />,
+                    },
+                    {
+                      value: 'line',
+                      label: 'Line chart',
+                      icon: <ChartLine size={16} />,
+                    },
+                    {
+                      value: 'pie',
+                      label: 'Pie chart',
+                      icon: <ChartPie size={16} />,
+                    },
+                    {
+                      value: 'donut',
+                      label: 'Donut chart',
+                      icon: <Donut size={16} />,
+                    },
+                    {
+                      value: 'scatter',
+                      label: 'Scatter plot',
+                      icon: <ChartScatter size={16} />,
+                    },
+                    { value: 'kpi', label: 'KPI', icon: <Hash size={16} /> },
+                  ]}
+                />
               </label>
               <label>
                 X field
-                <select value={x} onChange={(e) => setX(e.target.value)}>
+                <Select
+                  aria-label="X field"
+                  value={x}
+                  onChange={(e) => setX(e.target.value)}
+                >
                   {result.columns.map((c: string) => (
                     <option key={c}>{c}</option>
                   ))}
-                </select>
+                </Select>
               </label>
               <label>
                 Y field
-                <select value={y} onChange={(e) => setY(e.target.value)}>
+                <Select
+                  aria-label="Y field"
+                  value={y}
+                  onChange={(e) => setY(e.target.value)}
+                >
                   {result.columns.map((c: string) => (
                     <option key={c}>{c}</option>
                   ))}
-                </select>
+                </Select>
               </label>
               <button className="primary" disabled={a.busy || !x || !y}>
                 Build chart
@@ -288,6 +336,7 @@ type Detail = {
   turn?: Row
   sid: string
   result?: Row
+  asExecuted?: boolean
 }
 export function Analyst({
   page,
@@ -495,7 +544,7 @@ export function Analyst({
                 <h2>What would you like to know?</h2>
                 <p>Ask about your data or business definitions.</p>
                 <div className="suggestions">
-                  {suggestions(profile.id).map((q) => (
+                  {suggestions(profile.id).map((q, i) => (
                     <button
                       key={q}
                       disabled={!health.providers?.chat}
@@ -504,8 +553,15 @@ export function Analyst({
                         input.current?.focus()
                       }}
                     >
-                      <span>{q}</span>
-                      <ArrowUpRight size={16} />
+                      <span className="suggestion-icon">
+                        {i === 2 ? (
+                          <BookOpen size={17} />
+                        ) : (
+                          <ChartNoAxesCombined size={17} />
+                        )}
+                      </span>
+                      <span className="suggestion-text">{q}</span>
+                      <ArrowUpRight className="suggestion-arrow" size={16} />
                     </button>
                   ))}
                 </div>
@@ -763,9 +819,9 @@ function DetailPanel({
     [message, setMessage] = useState('')
   const a = useAction()
   useEffect(() => {
-    if (detail.kind === 'knowledge' && detail.id)
+    if (detail.kind === 'knowledge' && detail.id && !detail.asExecuted)
       a.run(async () => setItem(await api('/knowledge/' + detail.id)))
-  }, [detail.id])
+  }, [detail.id, detail.asExecuted, detail.kind])
   const canLearn =
     health.providers?.chat &&
     profile.tools.includes('ontology_create_page') &&
@@ -793,7 +849,9 @@ function DetailPanel({
     <Dialog
       title={
         detail.kind === 'knowledge'
-          ? 'Knowledge source'
+          ? detail.asExecuted
+            ? 'Metric definition at execution'
+            : 'Knowledge source'
           : detail.kind === 'evidence'
             ? 'Source evidence'
             : detail.kind === 'activity'
@@ -847,13 +905,17 @@ function DetailPanel({
           )}
           <label>
             Knowledge domain
-            <select value={domain} onChange={(e) => setDomain(e.target.value)}>
+            <Select
+              aria-label="Knowledge domain"
+              value={domain}
+              onChange={(e) => setDomain(e.target.value)}
+            >
               {profile.domains.map((d: string) => (
                 <option key={d} value={d}>
                   {domains.find((v) => v.id === d)?.name || d}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {message && (
             <div className="notice" role="status">
@@ -930,16 +992,20 @@ function Explorer({
     [metrics, setMetrics] = useState<Row[]>([]),
     [metric, setMetric] = useState(''),
     [dimension, setDimension] = useState(''),
-    [history, setHistory] = useState<Row[]>([])
+    [history, setHistory] = useState<Row[]>([]),
+    [metricLoaded, setMetricLoaded] = useState(false)
   const a = useAction()
   const tables = Object.entries(manifest.tables || {}).filter(([name]) =>
     profile.datasets.includes(name),
   ) as [string, Row][]
   const selected = tables.find(([name]) => name === chosen) || tables[0],
     m = metrics.find((v) => v.id === metric)
+  const resultDefinition =
+    result?.metric_provenance?.definition_at_execution || result?.knowledge
   async function getMetrics(s: string) {
     const list = await api<Row[]>('/sessions/' + s + '/metrics')
     setMetrics(list)
+    setMetricLoaded(true)
     setMetric((old) =>
       list.some((v) => v.id === old) ? old : list[0]?.id || '',
     )
@@ -953,9 +1019,10 @@ function Explorer({
     }
   }, [sid])
   async function changeTab(v: string) {
+    if (v !== tab) setResult(null)
     setTab(v)
     a.setError('')
-    if (v === 'metric' && !metrics.length)
+    if (v === 'metric' && !metricLoaded)
       await a.run(async () => {
         const s = await ensureSession()
         await getMetrics(s)
@@ -978,7 +1045,7 @@ function Explorer({
     <div className="management explore">
       <Heading
         title="Explore data"
-        description="Browse available tables or run a governed query."
+        description={profile.name + ' · ' + tables.length + ' available tables'}
       />
       <Tabs
         items={[
@@ -991,6 +1058,7 @@ function Explorer({
             : []),
         ]}
         value={tab}
+        disabled={a.busy}
         onChange={changeTab}
       />
       <ErrorMessage message={a.error} />
@@ -998,7 +1066,7 @@ function Explorer({
         <div className="catalog-layout">
           <label className="mobile-picker">
             Table
-            <select
+            <Select
               aria-label="Select data table"
               value={selected?.[0] || ''}
               onChange={(e) => setChosen(e.target.value)}
@@ -1006,7 +1074,7 @@ function Explorer({
               {tables.map(([name]) => (
                 <option key={name}>{name}</option>
               ))}
-            </select>
+            </Select>
           </label>
           <section className="panel catalog-tree">
             <div className="panel-title">
@@ -1054,6 +1122,7 @@ function Explorer({
                     <button
                       className="primary"
                       onClick={() => {
+                        setResult(null)
                         setSql('SELECT * FROM "' + selected[0] + '" LIMIT 50')
                         setTab('sql')
                       }}
@@ -1103,90 +1172,178 @@ function Explorer({
       ) : (
         <div className="query-workspace">
           <section className="panel query-panel">
-            <div className="panel-title">
-              <h3>{tab === 'sql' ? 'SQL editor' : 'Certified metric'}</h3>
-              {history.length > 0 && (
-                <label className="history-select">
-                  Previous results
-                  <select
-                    aria-label="Previous results"
-                    value={result?.id || ''}
-                    disabled={a.busy}
-                    onChange={(e) => {
-                      const id = e.target.value
-                      if (id)
-                        a.run(async () =>
-                          setResult(
-                            await api('/sessions/' + sid + '/results/' + id),
-                          ),
-                        )
-                    }}
-                  >
-                    <option value="">Select result</option>
-                    {history.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.row_count} rows · {r.sql?.slice(0, 55)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+            <div className="query-title">
+              <span className="query-symbol">
+                {tab === 'sql' ? <Terminal size={19} /> : <Sigma size={20} />}
+              </span>
+              <div>
+                <h2>{tab === 'sql' ? 'SQL query' : 'Build a metric query'}</h2>
+                <p className="muted">
+                  {tab === 'sql'
+                    ? 'Read-only access to the scoped data snapshot.'
+                    : 'Use a certified business definition.'}
+                </p>
+              </div>
+              <span className="query-scope">
+                <ShieldCheck size={15} /> Read only
+              </span>
             </div>
             {tab === 'sql' ? (
-              <textarea
-                aria-label="Read-only SQL"
-                className="sql"
-                value={sql}
-                onChange={(e) => setSql(e.target.value)}
-                placeholder="SELECT …"
-                spellCheck={false}
-              />
+              <>
+                <textarea
+                  aria-label="Read-only SQL"
+                  className="sql"
+                  disabled={a.busy}
+                  value={sql}
+                  onChange={(e) => {
+                    setSql(e.target.value)
+                    setResult(null)
+                  }}
+                  placeholder="SELECT …"
+                  spellCheck={false}
+                />
+                <div className="query-actions">
+                  <button
+                    className="primary"
+                    onClick={execute}
+                    disabled={a.busy || !sql.trim()}
+                  >
+                    <Play size={14} /> {a.busy ? 'Running…' : 'Run query'}
+                  </button>
+                </div>
+              </>
             ) : (
-              <div className="metricform">
-                <label>
-                  Metric
-                  <select
-                    value={metric}
-                    onChange={(e) => {
-                      setMetric(e.target.value)
-                      setDimension('')
-                    }}
+              <>
+                <div className="metricform">
+                  <label>
+                    Metric
+                    <Select
+                      aria-label="Metric"
+                      value={metric}
+                      disabled={a.busy}
+                      placeholder="Choose a certified metric"
+                      menuLabel="Certified metrics"
+                      onChange={(e) => {
+                        setMetric(e.target.value)
+                        setDimension('')
+                        setResult(null)
+                      }}
+                      options={metrics.map((v) => ({
+                        value: v.id,
+                        label: v.name,
+                        description: v.description,
+                        icon: <Sigma size={16} />,
+                      }))}
+                    />
+                  </label>
+                  <label>
+                    Group by
+                    <Select
+                      aria-label="Group by"
+                      value={dimension}
+                      disabled={!m || a.busy}
+                      menuLabel="Break down by"
+                      onChange={(e) => {
+                        setDimension(e.target.value)
+                        setResult(null)
+                      }}
+                      options={[
+                        {
+                          value: '',
+                          label: 'Total',
+                          description: 'One aggregate result',
+                          icon: <Sigma size={15} />,
+                        },
+                        ...(m?.allowed_dimensions || []).map((d: string) => ({
+                          value: d,
+                          label: d
+                            .replaceAll('_', ' ')
+                            .replace(/^./, (c) => c.toUpperCase()),
+                          icon: <Layers size={15} />,
+                        })),
+                      ]}
+                    />
+                  </label>
+                  <button
+                    className="primary run-metric"
+                    onClick={execute}
+                    disabled={a.busy || !metric}
                   >
-                    {metrics.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Group by
-                  <select
-                    value={dimension}
-                    onChange={(e) => setDimension(e.target.value)}
-                  >
-                    <option value="">Total</option>
-                    {m?.allowed_dimensions?.map((d: string) => (
-                      <option key={d}>{d}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+                    <Play size={14} /> {a.busy ? 'Running…' : 'Run query'}
+                  </button>
+                </div>
+                {m && (
+                  <div className="metric-definition">
+                    <div className="row metric-meta">
+                      <Badge status="certified" />
+                      <span>
+                        <Table2 size={13} /> {m.base_table}
+                      </span>
+                      {Object.keys(m.default_filters || {}).length > 0 && (
+                        <span>
+                          {Object.entries(m.default_filters)
+                            .map(([k, v]) => k + ' = ' + String(v))
+                            .join(' · ')}
+                        </span>
+                      )}
+                    </div>
+                    <p>{m.description}</p>
+                  </div>
+                )}
+                {metricLoaded && !metrics.length && (
+                  <p className="notice">
+                    No eligible certified metrics for this agent. Use the
+                    catalog or ask a steward to review metric definitions.
+                  </p>
+                )}
+                {!metricLoaded && a.busy && (
+                  <Spinner label="Loading certified definitions…" />
+                )}
+              </>
             )}
-            {tab === 'metric' && m?.description && (
-              <p className="muted">{m.description}</p>
-            )}
-            <div className="query-actions">
-              <span className="muted">Read only</span>
-              <button
-                className="primary"
-                onClick={execute}
-                disabled={a.busy || (tab === 'sql' ? !sql.trim() : !metric)}
-              >
-                {a.busy ? 'Running…' : 'Run query'}
-              </button>
-            </div>
           </section>
+          <div className="query-result-toolbar">
+            <h2>Results</h2>
+            {history.length > 0 && (
+              <label className="history-select">
+                <span>
+                  <History size={14} /> Recent results
+                </span>
+                <Select
+                  aria-label="Previous results"
+                  searchable
+                  menuLabel="Query history"
+                  value={result?.id || ''}
+                  disabled={a.busy}
+                  placeholder="Select result"
+                  onChange={(e) => {
+                    const id = e.target.value
+                    if (id)
+                      a.run(async () =>
+                        setResult(
+                          await api('/sessions/' + sid + '/results/' + id),
+                        ),
+                      )
+                  }}
+                  options={history.map((r) => ({
+                    value: r.id,
+                    label:
+                      new Date(r.created_at).toLocaleString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      }) +
+                      ' · ' +
+                      r.row_count +
+                      ' rows',
+                    description: r.sql,
+                    icon: <Clock3 size={15} />,
+                  }))}
+                />
+              </label>
+            )}
+          </div>
           {result && sid ? (
             <Result
               key={result.id}
@@ -1207,14 +1364,16 @@ function Explorer({
               />
             </div>
           )}
-          {result?.knowledge && (
+          {resultDefinition && (
             <button
               className="text-button"
               onClick={() =>
                 onDetail({
                   kind: 'knowledge',
-                  id: result.knowledge.id,
-                  item: result.knowledge,
+                  id: resultDefinition.id,
+                  item: resultDefinition,
+                  asExecuted:
+                    !!result?.metric_provenance?.definition_at_execution,
                   sid,
                 })
               }

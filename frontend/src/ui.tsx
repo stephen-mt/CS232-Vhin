@@ -100,16 +100,19 @@ export function Tabs({
   items,
   value,
   onChange,
+  disabled = false,
 }: {
   items: { id: string; label: string }[]
   value: string
   onChange: (s: string) => void
+  disabled?: boolean
 }) {
   return (
     <div className="tabs" aria-label="Views">
       {items.map((i) => (
         <button
           type="button"
+          disabled={disabled}
           key={i.id}
           aria-current={value === i.id ? 'page' : undefined}
           onClick={() => onChange(i.id)}

@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import React, { useEffect, useRef, useState } from 'react'
 import { Database, FileText } from 'lucide-react'
 import * as echarts from 'echarts/core'
@@ -34,9 +35,9 @@ export function Chart({ spec }: { spec: Row }) {
       tooltip: {
         trigger: spec.kind === 'pie' || spec.kind === 'donut' ? 'item' : 'axis',
       },
-      color: ['#0f908a', '#537dcc', '#efad63', '#9d76c1', '#888'],
+      color: ['#376f9b', '#b9503b', '#4a8b78', '#9470b5', '#b58a43'],
       grid: { left: 70, right: 20, top: 25, bottom: 45 },
-      textStyle: { fontFamily: 'Inter, sans-serif' },
+      textStyle: { fontFamily: 'DM Sans Variable, sans-serif' },
     }
     if (['pie', 'donut'].includes(spec.kind)) {
       option.series = [
@@ -334,7 +335,9 @@ export function Graph({
       <div className="row wrap">
         <label className="grow">
           Focused knowledge
-          <select
+          <Select
+            searchable
+            aria-label="Focused knowledge"
             value={id || ''}
             onChange={(e) => {
               setFocus(e.target.value)
@@ -348,7 +351,7 @@ export function Graph({
                   {n.title}
                 </option>
               ))}
-          </select>
+          </Select>
         </label>
         <label className="inline-check">
           <input

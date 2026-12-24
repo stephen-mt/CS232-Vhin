@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   BookOpen,
@@ -251,7 +252,7 @@ export function Knowledge({
         <div className="catalog-layout knowledge-layout">
           <label className="mobile-picker">
             Domain
-            <select
+            <Select
               aria-label="Select knowledge domain"
               value={domain}
               onChange={(e) => {
@@ -266,7 +267,7 @@ export function Knowledge({
                   {d.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <section className="panel catalog-tree">
             <div className="panel-title">
@@ -310,7 +311,7 @@ export function Knowledge({
                   placeholder="Find knowledge"
                 />
                 {tab !== 'review' && (
-                  <select
+                  <Select
                     aria-label="Knowledge status"
                     value={status}
                     onChange={(e) => setStatus(e.target.value)}
@@ -319,7 +320,7 @@ export function Knowledge({
                     {statuses.map((s) => (
                       <option key={s}>{s}</option>
                     ))}
-                  </select>
+                  </Select>
                 )}
               </div>
             </div>
@@ -506,7 +507,8 @@ function DraftDialog({
         </label>
         <label>
           Domain
-          <select
+          <Select
+            aria-label="Domain"
             value={d.domain_id}
             disabled={!!d.supersedes_id}
             onChange={(e) => edit('domain_id', e.target.value)}
@@ -516,7 +518,7 @@ function DraftDialog({
                 {v.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Concept key
@@ -629,14 +631,18 @@ function DomainDialog({
         </label>
         <label>
           Parent domain
-          <select value={parent} onChange={(e) => setParent(e.target.value)}>
+          <Select
+            aria-label="Parent domain"
+            value={parent}
+            onChange={(e) => setParent(e.target.value)}
+          >
             <option value="">Root domain</option>
             {domains.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Description (optional)
@@ -691,18 +697,27 @@ function RelationDialog({
         <ErrorMessage message={a.error} />
         <label>
           Source
-          <select value={source} onChange={(e) => setSource(e.target.value)}>
+          <Select
+            searchable
+            aria-label="Source"
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+          >
             <option value="">Select source</option>
             {certified.map((i) => (
               <option key={i.id} value={i.id}>
                 {i.title}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Relationship
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <Select
+            aria-label="Relationship"
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+          >
             {[
               'related_to',
               'defined_by',
@@ -712,11 +727,16 @@ function RelationDialog({
             ].map((k) => (
               <option key={k}>{k}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Target
-          <select value={target} onChange={(e) => setTarget(e.target.value)}>
+          <Select
+            searchable
+            aria-label="Target"
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+          >
             <option value="">Select target</option>
             {certified
               .filter((i) => i.id !== source)
@@ -725,7 +745,7 @@ function RelationDialog({
                   {i.title}
                 </option>
               ))}
-          </select>
+          </Select>
         </label>
       </div>
     </Dialog>
@@ -904,7 +924,9 @@ function KnowledgeDetail({
           </p>
           <label>
             Map to a certified concept
-            <select
+            <Select
+              searchable
+              aria-label="Map to a certified concept"
               value={target}
               onChange={(e) => {
                 setTarget(e.target.value)
@@ -924,7 +946,7 @@ function KnowledgeDetail({
                     {i.title}
                   </option>
                 ))}
-            </select>
+            </Select>
           </label>
           {target && (
             <label className="inline-check">
@@ -1014,7 +1036,7 @@ export function Documents({ domains }: { domains: Row[] }) {
               onChange={setSearch}
               placeholder="Find a document"
             />
-            <select
+            <Select
               aria-label="Document domain"
               value={domain}
               onChange={(e) => setDomain(e.target.value)}
@@ -1025,7 +1047,7 @@ export function Documents({ domains }: { domains: Row[] }) {
                   {d.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
         {loading ? (
@@ -1143,13 +1165,17 @@ function UploadDialog({
         <ErrorMessage message={a.error} />
         <label>
           Domain
-          <select value={domain} onChange={(e) => setDomain(e.target.value)}>
+          <Select
+            aria-label="Domain"
+            value={domain}
+            onChange={(e) => setDomain(e.target.value)}
+          >
             {domains.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="file-drop">
           <Upload size={25} />
