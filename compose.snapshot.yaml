@@ -1,4 +1,10 @@
 services:
+  api:
+    environment:
+      VHIN_BOOTSTRAP_DEMO: "off"
+  ontology-mcp:
+    environment:
+      VHIN_BOOTSTRAP_DEMO: "off"
   duckdb-worker:
     environment:
       VHIN_SNAPSHOT_DIR: /snapshot

@@ -9,7 +9,7 @@ dependencies = [
 ]
 [project.optional-dependencies]
 ingest = ["docling>=2.75", "pymupdf>=1.26", "torch", "torchvision"]
-local-embedding = ["fastembed>=0.6"]
+local-embedding = ["fastembed>=0.6", "socksio>=1.0"]
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.25", "reportlab>=4"]
 [tool.pytest.ini_options]

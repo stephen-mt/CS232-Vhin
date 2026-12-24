@@ -51,6 +51,35 @@ def tokens(text: str) -> list[str]:
     return list(dict.fromkeys(normalize(text).split()))[:32]
 
 
+
+# Query-personalized diffusion over typed, certified relationships. Restart
+# probability keeps the walk anchored to lexical/dense evidence.
+EDGE_WEIGHTS={"defined_by":1.0,"computed_from":1.0,"supported_by":0.9,"joins_to":0.8,"related_to":0.5,"supersedes":0.4}
+
+def personalized_rank(eligible, edges, seeds, alpha=0.72, iterations=24):
+    adjacency={}
+    for e in edges:
+        a,b=e["source_id"],e["target_id"]
+        if a not in eligible or b not in eligible:continue
+        weight=EDGE_WEIGHTS.get(e["kind"],0.0)
+        if weight:
+            adjacency.setdefault(a,[]).append((b,weight))
+            adjacency.setdefault(b,[]).append((a,weight))
+    total=sum(seeds.values())
+    if not total:return {},adjacency
+    restart={i:v/total for i,v in seeds.items()}
+    rank=restart.copy()
+    for _ in range(iterations):
+        nxt={i:(1-alpha)*v for i,v in restart.items()};dangling=0.0
+        for i,v in rank.items():
+            neighbors=adjacency.get(i,[])
+            if not neighbors:dangling+=alpha*v;continue
+            mass=alpha*v/sum(w for _,w in neighbors)
+            for j,w in neighbors:nxt[j]=nxt.get(j,0.0)+mass*w
+        for i,v in restart.items():nxt[i]=nxt.get(i,0.0)+dangling*v
+        rank=nxt
+    return rank,adjacency
+
 class Scope(BaseModel):
     """Agent-level scope, not authentication; enforced before candidate ranking."""
     domains: list[str] = Field(default_factory=list, max_length=32)
@@ -384,6 +413,18 @@ class ContextStore:
             ranked=sorted(ranks,key=lambda x:(-ranks[x],x))
             if variant=="raw":
                 ranked=[x[0] for x in lexical]
+            direct=set(ranked)
+            graph_rank={};adjacency={}
+            if mode in AUTHORITY and ranks:
+                graph_rank,adjacency=personalized_rank(eligible,
+                    db.execute("SELECT source_id,target_id,kind FROM edges WHERE status='certified'"),ranks)
+                # Add a bounded number of directly linked, scoped candidates.
+                # Propagated nodes cannot outrank direct evidence from authority alone.
+                neighbors={j for i in direct for j,_ in adjacency.get(i,[])}-direct
+                gpeak=max(graph_rank.values(),default=1)
+                expansion=sorted((i for i in neighbors if graph_rank.get(i,0)>=0.015 and graph_rank[i]/gpeak>=0.10),key=lambda i:(-graph_rank[i],i))[:min(top_k,12)]
+                for ident in expansion:
+                    ranked.append(ident);details[ident]={};ranks[ident]=0.0
             # Authorship and usage are only reranking signals; no unrelated node
             # is introduced by authority alone. Positive feedback is de-duplicated.
             used={}
@@ -391,20 +432,18 @@ class ContextStore:
                 for ident in set(json.loads(row["used_ids"])):
                     used[ident]=used.get(ident,0)+1
             peak=max(ranks.values(),default=1)
+            gpeak=max(graph_rank.values(),default=1)
             scores={}
             for ident in ranked:
                 item=eligible[ident]
-                relevance=ranks[ident]/peak
+                relevance=ranks[ident]/peak if ident in direct else 0.32*graph_rank.get(ident,0)/gpeak
                 # Bounded, inspectable boosts; certification never makes an
                 # unrelated document a candidate. Use provenance date, not last edit.
                 status={"certified":0.18,"draft":-0.12,"deprecated":-0.25}[item["status"]]
                 source={"modeled":0.07,"extracted":0.025,"feedback":0.0}[item["source_kind"]]
                 usage=min(0.05,math.log1p(used.get(ident,0))*0.015)
                 assets=0.025 if item["assets"] else 0.0
-                links=sum(1 for e in db.execute("SELECT source_id,target_id FROM edges WHERE status='certified' AND (source_id=? OR target_id=?)",(ident,ident))
-                          if e["source_id"] in eligible and e["target_id"] in eligible and
-                             (e["target_id"] if e["source_id"]==ident else e["source_id"]) in ranks)
-                graph=min(0.04,links*0.01)
+                graph=0.08*graph_rank.get(ident,0)/gpeak
                 recency=0.0
                 date=item["valid_from"] or (item["source_version"][:10] if re.fullmatch(r"\d{4}-\d{2}-\d{2}",item["source_version"][:10]) else None)
                 if date:
@@ -413,11 +452,11 @@ class ContextStore:
                 score=relevance+(status+source+usage+assets+graph+recency if mode in AUTHORITY else 0)
                 scores[ident]=score
                 details[ident]={"bm25_score":details[ident].get("bm25_score"),"vector_score":details[ident].get("vector_score"),
-                    "rrf_score":ranks[ident],"normalized_relevance":relevance,"status_boost":status if mode in AUTHORITY else 0,
+                    "rrf_score":ranks[ident],"normalized_relevance":relevance,"personalized_graph_score":graph_rank.get(ident,0),"graph_expansion":int(ident not in direct),"status_boost":status if mode in AUTHORITY else 0,
                     "source_kind_boost":source if mode in AUTHORITY else 0,"asset_link_boost":assets if mode in AUTHORITY else 0,
                     "usage_boost":usage if mode in AUTHORITY else 0,"graph_boost":graph if mode in AUTHORITY else 0,
                     "recency_score":recency if mode in AUTHORITY else 0,"final_ontorank_score":score}
-            if mode in AUTHORITY: ranked.sort(key=lambda ident:(-scores[ident],ident))
+            if mode in AUTHORITY: ranked.sort(key=lambda ident:(ident not in direct,-scores[ident],ident))
             # Preserve conflict visibility for certified definitions of one
             # concept within one domain; never silently choose by popularity.
             concepts={(eligible[i]["domain_id"],eligible[i]["concept_key"]) for i in ranked[:top_k]}

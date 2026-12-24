@@ -1,70 +1,38 @@
 # Architecture
 
-Vhin is a local, single-owner analytical workspace. A description-driven agent
-selects tools according to the question, observes their results, and may
-iterate, clarify, or abstain. There is no intent classifier, question-to-SQL
-template library, fixed agent graph, or custom agent loop.
+Vhin is a single-owner analytical POC. The ontology implementation is independent; it does not depend on managed Unity Ontology or claim compatibility with its ranking algorithm.
 
-![Deployment architecture](../assets/deployment.svg)
+| Service | Responsibilities | Persists |
+|---|---|---|
+| API | Native Gemini function calls, bounded loop, SSE, session/profile scope, certified metric compiler, chart/CSV | Session and result SQLite |
+| Ontology MCP | Five Streamable HTTP tools; owner REST for domains, versions, relations, reviews and jobs | Ontology SQLite WAL, FTS5, vectors |
+| Ingest worker | CPU Docling, PyMuPDF, optional crop-only vision, job polling | Original page rasters and crops |
+| DuckDB worker | sqlglot AST checks; read-only connection and subprocess timeout; no egress | Immutable image snapshot or read-only host mount |
 
-| Component | Responsibility |
-| --- | --- |
-| React / TypeScript / ECharts | Analyze, Agents and Knowledge interfaces; inspect results, charts and sources. |
-| FastAPI + MCP SDK | Profiles, scoped tools, artifact persistence, REST and public SSE events. |
-| Omnigent + openai-agents | Native agent bundle registration, model-directed tool execution, session lifecycle and conversational context. |
-| llama.cpp + Qwen3 4B | One authenticated local model endpoint (CPU default, optional CUDA). Codex remains a future compatible harness target. |
-| Unity Catalog OSS ontology | Native domains, pages, snippets, links, authorization, retrieval and publication. |
-| DuckDB | Read-only relational execution on registered CSV/Parquet data. |
-| Docling | Text/layout/table extraction with PDF page provenance. |
+Only API publishes a loopback port. Internal endpoints are trusted service interfaces, not multi-tenant authorization. Each SQLite database has a single owning service.
 
-## Algorithms and boundaries
+## Knowledge and context
 
-- **Retrieval:** native Unity KnowledgeTokenizer uses Unicode NFKC, case
-  folding and word/compound splitting. KeywordRanker uses inverted postings,
-  conjunctive distinct-term matching and exact/title/description/body field
-  tiers (exposed score: 1000/100/10/1 weights; comparator is lexicographic).
-  Vhin filters native top-ten results by readable datasets and selected
-  domains, hydrates published pages, preserves rank and signals partial results.
-  It does not implement embeddings, BM25, a vector index or graph traversal.
-- **Agent and memory:** the harness/model decide the next tool call from
-  descriptions and observed outputs. Omnigent retains conversation context;
-  Unity retains authoritative business context. The six MCP tools provide
-  schema discovery, ontology search/details, SQL and chart creation. Native
-  `tool_groups` opt-outs omit unrelated framework browser, scheduling,
-  project, policy-editing and writable memory tools; session context stays
-  native. No automatic promotion of generated answers to durable knowledge.
-- **SQL:** DuckDB chooses relational plans for filters, joins and aggregates.
-  Native READ authorization, approved dataset loading, SELECT-only parsing,
-  disabled external access, CPU/memory/wall-clock and result limits
-  constrain execution. Each query produces a persisted result ID.
-- **Multimedia:** Docling uses Heron layout detection and TableFormer table
-  recognition; page provenance is verified. Reviewed snippets link the original
-  PDF page and UC table. OCR/scanned-only PDFs are outside scope.
-- **Visualization:** a model may choose a chart and real result columns via
-  MCP; the server verifies profile ownership, finite values, complete/grouped
-  pie data and valid encodings. ECharts renders actual data. Manual charting
-  uses the same validator; no generated chart code or invented values.
+Domains contain versioned pages and extracted snippets. Each has a concept key, provenance, status, validity window, aliases, dataset links and evidence. Human review certifies drafts; superseding deprecates the prior certified version atomically. Independently certified versions of a concept surface as conflicts. Typed relations connect definitions and evidence.
 
-## Upstream and scope
+An agent profile specifies domains, datasets, tools and retrieval mode. Scope is applied before candidate selection and in SQL execution. Sessions retain profile, turns, public tool events and results; the model receives bounded history and can inspect earlier results by ID. Feedback is unique per turn and never promotes knowledge automatically.
 
-Pinned Unity Catalog ontology commit `b71d00c6a4ce56a24d05c8c3d056de25d1f749cf`
-and Omnigent `2f593625cb5b90a39d8558c958d5db1713e0e608` are Apache-2.0;
-see the [Dockerfile](../Dockerfile) and model installer for dependency pins.
-DuckDB, FastAPI and React use MIT; ECharts uses Apache-2.0; llama.cpp uses
-MIT. Model weights have their own license/notice obligations. Unity's tokenizer
-and ranker are in `server/src/main/java/io/unitycatalog/server/service/knowledge`;
-SQL engine in `examples/knowledge-demo/eval/sql_tool.py` of the pinned tree.
+## Retrieval
 
-Native ontology is a prototype, not feature parity with a managed platform.
-Search recall after filtering, model correctness and isolation are not
-production-certified. No enterprise writes, multi-tenant authentication,
-custom memory infrastructure or audio/video ingestion.
+1. Unicode normalization and identifier splitting; FTS5 BM25.
+2. Optional Gemini or FastEmbed embeddings; exact NumPy cosine; model/variant/dimension/hash metadata.
+3. Reciprocal rank fusion, 1/(60 + rank), over lexical and vector lists.
+4. Query-personalized graph diffusion (24 iterations, restart 0.28) over scoped certified typed relationships. A bounded directly linked expansion set follows direct candidates.
+5. OntoRank-lite bounded status, source, asset, feedback, graph and recency boosts. Return score breakdown, effective mode, vector coverage and conflicts.
 
+Five retrieval modes enable lexical, dense, multimodal and authority ablations. Graph ranking is Vhin's own formulation. Missing embeddings are reported, not simulated. Exact dense computation targets small local corpora.
 
-The architecture marks are sourced from the pinned [Simple Icons](https://github.com/simple-icons/simple-icons/tree/8bfa5320cbdd23ae5160ec5bb74e8464d1f48480)
-collection (CC0) and the upstream
-[Omnigent](https://github.com/omnigent-ai/omnigent/blob/2f593625cb5b90a39d8558c958d5db1713e0e608/editors/vscode/media/omnigent-icon.svg),
-[Unity Catalog](https://github.com/unitycatalog/unitycatalog/blob/b71d00c6a4ce56a24d05c8c3d056de25d1f749cf/ui-new/web/public/favicon.svg)
-and [Docling](https://github.com/docling-project/docling/blob/1e2a3945af208aed7074a92f6db3228ffa04b90e/docs/assets/logo.svg)
-repositories. They identify dependencies, not endorsements. Regenerate the
-self-contained SVG with `python3 assets/render-diagram.py` (Graphviz required).
+## Analysis and evidence
+
+The model chooses native typed functions. No keyword-to-SQL router exists. Certified metric definitions and typed filter values compile to SQL; arbitrary assistant SQL passes the same AST allowlist, scope and execution limits. Results cap at 500 rows / 512 KB; at most 15 result rows enter a model turn. Charts validate actual columns. Answers attach validated IDs.
+
+Docling extracts elements with page provenance. PyMuPDF/Pillow rasterize, normalize bounding boxes and crop tables/figures. Table Markdown/HTML are persisted; the UI displays safe text and original images. Unapproved extractions are drafts; vision enrichment is optional.
+
+## Boundaries
+
+No managed Unity Catalog, coding harness, local LLM daemon, RBAC/SSO, arbitrary generated code or enterprise data writes. Snapshot profiling is not a live catalog. Metric definitions are deployment-owned YAML; custom data requires custom definitions and reviewed knowledge.

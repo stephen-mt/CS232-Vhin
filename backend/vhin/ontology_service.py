@@ -27,7 +27,7 @@ def manifest():
         r=c.get(warehouse+"/manifest");r.raise_for_status();return r.json()
 
 def seed():
-    if store.domains(): return
+    if os.getenv("VHIN_BOOTSTRAP_DEMO","on")!="on" or store.domains(): return
     # Initial retail example only; knowledge, not question routing logic.
     with store.connect(True) as db:
         if db.execute("SELECT count(*) FROM domains").fetchone()[0]: return
@@ -155,8 +155,18 @@ def edge(q:Relation):
 @app.get("/internal/graph")
 def graph():
     with store.connect() as db:
-        return {"nodes":[{"id":i["id"],"title":i["title"],"status":i["status"],"domain_id":i["domain_id"],"assets":i["assets"]} for i in store.list_items()],
-                "edges":[dict(r) for r in db.execute("SELECT * FROM edges ORDER BY id")]}
+        items=store.list_items()
+        nodes=[{"id":i["id"],"title":i["title"],"status":i["status"],"domain_id":i["domain_id"],"assets":i["assets"],"node_type":"knowledge"} for i in items]
+        edges=[dict(r) for r in db.execute("SELECT * FROM edges ORDER BY id")]
+    try: tables=manifest()["tables"]
+    except Exception: tables={}
+    for name in tables:
+        nodes.append({"id":"dataset:"+name,"title":name,"status":"registered","node_type":"dataset"})
+    for i in items:
+        for name in i["assets"]:
+            if name in tables:
+                edges.append({"id":"asset:"+i["id"]+":"+name,"source_id":i["id"],"target_id":"dataset:"+name,"kind":"linked_asset","status":i["status"]})
+    return {"nodes":nodes,"edges":edges}
 @app.post("/internal/reindex")
 def index():
     try: return reindex()

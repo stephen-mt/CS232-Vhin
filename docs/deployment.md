@@ -1,61 +1,43 @@
 # Deployment
 
-The application container runs FastAPI, Unity Catalog JVM, Omnigent, DuckDB and
-Docling. The model container runs a checksum-pinned local llama.cpp/GGUF model.
-Both run unprivileged. The model stays on the internal `backend` network.
-The app also joins an ordinary `ingress` bridge to publish localhost:8000;
-this gives the app outbound network access, but the model has no host port.
+Follow the [README](../README.md). The first build downloads locked dependencies; Torch/TorchVision use CPU wheels. The ingestion service may download Docling/OCR models on first use and caches them in v2-models. Allow several GB of disk.
 
-## Run
+| Setting | Purpose |
+|---|---|
+| GEMINI_API_KEY, GEMINI_MODEL | Chat, native function calls |
+| GEMINI_EMBEDDING_MODEL | Cloud vectors, optional |
+| GEMINI_VISION_MODEL | Cropped element enrichment, optional |
+| EMBEDDING_PROVIDER | gemini (default) or local_cpu |
+| LOCAL_EMBEDDING_MODEL | Supported FastEmbed model ID, e.g. BAAI/bge-small-en-v1.5 (English) |
+| VHIN_AUTO_INDEX | on to periodically index; default off |
+| VHIN_OCR | on (default), off for digital-only PDF |
+| VHIN_SQL_TIMEOUT | Query wall time in seconds, default 10 |
 
-Requires Docker Engine, Compose v2, x86-64; recommended 16 GB RAM and 30 GB disk.
+For key-free dense retrieval, set EMBEDDING_PROVIDER=local_cpu and LOCAL_EMBEDDING_MODEL=BAAI/bge-small-en-v1.5, recreate ontology-mcp, and index from Ontology. First use downloads model weights. Actual chat requires Gemini. The English example model downloaded and produced real 384-dimensional vectors in the development VM.
 
-```sh
-docker compose up --build -d
-docker compose ps
-docker compose logs -f app model
-```
+Configuration status is not a live capability or quota check. Embedding failure explicitly falls back to lexical retrieval. Use public/synthetic data with cloud models.
 
-Open http://localhost:8000 when healthy. Initial build downloads dependencies and
-weights; subsequent runs reuse persistent state. No cloud API key is needed.
-The local mode must pass actual Omnigent/MCP/model preflight before enabling chat.
+## Custom snapshots
 
-CPU is the default. The NVIDIA override (`compose.gpu.yaml`) selects the
-checksum-pinned llama.cpp b13647 CUDA 12.8 build and reserves one GPU using
-NVIDIA Container Toolkit. It inherits the CPU model stage, keeps the same
-16K context and defaults to 24 of 36 transformer layers with host KV cache
-and smaller inference batches (512/128) for low-VRAM devices. A missing CUDA
-device fails startup. Lower `VHIN_GPU_LAYERS` if memory is insufficient.
-See the [README](../README.md) for commands and fallback.
+Create a fresh immutable snapshot from trusted CSV or Parquet data:
 
-```sh
-docker compose exec app .local/omnigent/.venv/bin/python scripts/smoke_agent_e2e.py
-```
+    uv sync --locked
+    uv run --locked python scripts/import_snapshot.py data/snapshot orders=/absolute/path/orders.csv customers=/absolute/path/customers.parquet
+    docker compose down
+    docker compose -p vhin-custom -f compose.yaml -f compose.snapshot.yaml up --build -d
 
-This checks genuine grounded SQL, conversation follow-up and model-created
-chart artifacts. If it fails, inspect the logs rather than demoing fake answers.
-For SQL, knowledge, PDF and manual visualization without model inference:
+The custom project uses separate volumes, disables retail bootstrap, and mounts its snapshot read-only. Create a domain, a scoped agent and knowledge in UI. Import refuses to overwrite existing snapshots. Stop services before replacement; retain old snapshots if result lineage matters. Add deployment-owned YAML to metrics/ and rebuild for custom certified metrics.
 
-```sh
-env VHIN_MODE=off docker compose up --build -d --no-deps app
-```
+## Persistence
 
-`/data/vhin` holds service logs; failed preflight logs are under
-`/data/vhin/preflight`. Review/sanitize logs before sharing. Compose volumes
-`application` and `catalog` retain sessions, artifacts (including charts), uploads,
-PDFs and ontology; `model-key` contains the private local credential. Catalog
-bootstrap runs once; native credentials renew automatically.
+V2 uses new named volumes for ontology, sessions, uploads, evidence and model cache. V1 data is untouched; no automatic conversion. Back up volumes while services are stopped. Docker compose down is non-destructive; down -v removes current project state.
 
-```sh
-docker compose down
-```
+## Development
 
-Do not remove volumes unless deliberately resetting the workspace. The local
-operator is trusted; this is not an internet-facing server.
+    uv sync --locked --extra ingest --extra local-embedding
+    uv run --locked pytest -q
+    cd frontend
+    npm ci
+    npm run build
 
-## Verification
-
-Compose CLI v2.39.4 and the official Compose JSON schema validated the stack.
-The native launcher passed actual service and persistence tests in development;
-Docker Engine was unavailable there. Container build, browser visuals and
-the integrated model-turn acceptance must still be checked on a Docker host.
+Override VHIN_WAREHOUSE_URL, VHIN_ONTOLOGY_URL and state paths for local processes. Vite proxies /api to port 8000. MCP endpoint is /mcp/ inside Compose. A trusted external MCP client may attach inside the network, supplying explicit scope. Do not publish MCP or SQL worker ports to untrusted clients.

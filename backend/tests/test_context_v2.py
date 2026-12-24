@@ -52,3 +52,17 @@ def test_tokens_edges_and_stale_embedding(store):
     store.edge(x["id"],y["id"],"computed_from",certify=True)
     assert store.get(x["id"])["edges"][0]["kind"]=="computed_from"
     assert not store.save_embedding(x["id"],"text","fixture","bad",[1,0])
+
+def test_personalized_graph_expansion_is_scoped(store):
+    x=draft(store,title="Net revenue",body="completed sales",concept="revenue")
+    y=draft(store,title="Accounting grain",body="one record per transaction",concept="grain")
+    z=draft(store,domain="hr",title="People",body="payroll",concept="hr")
+    store.edge(x["id"],y["id"],"defined_by",certify=True)
+    store.edge(x["id"],z["id"],"related_to",certify=True)
+    scope=Scope(domains=["finance"],datasets=[])
+    plain=store.search("revenue",scope,"hybrid_text")
+    ranked=store.search("revenue",scope,"multimodal_ontorank")
+    assert [i["id"] for i in plain["results"]]==[x["id"]]
+    assert [i["id"] for i in ranked["results"]]==[x["id"],y["id"]]
+    assert ranked["results"][1]["score_breakdown"]["graph_expansion"]==1
+    assert ranked["results"][1]["score_breakdown"]["personalized_graph_score"]>0

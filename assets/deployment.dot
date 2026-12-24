@@ -1,59 +1,34 @@
-// Run from repository root: python3 assets/render-diagram.py
 digraph Vhin {
-    graph [rankdir=TB, newrank=true, bgcolor="#FFFFFF", fontname="DejaVu Sans", pad="0.23",
-           nodesep="0.35", ranksep="0.45", splines=ortho, outputorder=edgesfirst, compound=true];
-    node [shape=box, style="rounded,filled", color="#D1DCE3", fillcolor="#FFFFFF",
-          fontname="DejaVu Sans", fontcolor="#152D2B", fontsize=11, margin="0.15,0.10"];
-    edge [color="#829B98", penwidth=1.3, arrowsize=0.65];
-
-    browser [label=<<B>Browser</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">localhost:8000</FONT>>, fillcolor="#F8FAFC"];
-
-    subgraph cluster_app {
-        label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/docker.svg"/></TD><TD><B>APP CONTAINER</B></TD></TR></TABLE>>;
-        labelloc=t; labeljust=l; fontsize=11; fontcolor="#355B56";
-        color="#C7DFD7"; fillcolor="#F4FAF7"; style="rounded,filled"; penwidth=1.3; margin=22;
-        ui [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
-            <TR><TD><IMG SRC="assets/icons/react.svg"/></TD><TD><IMG SRC="assets/icons/apacheecharts.svg"/></TD><TD ALIGN="LEFT"><B>Vhin Workspace</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">React · ECharts</FONT></TD></TR>
-        </TABLE>>, fillcolor="#E7F3EC", color="#8CBBA9", penwidth=1.5];
-        api [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
-            <TR><TD><IMG SRC="assets/icons/fastapi.svg"/></TD><TD ALIGN="LEFT"><B>FastAPI</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">REST · SSE · Access scope</FONT></TD></TR>
-        </TABLE>>];
-        runtime [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
-            <TR><TD><IMG SRC="assets/icons/omnigent.svg"/></TD><TD ALIGN="LEFT"><B>Omnigent</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Harness · Session context</FONT></TD></TR>
-        </TABLE>>];
-        docling [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
-            <TR><TD><IMG SRC="assets/icons/docling.svg"/></TD><TD ALIGN="LEFT"><B>Docling</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">PDF evidence · Reviewed sync</FONT></TD></TR>
-        </TABLE>>];
-        tools [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
-            <TR><TD><IMG SRC="assets/icons/modelcontextprotocol.svg"/></TD><TD ALIGN="LEFT"><B>Analytical MCP tools</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Ontology · Schema · SQL · Charts</FONT></TD></TR>
-        </TABLE>>];
-        uc [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
-            <TR><TD><IMG SRC="assets/icons/unitycatalog.svg"/></TD><TD ALIGN="LEFT"><B>Unity Catalog</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Ontology · Business knowledge</FONT></TD></TR>
-        </TABLE>>];
-        duckdb [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
-            <TR><TD BGCOLOR="#FFE65C"><IMG SRC="assets/icons/duckdb.svg"/></TD><TD ALIGN="LEFT"><B>DuckDB</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Read-only SQL</FONT></TD></TR>
-        </TABLE>>];
-        {rank=same; docling; runtime;}
-        {rank=same; uc; duckdb;}
-        ui -> api [dir=both];
-        api -> runtime [dir=both];
-        api -> docling [dir=both];
-        runtime -> tools [dir=both];
-        tools -> uc [dir=both];
-        tools -> duckdb [dir=both];
-        docling -> uc [style=dashed];
-    }
-    model [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
-        <TR><TD COLSPAN="2" ALIGN="CENTER"><FONT POINT-SIZE="10" COLOR="#355B56"><B>MODEL CONTAINER</B></FONT></TD></TR>
-        <TR><TD><IMG SRC="assets/icons/qwen.svg"/></TD><TD ALIGN="LEFT"><B>Qwen3 4B</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">llama.cpp · CPU / CUDA</FONT></TD></TR>
-        </TABLE>>, fillcolor="#F0F8F3", color="#A6C4B2", penwidth=1.5];
-    app_state [shape=cylinder, style=filled, fillcolor="#F1F5F9", label=<<B>Application volume</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Sessions · Results · Charts · Files</FONT>>];
-    catalog_state [shape=cylinder, style=filled, fillcolor="#F1F5F9", label=<<B>Catalog volume</B><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Metadata · Sample data</FONT>>];
-
-    browser -> ui [dir=both, color="#4B8074", penwidth=1.8];
-    runtime -> model [dir=both, color="#54846D", penwidth=1.8, constraint=false];
-    runtime -> app_state [ltail=cluster_app, style=dashed, minlen=3];
-    uc -> catalog_state [style=dashed];
-    {rank=same; app_state; catalog_state;}
-    {rank=same; runtime; model;}
+ graph [rankdir=TB,bgcolor="white",fontname="DejaVu Sans",pad=".25",nodesep=".36",ranksep=".52",splines=polyline,outputorder=edgesfirst];
+ node [shape=box,style="rounded,filled",fillcolor="white",color="#CEDAD9",fontname="DejaVu Sans",fontcolor="#203639",fontsize=11,margin=".18,.13"];
+ edge [color="#72928D",penwidth=1.3,arrowsize=.7,fontname="DejaVu Sans",fontsize=9,fontcolor="#53696A"];
+ browser [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/react.svg"/></TD><TD><IMG SRC="assets/icons/apacheecharts.svg"/></TD><TD ALIGN="LEFT"><B>Vhin Workspace</B><BR/><FONT POINT-SIZE="9">React · ECharts · localhost:8000</FONT></TD></TR></TABLE>>,fillcolor="#E7F3EF",color="#8CBBA9"];
+ cloud [label=<<B>Gemini API</B><BR/><FONT POINT-SIZE="9">Native chat · optional ontology vectors / crop vision</FONT>>,fillcolor="#F3F6FC",color="#B9C9E0"];
+ subgraph cluster_app {
+   label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/docker.svg"/></TD><TD><B>Docker Compose</B></TD></TR></TABLE>>;
+   labeljust=l;style="rounded,filled";color="#C7DFD7";fillcolor="#F7FBF9";margin=20;
+   api [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/fastapi.svg"/></TD><TD ALIGN="LEFT"><B>API</B><BR/><FONT POINT-SIZE="9">Native agent · SSE · metric compiler</FONT></TD></TR></TABLE>>];
+   ont [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/modelcontextprotocol.svg"/></TD><TD ALIGN="LEFT"><B>Ontology MCP</B><BR/><FONT POINT-SIZE="9">Hybrid search · knowledge graph · review</FONT></TD></TR></TABLE>>];
+   ingest [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/docling.svg"/></TD><TD ALIGN="LEFT"><B>Ingest worker</B><BR/><FONT POINT-SIZE="9">Docling · PyMuPDF · OCR · crops</FONT></TD></TR></TABLE>>];
+   warehouse [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/duckdb.svg"/></TD><TD ALIGN="LEFT"><B>DuckDB worker</B><BR/><FONT POINT-SIZE="9">Isolated read-only SQL · no egress</FONT></TD></TR></TABLE>>,fillcolor="#FFF9E4",color="#D4C178"];
+   session [shape=cylinder,style=filled,fillcolor="#EAF1F1",label=<<B>Sessions / results</B><BR/><FONT POINT-SIZE="9">SQLite</FONT>>];
+   knowledge [shape=cylinder,style=filled,fillcolor="#EAF1F1",label=<<B>Ontology</B><BR/><FONT POINT-SIZE="9">SQLite · FTS5 · vectors</FONT>>];
+   evidence [shape=folder,style=filled,fillcolor="#EAF1F1",label=<<B>Uploads / Evidence</B><BR/><FONT POINT-SIZE="9">Originals · page / crop PNG</FONT>>];
+   snapshot [shape=cylinder,style=filled,fillcolor="#FFF9E4",label=<<B>Data snapshot</B><BR/><FONT POINT-SIZE="9">DuckDB + manifest · read only</FONT>>];
+   {rank=same;api;session;}
+   {rank=same;ingest;ont;warehouse;}
+   {rank=same;evidence;knowledge;snapshot;}
+   api -> ont [dir=both,label="MCP / HTTP",weight=8];
+   api -> warehouse [dir=both,label="scoped SQL"];
+   api -> session [constraint=false,label="session state"];
+   api -> ingest [style=dashed,label="shared files"];
+   ingest -> ont [dir=both,label="jobs / drafts",weight=8];
+   ingest -> evidence;
+   ont -> knowledge;
+   ont -> warehouse [style=dashed,label="manifest"];
+   warehouse -> snapshot;
+ }
+ {rank=same;browser;cloud;}
+ browser -> api [dir=both];
+ cloud -> api [dir=both,label="function calls"];
 }

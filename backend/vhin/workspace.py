@@ -1,5 +1,6 @@
 """Single-writer session state and executed artifacts."""
 import json
+import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -17,7 +18,7 @@ class Workspace:
             CREATE UNIQUE INDEX IF NOT EXISTS one_running_turn ON turns(session_id) WHERE status='running';""")
             db.execute("UPDATE turns SET status='failed',data=? WHERE status='running'",(dump({"error":"Interrupted by API restart"}),))
             p={"id":"retail","name":"Retail analyst","instructions":"Use the certified retail policies to answer sales questions.","domains":["retail"],"datasets":["sales"],"tools":ALL_TOOLS,"mode":"multimodal_ontorank"}
-            db.execute("INSERT OR IGNORE INTO profiles VALUES(?,?)",(p["id"],dump(p)))
+            if os.getenv("VHIN_BOOTSTRAP_DEMO","on")=="on":db.execute("INSERT OR IGNORE INTO profiles VALUES(?,?)",(p["id"],dump(p)))
     @contextmanager
     def db(self,write=False):
         db=sqlite3.connect(self.path,timeout=8);db.row_factory=sqlite3.Row
