@@ -1,0 +1,16 @@
+[project]
+name = "vhin"
+version = "2.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.115", "uvicorn>=0.30", "pydantic>=2.10", "httpx>=0.28",
+  "mcp>=1.20,<2", "google-genai>=1.55", "numpy>=1.26", "duckdb>=1.4",
+  "sqlglot>=27", "pyyaml>=6", "python-multipart>=0.0.20", "pillow>=11",
+]
+[project.optional-dependencies]
+ingest = ["docling>=2.75", "pymupdf>=1.26"]
+local-embedding = ["fastembed>=0.6"]
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.25", "reportlab>=4"]
+[tool.pytest.ini_options]
+pythonpath = ["backend"]

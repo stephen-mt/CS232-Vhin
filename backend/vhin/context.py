@@ -1,0 +1,436 @@
+"""Vhin's shared, versioned context store. Only the ontology service writes it."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+import hashlib
+import json
+import math
+import re
+import sqlite3
+import time
+import unicodedata
+import uuid
+from typing import Literal
+
+import numpy as np
+from pydantic import BaseModel, Field, field_validator
+
+Mode = Literal["keyword_strict", "hybrid_text", "multimodal_hybrid", "hybrid_authority", "multimodal_ontorank"]
+EdgeKind = Literal["defined_by", "computed_from", "joins_to", "supersedes", "supported_by", "related_to"]
+MODES = {"keyword_strict", "hybrid_text", "multimodal_hybrid", "hybrid_authority", "multimodal_ontorank"}
+MODAL = {"multimodal_hybrid", "multimodal_ontorank"}
+AUTHORITY = {"hybrid_authority", "multimodal_ontorank"}
+ID = re.compile(r"^[a-zA-Z0-9_-]{1,80}$")
+TABLE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*){0,2}$")
+MAX_ITEMS = 10000
+
+
+def uid() -> str:
+    return uuid.uuid4().hex
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def dump(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def normalize(text: str) -> str:
+    # Keep exact identifiers as well as split aliases used for retrieval.
+    text = unicodedata.normalize("NFKC", text)
+    words = re.findall(r"[^\W]+", text, flags=re.UNICODE)
+    split = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text).replace("_", " ")
+    return " ".join([*(w.casefold() for w in words), *(w.casefold() for w in re.findall(r"[^\W]+", split))])
+
+
+def tokens(text: str) -> list[str]:
+    return list(dict.fromkeys(normalize(text).split()))[:32]
+
+
+class Scope(BaseModel):
+    """Agent-level scope, not authentication; enforced before candidate ranking."""
+    domains: list[str] = Field(default_factory=list, max_length=32)
+    datasets: list[str] = Field(default_factory=list, max_length=64)
+
+
+class KnowledgeDraft(BaseModel):
+    domain_id: str
+    title: str = Field(min_length=1, max_length=200)
+    concept_key: str = Field(min_length=1, max_length=160)
+    body: str = Field(min_length=1, max_length=16000)
+    kind: Literal["page", "snippet"] = "page"
+    source_kind: Literal["modeled", "extracted", "feedback"] = "modeled"
+    synonyms: list[str] = Field(default_factory=list, max_length=30)
+    assets: list[str] = Field(default_factory=list, max_length=30)
+    evidence_ids: list[str] = Field(default_factory=list, max_length=30)
+    source_ref: str = Field(default="", max_length=500)
+    source_version: str = Field(default="", max_length=150)
+    supersedes_id: str | None = None
+    valid_from: str | None = None
+    valid_to: str | None = None
+
+    @field_validator("assets")
+    @classmethod
+    def valid_assets(cls, value):
+        if any(not TABLE.fullmatch(x) for x in value):
+            raise ValueError("Assets must be registered table identifiers")
+        return sorted(set(value))
+
+    @field_validator("valid_from", "valid_to")
+    @classmethod
+    def dates(cls, v):
+        if v is not None:
+            return datetime.strptime(v, "%Y-%m-%d").date().isoformat()
+        return v
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS domains(
+ id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS items(
+ id TEXT PRIMARY KEY, domain_id TEXT NOT NULL REFERENCES domains(id),
+ kind TEXT NOT NULL CHECK(kind IN ('page','snippet')),
+ concept_key TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+ source_kind TEXT NOT NULL CHECK(source_kind IN ('modeled','extracted','feedback')),
+ status TEXT NOT NULL CHECK(status IN ('draft','certified','deprecated','rejected')),
+ synonyms TEXT NOT NULL, assets TEXT NOT NULL, source_ref TEXT NOT NULL, source_version TEXT NOT NULL,
+ version INTEGER NOT NULL, supersedes_id TEXT REFERENCES items(id),
+ valid_from TEXT, valid_to TEXT, created_at TEXT NOT NULL, reviewed_at TEXT,
+ UNIQUE(domain_id,concept_key,version)
+);
+CREATE INDEX IF NOT EXISTS item_scope ON items(domain_id,status,concept_key);
+CREATE TABLE IF NOT EXISTS edges(
+ id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES items(id),
+ target_id TEXT NOT NULL REFERENCES items(id), kind TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('draft','certified','deprecated')),
+ UNIQUE(source_id,target_id,kind), CHECK(source_id<>target_id)
+);
+CREATE TABLE IF NOT EXISTS documents(
+ id TEXT PRIMARY KEY, filename TEXT NOT NULL, sha256 TEXT NOT NULL UNIQUE,
+ mime TEXT NOT NULL, domain_id TEXT NOT NULL REFERENCES domains(id),
+ status TEXT NOT NULL, pages INTEGER NOT NULL DEFAULT 0, error TEXT,
+ created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS jobs(
+ id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id),
+ status TEXT NOT NULL, progress INTEGER NOT NULL DEFAULT 0,
+ stage TEXT NOT NULL, error TEXT, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS evidence(
+ id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id),
+ page_num INTEGER NOT NULL, element_type TEXT NOT NULL,
+ bbox TEXT NOT NULL, page_width INTEGER NOT NULL, page_height INTEGER NOT NULL,
+ page_image_path TEXT NOT NULL, crop_image_path TEXT, raw_text TEXT NOT NULL,
+ table_html TEXT, table_markdown TEXT, summary TEXT, vision_enriched INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS item_evidence(
+ item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+ evidence_id TEXT NOT NULL REFERENCES evidence(id), PRIMARY KEY(item_id,evidence_id)
+);
+CREATE TABLE IF NOT EXISTS embeddings(
+ item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE, variant TEXT NOT NULL,
+ model TEXT NOT NULL, dim INTEGER NOT NULL, text_hash TEXT NOT NULL,
+ vector BLOB NOT NULL, PRIMARY KEY(item_id,variant,model)
+);
+CREATE TABLE IF NOT EXISTS feedback(
+ id TEXT PRIMARY KEY, session_id TEXT NOT NULL, turn_id TEXT NOT NULL,
+ verdict TEXT NOT NULL CHECK(verdict IN ('up','down')), used_ids TEXT NOT NULL,
+ correction TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(session_id,turn_id)
+);
+CREATE TABLE IF NOT EXISTS column_profiles(
+ snapshot_id TEXT NOT NULL, table_name TEXT NOT NULL, column_name TEXT NOT NULL,
+ profile TEXT NOT NULL, PRIMARY KEY(snapshot_id,table_name,column_name)
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS fts_raw USING fts5(item_id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2');
+CREATE VIRTUAL TABLE IF NOT EXISTS fts_text USING fts5(item_id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2');
+CREATE VIRTUAL TABLE IF NOT EXISTS fts_media USING fts5(item_id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2');
+"""
+
+
+class ContextStore:
+    def __init__(self, path: Path | str):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.connect() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.executescript(SCHEMA)
+
+    @contextmanager
+    def connect(self, write=False):
+        db = sqlite3.connect(self.path, timeout=8)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA busy_timeout=8000")
+        try:
+            if write:
+                db.execute("BEGIN IMMEDIATE")
+            yield db
+            if write:
+                db.commit()
+        except BaseException:
+            if write:
+                db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def domain(self, ident, name, description=""):
+        if not ID.fullmatch(ident) or not name.strip():
+            raise ValueError("Invalid domain")
+        with self.connect(True) as db:
+            db.execute("INSERT INTO domains VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description",
+                       (ident, name[:200], description[:2000]))
+
+    def domains(self):
+        with self.connect() as db:
+            return [dict(r) for r in db.execute("SELECT * FROM domains ORDER BY name")]
+
+    @staticmethod
+    def _item(row):
+        result = dict(row)
+        result["assets"] = json.loads(result["assets"])
+        result["synonyms"] = json.loads(result["synonyms"])
+        return result
+
+    def _document_text(self, db, item):
+        item = self._item(item) if not isinstance(item["assets"], list) else item
+        raw = item["title"] + " " + item["body"]
+        text = raw + " " + " ".join(item["synonyms"] + item["assets"])
+        evidence = db.execute("SELECT table_markdown,summary FROM evidence JOIN item_evidence ON evidence.id=item_evidence.evidence_id WHERE item_id=?", (item["id"],))
+        media = text + " " + " ".join(((e["table_markdown"] or "") + " " + (e["summary"] or ""))[:6000] for e in evidence)
+        return {"raw":raw, "text":text, "media":media}
+
+    def _index(self, db, ident):
+        item = db.execute("SELECT * FROM items WHERE id=?", (ident,)).fetchone()
+        for variant, text in self._document_text(db, item).items():
+            table = "fts_" + variant
+            db.execute(f"DELETE FROM {table} WHERE item_id=?", (ident,))
+            db.execute(f"INSERT INTO {table}(item_id,content) VALUES(?,?)", (ident, normalize(text)))
+
+    def _create(self, db, draft: KnowledgeDraft, ident=None):
+        if draft.valid_from and draft.valid_to and draft.valid_from >= draft.valid_to:
+            raise ValueError("Validity end must follow start")
+        if draft.supersedes_id:
+            prior = db.execute("SELECT * FROM items WHERE id=?", (draft.supersedes_id,)).fetchone()
+            if not prior or prior["domain_id"] != draft.domain_id or prior["concept_key"] != draft.concept_key:
+                raise ValueError("A version must supersede the same domain and concept")
+        if db.execute("SELECT COUNT(*) FROM items").fetchone()[0] >= MAX_ITEMS:
+            raise ValueError("Local context corpus limit reached")
+        ident = ident or uid()
+        version = db.execute("SELECT COALESCE(MAX(version),0)+1 FROM items WHERE domain_id=? AND concept_key=?",
+                             (draft.domain_id,draft.concept_key)).fetchone()[0]
+        db.execute("""INSERT INTO items(id,domain_id,kind,concept_key,title,body,source_kind,status,synonyms,assets,source_ref,source_version,version,supersedes_id,valid_from,valid_to,created_at)
+                      VALUES(?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?,?)""",
+                   (ident,draft.domain_id,draft.kind,draft.concept_key,draft.title,draft.body,draft.source_kind,dump(draft.synonyms),dump(draft.assets),
+                    draft.source_ref,draft.source_version,version,draft.supersedes_id,draft.valid_from,draft.valid_to,now()))
+        for evidence_id in set(draft.evidence_ids):
+            ev = db.execute("SELECT d.domain_id FROM evidence e JOIN documents d ON d.id=e.document_id WHERE e.id=?", (evidence_id,)).fetchone()
+            if not ev or ev["domain_id"] != draft.domain_id:
+                raise ValueError("Evidence must belong to the same domain")
+            db.execute("INSERT INTO item_evidence VALUES(?,?)", (ident,evidence_id))
+        self._index(db,ident)
+        return ident
+
+    def create(self, draft: KnowledgeDraft):
+        with self.connect(True) as db:
+            ident = self._create(db,draft)
+        return self.get(ident)
+
+    def review(self, ident, action, title=None, body=None, assets=None, synonyms=None):
+        if action not in {"certify","deprecate","reject"}:
+            raise ValueError("Unknown review action")
+        with self.connect(True) as db:
+            row = db.execute("SELECT * FROM items WHERE id=?", (ident,)).fetchone()
+            if not row:
+                raise KeyError(ident)
+            state = row["status"]
+            if action == "deprecate" and state != "certified" or action in {"certify","reject"} and state != "draft":
+                raise ValueError("Invalid review transition")
+            if state == "draft":
+                changes = {"title": title, "body": body, "assets": dump(assets) if assets is not None else None,
+                           "synonyms": dump(synonyms) if synonyms is not None else None}
+                for field,value in changes.items():
+                    if value is not None:
+                        if not value.strip() or len(value)>16000: raise ValueError("Invalid draft field")
+                        if field=="assets" and any(not TABLE.fullmatch(x) for x in assets): raise ValueError("Invalid asset")
+                        db.execute(f"UPDATE items SET {field}=? WHERE id=?", (value,ident))
+                self._index(db,ident)
+                db.execute("DELETE FROM embeddings WHERE item_id=?", (ident,))
+            if action=="certify" and row["supersedes_id"]:
+                prior = db.execute("SELECT status FROM items WHERE id=?", (row["supersedes_id"],)).fetchone()
+                if not prior or prior["status"]!="certified":
+                    raise ValueError("Superseded item must still be certified")
+                db.execute("UPDATE items SET status='deprecated' WHERE id=?", (row["supersedes_id"],))
+                db.execute("INSERT INTO edges VALUES(?,?,?,'supersedes','certified')",(uid(),ident,row["supersedes_id"]))
+            db.execute("UPDATE items SET status=?,reviewed_at=? WHERE id=?",({"certify":"certified","deprecate":"deprecated","reject":"rejected"}[action],now(),ident))
+        return self.get(ident)
+
+    @staticmethod
+    def visible(item, scope: Scope | None, include_drafts=False, include_deprecated=False, as_of=None):
+        if item["status"]=="rejected" or item["status"]=="draft" and not include_drafts or item["status"]=="deprecated" and not include_deprecated:
+            return False
+        if scope is not None and (item["domain_id"] not in scope.domains or not set(item["assets"]).issubset(scope.datasets)):
+            return False
+        date = as_of or datetime.now(timezone.utc).date().isoformat()
+        return (not item["valid_from"] or item["valid_from"] <= date) and (not item["valid_to"] or date < item["valid_to"])
+
+    def _evidence(self, db, ident):
+        return [dict(r) | {"bbox":json.loads(r["bbox"]), "vision_enriched": bool(r["vision_enriched"])}
+                for r in db.execute("""SELECT e.*,d.filename FROM evidence e JOIN item_evidence i ON e.id=i.evidence_id
+                 JOIN documents d ON e.document_id=d.id WHERE i.item_id=? ORDER BY e.page_num""",(ident,))]
+
+    def get(self, ident, scope: Scope | None=None, include_drafts=True, include_deprecated=True):
+        with self.connect() as db:
+            row=db.execute("SELECT * FROM items WHERE id=?",(ident,)).fetchone()
+            if not row: raise KeyError(ident)
+            item=self._item(row)
+            if scope is not None and not self.visible(item,scope,include_drafts,include_deprecated):
+                raise KeyError(ident)
+            item["evidence"]=self._evidence(db,ident)
+            item["edges"]=[]
+            for e in db.execute("SELECT * FROM edges WHERE (source_id=? OR target_id=?) AND status='certified'",(ident,ident)):
+                other=e["target_id"] if e["source_id"]==ident else e["source_id"]
+                related=db.execute("SELECT * FROM items WHERE id=?",(other,)).fetchone()
+                if related and self.visible(self._item(related),scope,include_drafts,include_deprecated):
+                    item["edges"].append(dict(e))
+            return item
+
+    def list_items(self, status=None):
+        with self.connect() as db:
+            return [self._item(r) for r in db.execute("SELECT * FROM items WHERE (? IS NULL OR status=?) ORDER BY created_at DESC",(status,status))]
+
+    def edge(self, source, target, kind: EdgeKind, certify=False):
+        if kind not in {"defined_by","computed_from","joins_to","supersedes","supported_by","related_to"}:
+            raise ValueError("Unknown relation")
+        if kind=="supersedes": raise ValueError("Supersedes edges are created by version review")
+        with self.connect(True) as db:
+            nodes=list(db.execute("SELECT id,status FROM items WHERE id IN (?,?)",(source,target)))
+            if len(nodes)!=2 or certify and any(n["status"]!="certified" for n in nodes):
+                raise ValueError("Certified edges require two certified items")
+            db.execute("INSERT INTO edges VALUES(?,?,?,?,?) ON CONFLICT(source_id,target_id,kind) DO UPDATE SET status=excluded.status",
+                       (uid(),source,target,kind,"certified" if certify else "draft"))
+
+    def feedback(self, session_id, turn_id, verdict, used_ids, correction=""):
+        if verdict not in {"up","down"} or len(correction)>4000: raise ValueError("Invalid feedback")
+        with self.connect(True) as db:
+            db.execute("""INSERT INTO feedback VALUES(?,?,?,?,?,?,?)
+              ON CONFLICT(session_id,turn_id) DO UPDATE SET verdict=excluded.verdict,used_ids=excluded.used_ids,
+              correction=excluded.correction,created_at=excluded.created_at""",
+              (uid(),session_id,turn_id,verdict,dump(sorted(set(used_ids))),correction,now()))
+
+    def embedding_texts(self, variant, model, limit=100):
+        if variant not in {"text","media"}: raise ValueError("Invalid embedding variant")
+        with self.connect() as db:
+            pending=[]
+            for row in db.execute("SELECT * FROM items WHERE status IN ('certified','draft') ORDER BY created_at"):
+                text=self._document_text(db,row)[variant]
+                digest=hashlib.sha256(text.encode()).hexdigest()
+                entry=db.execute("SELECT text_hash FROM embeddings WHERE item_id=? AND variant=? AND model=?",(row["id"],variant,model)).fetchone()
+                if not entry or entry["text_hash"]!=digest:
+                    pending.append((row["id"],text,digest))
+                if len(pending)>=limit: break
+            return pending
+
+    def save_embedding(self, ident, variant, model, text_hash, vector):
+        arr=np.asarray(vector,dtype=np.float32)
+        if variant not in {"text","media"} or arr.ndim!=1 or not 1<=len(arr)<=8192 or not np.isfinite(arr).all() or not np.linalg.norm(arr):
+            raise ValueError("Invalid embedding")
+        with self.connect(True) as db:
+            row=db.execute("SELECT * FROM items WHERE id=?",(ident,)).fetchone()
+            if not row or hashlib.sha256(self._document_text(db,row)[variant].encode()).hexdigest()!=text_hash:
+                return False
+            db.execute("INSERT OR REPLACE INTO embeddings VALUES(?,?,?,?,?,?)",(ident,variant,model,len(arr),text_hash,arr.tobytes()))
+        return True
+
+    def search(self, query: str, scope: Scope|None=None, mode: Mode="multimodal_ontorank", top_k=8,
+               query_vector=None, model=None, include_drafts=False, include_deprecated=False, as_of=None):
+        if mode not in MODES or not 1<=top_k<=20 or not query.strip() or len(query)>2000:
+            raise ValueError("Invalid search request")
+        if as_of: datetime.strptime(as_of,"%Y-%m-%d")
+        terms=tokens(query)
+        if not terms: return {"results":[],"mode":mode,"effective_mode":mode,"vector_unavailable":False,"conflicts":[]}
+        variant="raw" if mode=="keyword_strict" else "media" if mode in MODAL else "text"
+        fts="fts_"+variant
+        match=(" AND " if variant=="raw" else " OR ").join('"'+t.replace('"','""')+'"' for t in terms)
+        with self.connect() as db:
+            eligible={}
+            for row in db.execute("SELECT * FROM items WHERE status<>'rejected'"):
+                item=self._item(row)
+                if self.visible(item,scope,include_drafts,include_deprecated,as_of): eligible[item["id"]]=item
+            lexical=[(r["item_id"],float(r["score"])) for r in db.execute(f"SELECT item_id,bm25({fts}) AS score FROM {fts} WHERE {fts} MATCH ? ORDER BY score,item_id",(match,)) if r["item_id"] in eligible][:max(40,top_k*5)]
+            dense=[]
+            q=np.asarray(query_vector,dtype=np.float32) if query_vector is not None else None
+            if variant!="raw" and model and q is not None and q.ndim==1 and np.isfinite(q).all() and np.linalg.norm(q)>0:
+                for row in db.execute("SELECT * FROM embeddings WHERE variant=? AND model=? AND dim=?",(variant,model,len(q))):
+                    if row["item_id"] not in eligible: continue
+                    vec=np.frombuffer(row["vector"],dtype=np.float32)
+                    if len(vec)==len(q) and np.isfinite(vec).all() and np.linalg.norm(vec)>0:
+                        dense.append((row["item_id"],float(np.dot(q,vec)/(np.linalg.norm(q)*np.linalg.norm(vec)))))
+                dense.sort(key=lambda x:(-x[1],x[0]))
+            coverage=len(dense)
+            # Avoid surfacing irrelevant vectors by themselves: calibrated minimum,
+            # rather than filling the result set with arbitrarily weak neighbors.
+            dense=[x for x in dense if x[1]>=0.30][:max(40,top_k*5)]
+            ranks={}; details={}
+            for label,values in (("bm25",lexical),("vector",dense)):
+                for i,(ident,score) in enumerate(values,1):
+                    ranks[ident]=ranks.get(ident,0)+1/(60+i)
+                    details.setdefault(ident,{})[label+"_score"]=score
+            ranked=sorted(ranks,key=lambda x:(-ranks[x],x))
+            if variant=="raw":
+                ranked=[x[0] for x in lexical]
+            # Authorship and usage are only reranking signals; no unrelated node
+            # is introduced by authority alone. Positive feedback is de-duplicated.
+            used={}
+            for row in db.execute("SELECT used_ids FROM feedback WHERE verdict='up'"):
+                for ident in set(json.loads(row["used_ids"])):
+                    used[ident]=used.get(ident,0)+1
+            peak=max(ranks.values(),default=1)
+            scores={}
+            for ident in ranked:
+                item=eligible[ident]
+                relevance=ranks[ident]/peak
+                # Bounded, inspectable boosts; certification never makes an
+                # unrelated document a candidate. Use provenance date, not last edit.
+                status={"certified":0.18,"draft":-0.12,"deprecated":-0.25}[item["status"]]
+                source={"modeled":0.07,"extracted":0.025,"feedback":0.0}[item["source_kind"]]
+                usage=min(0.05,math.log1p(used.get(ident,0))*0.015)
+                assets=0.025 if item["assets"] else 0.0
+                links=sum(1 for e in db.execute("SELECT source_id,target_id FROM edges WHERE status='certified' AND (source_id=? OR target_id=?)",(ident,ident))
+                          if e["source_id"] in eligible and e["target_id"] in eligible and
+                             (e["target_id"] if e["source_id"]==ident else e["source_id"]) in ranks)
+                graph=min(0.04,links*0.01)
+                recency=0.0
+                date=item["valid_from"] or (item["source_version"][:10] if re.fullmatch(r"\d{4}-\d{2}-\d{2}",item["source_version"][:10]) else None)
+                if date:
+                    try: recency=0.02*math.exp(-max(0,(datetime.now(timezone.utc).date()-datetime.strptime(date,"%Y-%m-%d").date()).days)/365)
+                    except ValueError: pass
+                score=relevance+(status+source+usage+assets+graph+recency if mode in AUTHORITY else 0)
+                scores[ident]=score
+                details[ident]={"bm25_score":details[ident].get("bm25_score"),"vector_score":details[ident].get("vector_score"),
+                    "rrf_score":ranks[ident],"normalized_relevance":relevance,"status_boost":status if mode in AUTHORITY else 0,
+                    "source_kind_boost":source if mode in AUTHORITY else 0,"asset_link_boost":assets if mode in AUTHORITY else 0,
+                    "usage_boost":usage if mode in AUTHORITY else 0,"graph_boost":graph if mode in AUTHORITY else 0,
+                    "recency_score":recency if mode in AUTHORITY else 0,"final_ontorank_score":score}
+            if mode in AUTHORITY: ranked.sort(key=lambda ident:(-scores[ident],ident))
+            # Preserve conflict visibility for certified definitions of one
+            # concept within one domain; never silently choose by popularity.
+            concepts={(eligible[i]["domain_id"],eligible[i]["concept_key"]) for i in ranked[:top_k]}
+            conflicts=[]
+            for domain,concept in sorted(concepts):
+                versions=[i["id"] for i in eligible.values() if i["domain_id"]==domain and i["concept_key"]==concept and i["kind"]=="page" and i["status"]=="certified"]
+                if len(versions)>1: conflicts.append({"domain_id":domain,"concept_key":concept,"item_ids":versions})
+            results=[]
+            for ident in ranked[:top_k]:
+                item=dict(eligible[ident])
+                item["evidence"]=self._evidence(db,ident)
+                item["score_breakdown"]=details[ident]
+                results.append(item)
+            unavailable=variant!="raw" and coverage==0
+            return {"results":results,"mode":mode,"effective_mode":("lexical_"+variant+("_authority" if mode in AUTHORITY else "") if unavailable else mode),
+                    "vector_unavailable":unavailable,"vector_coverage":coverage,"eligible_items":len(eligible),"conflicts":conflicts}

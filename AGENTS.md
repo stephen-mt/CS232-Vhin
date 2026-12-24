@@ -19,28 +19,24 @@ Compose existing infrastructure; do not build another agent framework.
 - Log actual commands, results, limitations, and the next step. Do not put a
   commit's own hash into that commit's files. Mocks belong only in labeled tests.
 
-## Locked boundaries
+## Locked boundaries (V2 owner-approved)
 
-- Unity Catalog OSS's ontology prototype owns authoritative business context.
-- Omnigent owns sessions and execution lifecycle; its supported Codex harness (target) or owner-approved
-  experimental openai-agents harness owns the agent loop. Do not enable an
-  unverified harness or bypass its OS isolation. Verify actual APIs before implementing adapters.
-- DuckDB executes approved analytical queries; Docling processes PDFs.
-- Vhin owns the React/TypeScript analytical UI and a thin FastAPI integration.
-- Support one model endpoint and one working harness. Credentials stay server-side.
-- Do not introduce separate ontology, vector, graph, memory, orchestration, or
-  model gateway infrastructure. No audio/video ingestion or enterprise writes.
-- Restrict SQL filesystem/network/extension access, datasets, time and output;
-  a read-only connection alone is insufficient. Harness tools must not bypass it.
-- Charts must refer to real validated query results. Business knowledge promotion
-  requires human review; conversation content is not authoritative knowledge.
-- Expose real tool activity, never private model chain-of-thought.
-- Inspect upstream source and licenses; freeze dependencies only after testing.
+- Vhin owns the shared ontology: typed/versioned knowledge, evidence, scoped hybrid
+  retrieval, transparent authority ranking and feedback. Human review certifies
+  knowledge; generated chat claims never automatically become authoritative.
+- Native Gemini function calling owns analytical decisions; no keyword router,
+  coding-agent runtime or fixed query pipeline. Single local owner, separate agent scopes.
+- SQLite has explicit service ownership. DuckDB executes read-only approved
+  queries in an isolated worker; Docling handles documents. No arbitrary execution,
+  enterprise writes or external infrastructure beyond configured model provider.
+- Model credentials stay server-side. Only bounded evidence and result previews go
+  to the configured provider; use synthetic/public data with unpaid cloud API.
+- Charts derive from validated results. Expose public tool activity, not private
+  reasoning. Verify real dependencies and report any untested host/cloud checks.
 
 ## Review gates
 
-Proceed independently through small pushed checkpoints, but obtain owner approval
-before moving past each gate: (1) architecture/infrastructure feasibility,
+Proceed independently through small pushed checkpoints, but the owner approved this V2 refactor through integration; record evidence at each gate: (1) architecture/infrastructure feasibility,
 (2) core analytical application, (3) multimedia integration, (4) final evaluation
 and release. Do not tag or publish a release without approval.
 

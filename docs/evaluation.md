@@ -93,3 +93,14 @@ measurement. The real local Qwen Chat Completions request with the reduced
 schema selected `fixture_total`. The preflight now logs public call/output/answer
 counts and last status on timeout. Twelve backend tests pass; the complete
 Docker fixture (including actual tool execution and final answer) must be rerun.
+
+## V2 checkpoint: context engine
+
+Owner approved replacing the managed-ontology approximation and general agent
+runner. The new SQLite context core is independently testable alongside V1
+while the integration is replaced. It supports scoped FTS5, exact cosine/RRF,
+version review, typed links, evidence and de-duplicated feedback. Authority
+signals are deliberately bounded and only applied to retrieval candidates.
+The graph signal in this checkpoint is local evidence connectivity, not a
+reproduction of Databricks OntoRank. Cloud embeddings and agent integration
+remain separate acceptance checks.
