@@ -240,3 +240,22 @@ export function csv(s: string) {
     .map((x) => x.trim())
     .filter(Boolean)
 }
+
+// A manual-query workspace uses an ordinary API session, but should not
+// appear as an empty conversation in the local chat history.
+export function querySessionKey(profileId: string) {
+  return 'vhin-query-session:' + profileId
+}
+export function getQuerySession(profileId: string) {
+  try {
+    return localStorage.getItem(querySessionKey(profileId)) || ''
+  } catch {
+    return ''
+  }
+}
+export function storeQuerySession(profileId: string, id: string) {
+  try {
+    if (id) localStorage.setItem(querySessionKey(profileId), id)
+    else localStorage.removeItem(querySessionKey(profileId))
+  } catch {}
+}

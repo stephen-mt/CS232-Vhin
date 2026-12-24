@@ -37,15 +37,15 @@ Leave unneeded model IDs blank. To use cloud embeddings instead of local vectors
 
     docker compose up -d --force-recreate api ontology-mcp ingest-worker
 
-With automatic indexing off, use **Knowledge steward → Pages & domains → Index embeddings**. Repeat for larger corpora until no entries remain. Search reports lexical fallback and vector coverage.
+With automatic indexing off, use **Knowledge steward → Knowledge → Overview → Reindex embeddings**. Repeat for larger corpora until no entries remain. Search reports lexical fallback and vector coverage.
 
 ### Explore the workspace
 
-Choose **Workspace view** in the top bar to switch between local workflows (not accounts or security roles).
+Choose **Workspace** in the sidebar to switch between local workflows (not accounts or security roles).
 
-- **Business analyst:** browse scoped tables in **Data catalog**, Ask Vhin for governed answers and citations, or open **Data explorer** to run Net revenue → Region, SQL, results and charts. Ask Vhin opens the details panel when an answer includes artifacts.
-- **Knowledge steward:** Overview shows live retrieval/citation usage and active certified conflicts. Documents become source-managed **Learned snippets** automatically. Promote an active snippet to a draft Page, review it in **Review queue**, and certify it. Pages & domains supports hierarchical domains, search with ranking details, and a focused relationship graph. **Context lab** compares two real ranking pipelines using the same profile and query.
-- **AI administrator:** create agent profiles with dataset/domain/tool scope, inspect knowledge sources and queue status, compare context, and view retrieval and commerce validation reports.
+- **Business analyst:** start in **Ask Vhin**. Choose an agent, ask questions, and inspect tables, charts, SQL and sources within each answer. Use **Explore data** for the data catalog, SQL editor and certified metrics.
+- **Knowledge steward:** open **Knowledge** to browse domains, Pages, learned snippets and the review queue. Select an item to inspect its source, promote a snippet or certify a draft. Overview shows usage and conflicts; Relationships and Context lab expose graph and retrieval behavior. Upload source material under **Documents**.
+- **AI administrator:** create or duplicate **Agent profiles**, inspect **Sources & services**, and view retrieval and commerce reports or run Context lab under **Evaluation**.
 
 ### Commerce demo
 
@@ -53,8 +53,8 @@ Use the **Commerce analyst**, **Finance analyst** or **Fulfillment analyst** pro
 
 | Demonstration | Where to start |
 |---|---|
-| Explore actual tables | Data catalog → sales or refund_events → Open SQL |
-| Authority versus raw retrieval | Knowledge steward → Context lab, Commerce analyst → Authority resolution → Compare retrieval |
+| Explore actual tables | Explore data → Data catalog → sales or refund_events → Open SQL |
+| Authority versus raw retrieval | Knowledge steward → Knowledge → Context lab, Commerce analyst → Authority resolution → Compare retrieval |
 | Retrieval graph | Context lab → Graph expansion (query OTD) |
 | Conflicting business policy | Context lab → Certified conflict; inspect both certified Pages |
 | Scope separation | Context lab → Scope isolation; compare Commerce and Finance analyst |

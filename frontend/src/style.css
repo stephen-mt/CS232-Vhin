@@ -2297,3 +2297,33 @@ hr {
   overflow: hidden;
   flex-direction: column;
 }
+
+.mobile-picker {
+  display: none;
+}
+@media (max-width: 760px) {
+  .rail:not(.rail-open) {
+    visibility: hidden;
+    pointer-events: none;
+    box-shadow: none;
+  }
+  .rail.rail-open {
+    visibility: visible;
+  }
+  .catalog-layout > .catalog-tree {
+    display: none;
+  }
+  .mobile-picker {
+    display: flex;
+    width: 100%;
+  }
+  .management > .tabs {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    overflow: visible;
+  }
+  .management > .tabs button {
+    min-height: 36px;
+    font-size: 12px;
+  }
+}

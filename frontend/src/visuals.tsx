@@ -144,9 +144,11 @@ export function Evidence({ id }: { id: string }) {
 export function KnowledgeCard({
   item,
   onEvidence,
+  showTitle = true,
 }: {
   item: Row
   onEvidence: (s: string) => void
+  showTitle?: boolean
 }) {
   return (
     <article className="knowledge-card">
@@ -157,7 +159,7 @@ export function KnowledgeCard({
           {item.source_kind ? ' · ' + item.source_kind : ''}
         </small>
       </div>
-      <h4>{item.title}</h4>
+      {showTitle && <h4>{item.title}</h4>}
       <p>{item.body}</p>
       {item.conflicts?.length > 0 && (
         <div className="lab-alert">

@@ -95,13 +95,15 @@ export function Knowledge({
     setSelected(id)
   }
   const scoped = items.filter((i) => domain === 'all' || i.domain_id === domain)
+  const inTab = (i: Row) =>
+    tab === 'review'
+      ? i.status === 'draft'
+      : tab === 'snippets'
+        ? i.kind === 'snippet' && i.status !== 'draft'
+        : i.kind === 'page' && i.status !== 'draft'
   const rows = scoped.filter(
     (i) =>
-      (tab === 'review'
-        ? i.status === 'draft'
-        : tab === 'snippets'
-          ? i.kind === 'snippet' && i.status !== 'draft'
-          : i.kind === 'page' && i.status !== 'draft') &&
+      inTab(i) &&
       (status === 'all' || i.status === status) &&
       (!search ||
         [i.title, i.concept_key, i.body].some((v) =>
@@ -111,15 +113,7 @@ export function Knowledge({
         )),
   )
   const statuses = [
-    ...new Set(
-      scoped
-        .filter((i) =>
-          tab === 'snippets'
-            ? i.kind === 'snippet' && i.status !== 'draft'
-            : i.kind === 'page' && i.status !== 'draft',
-        )
-        .map((i) => i.status),
-    ),
+    ...new Set(scoped.filter(inTab).map((i) => i.status)),
   ].sort()
   function branch(parent: string | null, depth = 0): ReactNode {
     return domains
@@ -138,11 +132,7 @@ export function Knowledge({
             <Folder size={15} />
             <span>{d.name}</span>
             <small>
-              {
-                items.filter(
-                  (i) => i.domain_id === d.id && i.status !== 'draft',
-                ).length
-              }
+              {items.filter((i) => i.domain_id === d.id && inTab(i)).length}
             </small>
           </button>
           {branch(d.id, depth + 1)}
@@ -161,7 +151,11 @@ export function Knowledge({
             synonyms: previous.synonyms?.join(', ') || '',
             supersedes_id: previous.id,
           }
-        : blank(domain === 'all' ? domains[0]?.id || '' : domain),
+        : blank(
+            domain === 'all'
+              ? (domains.find((d) => !d.parent_id) || domains[0])?.id || ''
+              : domain,
+          ),
     )
     setSelected(null)
   }
@@ -255,6 +249,25 @@ export function Knowledge({
         </section>
       ) : (
         <div className="catalog-layout knowledge-layout">
+          <label className="mobile-picker">
+            Domain
+            <select
+              aria-label="Select knowledge domain"
+              value={domain}
+              onChange={(e) => {
+                setDomain(e.target.value)
+                setStatus('all')
+                setSelected(null)
+              }}
+            >
+              <option value="all">All domains</option>
+              {domains.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <section className="panel catalog-tree">
             <div className="panel-title">
               <h3>Domains</h3>
@@ -282,7 +295,7 @@ export function Knowledge({
                     : domains.find((d) => d.id === domain)?.name || domain}
                 </h2>
                 <small>
-                  {rows.length}{' '}
+                  {loading ? '…' : rows.length}{' '}
                   {tab === 'review'
                     ? 'pending drafts'
                     : tab === 'pages'
@@ -931,7 +944,7 @@ function KnowledgeDetail({
             : 'Deprecate this certified definition? It will no longer be active.'}
         </div>
       ) : (
-        <KnowledgeCard item={item} onEvidence={setEvidence} />
+        <KnowledgeCard item={item} onEvidence={setEvidence} showTitle={false} />
       )}
     </Dialog>
   )

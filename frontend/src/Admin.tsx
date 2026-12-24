@@ -356,7 +356,11 @@ export function Admin({
               <Evidence id={evidence} />
             </>
           ) : (
-            <KnowledgeCard item={item} onEvidence={setEvidence} />
+            <KnowledgeCard
+              item={item}
+              onEvidence={setEvidence}
+              showTitle={false}
+            />
           )}
         </Dialog>
       )}

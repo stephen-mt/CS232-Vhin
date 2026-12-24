@@ -30,6 +30,8 @@ import {
   Spinner,
   Tabs,
   useAction,
+  getQuerySession,
+  storeQuerySession,
   type Row,
 } from './ui'
 import type { Page } from './navigation'
@@ -321,7 +323,9 @@ export function Analyst({
     [detail, setDetail] = useState<Detail | null>(null),
     [feedbacks, setFeedbacks] = useState<Record<string, string>>({}),
     [toast, setToast] = useState(''),
-    [querySession, setQuerySession] = useState('')
+    [querySession, setQuerySession] = useState(() =>
+      getQuerySession(profile?.id || ''),
+    )
   const controller = useRef<AbortController | null>(null),
     end = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
@@ -329,6 +333,7 @@ export function Analyst({
   useEffect(() => {
     let active = true
     setError('')
+    if (!busy.current) setQuestion('')
     setSession((old) => (old?.id === sessionId ? old : null))
     if (!sessionId) {
       setSession(null)
@@ -426,8 +431,15 @@ export function Analyst({
     }
   }
   async function ensureQuerySession() {
-    if (querySession) return querySession
+    if (querySession) {
+      try {
+        const existing = await api('/sessions/' + querySession)
+        if (existing.profile_id === profile!.id) return querySession
+      } catch {}
+      storeQuerySession(profile!.id, '')
+    }
     const s = await api('/sessions', { profile_id: profile!.id })
+    storeQuerySession(profile!.id, s.id)
     setQuerySession(s.id)
     await refreshSessions()
     return s.id as string
@@ -984,6 +996,18 @@ function Explorer({
       <ErrorMessage message={a.error} />
       {tab === 'catalog' ? (
         <div className="catalog-layout">
+          <label className="mobile-picker">
+            Table
+            <select
+              aria-label="Select data table"
+              value={selected?.[0] || ''}
+              onChange={(e) => setChosen(e.target.value)}
+            >
+              {tables.map(([name]) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
           <section className="panel catalog-tree">
             <div className="panel-title">
               <h3>Tables</h3>

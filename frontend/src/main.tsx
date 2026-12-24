@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { api } from './api'
 import { roles, initialRole, type Role, type Page } from './navigation'
-import { ErrorMessage, Spinner, type Row } from './ui'
+import { ErrorMessage, Spinner, getQuerySession, type Row } from './ui'
 import { Analyst } from './Analyst'
 import { Knowledge, Documents } from './Knowledge'
 import { Admin } from './Admin'
@@ -74,7 +74,8 @@ function App() {
     if (role !== 'analyst' || !profileId) return
     api<Row[]>('/sessions?profile_id=' + encodeURIComponent(profileId))
       .then((list) => {
-        if (epoch.current === generation) setSessions(list)
+        if (epoch.current === generation)
+          setSessions(list.filter((s) => s.id !== getQuerySession(profileId)))
       })
       .catch((e) => {
         if (epoch.current === generation) setSessionError(e.message)
@@ -86,7 +87,8 @@ function App() {
       const list = await api<Row[]>(
         '/sessions?profile_id=' + encodeURIComponent(profileId),
       )
-      if (generation === epoch.current) setSessions(list)
+      if (generation === epoch.current)
+        setSessions(list.filter((s) => s.id !== getQuerySession(profileId)))
     } catch (e: any) {
       if (epoch.current === generation) setSessionError(e.message)
     }
@@ -171,15 +173,6 @@ function App() {
             <div className="rail-history">
               <div className="history-title">
                 <span>Conversations</span>
-                <button
-                  className="iconbtn"
-                  aria-label="New conversation"
-                  title="New conversation"
-                  onClick={newChat}
-                  disabled={chatBusy || !profile}
-                >
-                  <Plus size={17} />
-                </button>
               </div>
               <button
                 className="new-chat"
