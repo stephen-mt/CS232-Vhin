@@ -1,6 +1,6 @@
 # Deployment
 
-Follow the [README](../README.md). Dependencies are locked; Torch/TorchVision use CPU wheels. Ingestion may fetch Docling/OCR models on its first job and local embeddings may fetch model weights on first index. Allow several GB of disk and enough RAM for CPU ingestion (the Compose ingest service has a 4 GiB limit). The operator verified V2 Compose boot; the M4 rebuild must be validated on the target host. Run the smoke command from README after services report ready.
+Follow the [README](../README.md). Dependencies are locked; Torch/TorchVision use CPU wheels. Ingestion may fetch Docling/OCR models on its first job and local embeddings may fetch model weights on first index. Allow several GB of disk and enough RAM for CPU ingestion (the Compose ingest service has a 4 GiB limit). The operator verified V2 Compose boot; the commerce rebuild must be validated on the target host. Run the smoke command from README after services report ready.
 
 | Setting | Purpose |
 |---|---|
@@ -16,9 +16,15 @@ Follow the [README](../README.md). Dependencies are locked; Torch/TorchVision us
 | VHIN_OCR | on (default), off for digital-only PDFs |
 | VHIN_SQL_TIMEOUT | Worker query wall time in seconds, default 10 |
 
-For key-free retrieval, configure local_cpu, set a local embedding model, recreate ontology-mcp, and index from the Ontology page or enable auto-indexing. The English example produced real 384-dimensional vectors in the VM. Chat still requires Gemini. Configuration status is not a live capability or quota check.
+For key-free retrieval, configure local_cpu, set a local embedding model, recreate ontology-mcp, and index from the Pages & domains page or enable auto-indexing. The English example produced real 384-dimensional vectors in the VM. Chat still requires Gemini. Configuration status is not a live capability or quota check.
 
 Only the API is published, at http://127.0.0.1:8000. Ontology REST/MCP (:8011, /mcp/) and DuckDB (:8012) are internal services. The worker has no egress. API and ontology are dual-network services; ingest uses app_net. Only the trusted owner should access the UI or service APIs. Workspace roles are local views, not authenticated identities. The scoped MCP endpoint below is separately authenticated; it does not protect the owner UI. Do not expose them as authenticated multi-tenant services. Use public/synthetic data with cloud providers.
+
+## Bundled fixture upgrade
+
+Run `docker compose up --build -d --remove-orphans` after pulling. The warehouse image is regenerated with the new relational fixture, not a write to a live database. Existing SQLite volumes and conversations are preserved; the added domains, Pages, snippets and profiles are installed once on recognized commerce snapshots. The new snapshot ID distinguishes new results from older ones. The fixture does not overwrite existing IDs or install into custom snapshots. A full rebuild is required; restarting an old warehouse image is insufficient.
+
+Run `python3 scripts/demo_eval.py --output commerce-validation.json` against the ready API, then import the JSON in Evaluation. If the workspace was customized, intentional changes to the demo conflict or permissions can change the checks.
 
 ## Custom snapshots
 

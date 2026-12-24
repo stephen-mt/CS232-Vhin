@@ -2,7 +2,7 @@ digraph Vhin {
  graph [rankdir=TB,bgcolor="white",fontname="DejaVu Sans",pad=".25",nodesep=".36",ranksep=".52",splines=polyline,outputorder=edgesfirst];
  node [shape=box,style="rounded,filled",fillcolor="white",color="#CEDAD9",fontname="DejaVu Sans",fontcolor="#203639",fontsize=11,margin=".18,.13"];
  edge [color="#72928D",penwidth=1.3,arrowsize=.7,fontname="DejaVu Sans",fontsize=9,fontcolor="#53696A"];
- browser [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/react.svg"/></TD><TD><IMG SRC="assets/icons/apacheecharts.svg"/></TD><TD ALIGN="LEFT"><B>Vhin · three workspace views</B><BR/><FONT POINT-SIZE="9">Analyst · Steward · Administrator</FONT></TD></TR></TABLE>>,fillcolor="#E7F3EF",color="#8CBBA9"];
+ browser [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/react.svg"/></TD><TD><IMG SRC="assets/icons/apacheecharts.svg"/></TD><TD ALIGN="LEFT"><B>Vhin · three workspace views</B><BR/><FONT POINT-SIZE="9">Analyst · Steward · Administrator<BR/>Data catalog · Context lab · Evaluation</FONT></TD></TR></TABLE>>,fillcolor="#E7F3EF",color="#8CBBA9"];
  client [label=<<B>External agents</B><BR/><FONT POINT-SIZE="9">Optional scoped MCP clients</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
  cloud [label=<<B>Gemini API</B><BR/><FONT POINT-SIZE="9">API: chat · ontology: optional embeddings<BR/>Ingest: optional crop vision</FONT>>,fillcolor="#F3F6FC",color="#B9C9E0"];
  subgraph cluster_app {
@@ -15,7 +15,7 @@ digraph Vhin {
    session [shape=cylinder,style=filled,fillcolor="#EAF1F1",label=<<B>Session DB</B><BR/><FONT POINT-SIZE="9">Profiles · turns · results</FONT>>];
    knowledge [shape=cylinder,style=filled,fillcolor="#EAF1F1",label=<<B>Ontology DB</B><BR/><FONT POINT-SIZE="9">SQLite · FTS5 · vectors<BR/>Evidence · usage · learning queue</FONT>>];
    evidence [shape=folder,style=filled,fillcolor="#EAF1F1",label=<<B>Document volumes</B><BR/><FONT POINT-SIZE="9">Original uploads · page/crop PNG<BR/>Ingest model cache</FONT>>];
-   snapshot [shape=cylinder,style=filled,fillcolor="#FFF9E4",label=<<B>Immutable snapshot</B><BR/><FONT POINT-SIZE="9">DuckDB + manifest<BR/>Image-baked or read-only bind</FONT>>];
+   snapshot [shape=cylinder,style=filled,fillcolor="#FFF9E4",label=<<B>Immutable snapshot</B><BR/><FONT POINT-SIZE="9">DuckDB + manifest<BR/>Commerce fixture · seven tables<BR/>Image-baked or read-only bind</FONT>>];
    {rank=same;api;session;}
    {rank=same;ingest;ont;warehouse;}
    {rank=same;evidence;knowledge;snapshot;}

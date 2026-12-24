@@ -33,27 +33,27 @@
 
 <g id="edge3" class="edge">
 <title>extracted-&gt;learned</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M256.99,-728.59C279.89,-719.98 305.48,-710.37 327.5,-702.1" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="328.39,-704.31 333.92,-699.69 326.72,-699.85 328.39,-704.31" />
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M260.71,-728.59C285.05,-719.95 312.26,-710.29 335.63,-701.99" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="336.51,-704.21 342.12,-699.69 334.91,-699.72 336.51,-704.21" />
 </g>
 
 <g id="edge6" class="edge">
 <title>learned-&gt;drafts</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M421.58,-661.53C452.31,-647.49 494.97,-627.98 527.18,-613.26" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="528.28,-615.37 533.48,-610.38 526.3,-611.04 528.28,-615.37" />
-<text text-anchor="middle" x="490.5" y="-640.42" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">promote</text>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M426.96,-661.57C448.37,-650.19 472,-637.62 472,-637.62 472,-637.62 499.96,-625.08 526.46,-613.19" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="527.56,-615.31 532.79,-610.35 525.61,-610.96 527.56,-615.31" />
+<text text-anchor="middle" x="526" y="-640.42" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">promote / map concept</text>
 </g>
 
 <g id="edge5" class="edge">
 <title>learned-&gt;store</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M376.3,-661.38C374.05,-654.2 372,-647.62 372,-647.62 372,-647.62 370.76,-640 369.2,-630.41" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="371.52,-629.85 368.08,-623.53 366.82,-630.62 371.52,-629.85" />
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M386.78,-661.53C383.66,-652.43 379.74,-641.04 376,-630.15" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="378.16,-629.11 373.7,-623.45 373.66,-630.66 378.16,-629.11" />
 </g>
 
 <g id="edge4" class="edge">
 <title>auto-&gt;learned</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M403.53,-734.34C400.07,-725.88 395.91,-715.69 392.18,-706.54" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="394.32,-705.49 389.54,-700.09 389.91,-707.29 394.32,-705.49" />
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M406.36,-734.34C404.24,-725.96 401.69,-715.89 399.38,-706.8" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="401.66,-706.1 397.68,-700.09 397.05,-707.27 401.66,-706.1" />
 </g>
 
 <g id="edge7" class="edge">
@@ -84,8 +84,8 @@
 
 <g id="edge10" class="edge">
 <title>scope-&gt;lexical</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M317.99,-418.9C291.49,-408.24 257.89,-394.73 230.36,-383.66" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="231.06,-381.37 223.87,-381.04 229.29,-385.79 231.06,-381.37" />
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M315.06,-418.99C286.58,-408.29 250.36,-394.69 220.75,-383.57" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="221.36,-381.25 214.15,-381.09 219.68,-385.71 221.36,-381.25" />
 </g>
 
 <g id="edge11" class="edge">
@@ -97,8 +97,8 @@
 
 <g id="edge12" class="edge">
 <title>lexical-&gt;fusion</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M221.68,-342.96C258.3,-327.48 311.09,-305.16 349.54,-288.91" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="350.73,-290.99 356.06,-286.15 348.87,-286.61 350.73,-290.99" />
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M211.2,-342.96C250.14,-327.42 306.35,-304.98 347.12,-288.71" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="348.09,-290.88 353.53,-286.15 346.33,-286.46 348.09,-290.88" />
 </g>
 
 <g id="edge13" class="edge">
@@ -290,9 +290,9 @@
 
 <g id="node4" class="node">
 <title>learned</title>
-<path fill="#e4f2f4" stroke="#81aeb5" d="M455,-699.62C455,-699.62 309,-699.62 309,-699.62 303,-699.62 297,-693.62 297,-687.62 297,-687.62 297,-673.62 297,-673.62 297,-667.62 303,-661.62 309,-661.62 309,-661.62 455,-661.62 455,-661.62 461,-661.62 467,-667.62 467,-673.62 467,-673.62 467,-687.62 467,-687.62 467,-693.62 461,-699.62 455,-699.62" />
-<text text-anchor="start" x="329" y="-682.83" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Learned snippets</text>
-<text text-anchor="start" x="310" y="-673.43" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Source-managed · active / stale</text>
+<path fill="#e4f2f4" stroke="#81aeb5" d="M466,-699.62C466,-699.62 320,-699.62 320,-699.62 314,-699.62 308,-693.62 308,-687.62 308,-687.62 308,-673.62 308,-673.62 308,-667.62 314,-661.62 320,-661.62 320,-661.62 466,-661.62 466,-661.62 472,-661.62 478,-667.62 478,-673.62 478,-673.62 478,-687.62 478,-687.62 478,-693.62 472,-699.62 466,-699.62" />
+<text text-anchor="start" x="340" y="-682.83" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Learned snippets</text>
+<text text-anchor="start" x="321" y="-673.43" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Source-managed · active / stale</text>
 </g>
 
 <g id="node5" class="node">
@@ -341,9 +341,9 @@
 
 <g id="node11" class="node">
 <title>lexical</title>
-<path fill="white" stroke="#cddad8" d="M252.5,-381C252.5,-381 105.5,-381 105.5,-381 99.5,-381 93.5,-375 93.5,-369 93.5,-369 93.5,-355 93.5,-355 93.5,-349 99.5,-343 105.5,-343 105.5,-343 252.5,-343 252.5,-343 258.5,-343 264.5,-349 264.5,-355 264.5,-355 264.5,-369 264.5,-369 264.5,-375 258.5,-381 252.5,-381" />
-<text text-anchor="start" x="134" y="-364.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Lexical · BM25</text>
-<text text-anchor="start" x="106.5" y="-354.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Raw/text/media representations</text>
+<path fill="white" stroke="#cddad8" d="M252.5,-381C252.5,-381 79.5,-381 79.5,-381 73.5,-381 67.5,-375 67.5,-369 67.5,-369 67.5,-355 67.5,-355 67.5,-349 73.5,-343 79.5,-343 79.5,-343 252.5,-343 252.5,-343 258.5,-343 264.5,-349 264.5,-355 264.5,-355 264.5,-369 264.5,-369 264.5,-375 258.5,-381 252.5,-381" />
+<text text-anchor="start" x="121" y="-364.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Lexical · BM25</text>
+<text text-anchor="start" x="80.5" y="-354.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Scoped FTS5 corpus · raw/text/media</text>
 </g>
 
 <g id="node12" class="node">
@@ -366,7 +366,7 @@
 <text text-anchor="start" x="72.5" y="-278.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Authority modes</text>
 <text text-anchor="start" x="35.5" y="-268.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Rank discount · Personalized PageRank</text>
 <text text-anchor="start" x="59" y="-259.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Usage · freshness · authority</text>
-<text text-anchor="start" x="58.5" y="-250.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Governed concept resolution</text>
+<text text-anchor="start" x="39.5" y="-250.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Governed concept relevance transfer</text>
 </g>
 
 <g id="node15" class="node">

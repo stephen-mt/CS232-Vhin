@@ -19,7 +19,7 @@ digraph Context {
    extracted -> learned;
    auto -> learned;
    learned -> store;
-   learned -> drafts [label="promote"];
+   learned -> drafts [label="promote / map concept"];
    drafts -> review;
    review -> store [label="review status"];
  }
@@ -27,10 +27,10 @@ digraph Context {
    label=<<B>2 · Resolve context for each agent request</B>>;labeljust=l;labelloc=t;style="rounded,filled";color="#C4D5E6";fillcolor="#F5F8FC";margin=15;
    query [label=<<B>Question / retrieval query</B><BR/><FONT POINT-SIZE="9">Agent profile + selected mode</FONT>>];
    scope [label=<<B>Eligible knowledge</B><BR/><FONT POINT-SIZE="9">Domain · dataset · status · validity</FONT>>];
-   lexical [label=<<B>Lexical · BM25</B><BR/><FONT POINT-SIZE="9">Raw/text/media representations</FONT>>];
+   lexical [label=<<B>Lexical · BM25</B><BR/><FONT POINT-SIZE="9">Scoped FTS5 corpus · raw/text/media</FONT>>];
    dense [label=<<B>Dense · exact cosine</B><BR/><FONT POINT-SIZE="9">Optional text vectors, threshold 0.30</FONT>>];
    fusion [label=<<B>Reciprocal rank fusion</B><BR/><FONT POINT-SIZE="9">Σ 1/(60 + rank)</FONT>>];
-   authority [label=<<B>Authority modes</B><BR/><FONT POINT-SIZE="9">Rank discount · Personalized PageRank<BR/>Usage · freshness · authority<BR/>Governed concept resolution</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
+   authority [label=<<B>Authority modes</B><BR/><FONT POINT-SIZE="9">Rank discount · Personalized PageRank<BR/>Usage · freshness · authority<BR/>Governed concept relevance transfer</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
    results [label=<<B>Ranked knowledge + conflicts</B><BR/><FONT POINT-SIZE="9">Scores · vector coverage · effective mode<BR/>Evidence and asset IDs</FONT>>];
    {rank=same;query;scope;}
    {rank=same;lexical;dense;}

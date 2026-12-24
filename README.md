@@ -14,7 +14,7 @@ Requires Docker Engine and Docker Compose v2. The first build downloads dependen
     docker compose up --build -d --remove-orphans
     docker compose ps
 
-Open **http://127.0.0.1:8000**. A synthetic retail snapshot, certified metrics, ontology browser, manual SQL and charts are available without a model API key.
+Open **http://127.0.0.1:8000**. The bundled synthetic commerce snapshot has 24,000 orders, seven relational datasets, certified metrics, governed Pages and deliberately conflicting source observations. Catalog, retrieval, manual SQL, charts and Context lab work without a model API key.
 
 ### Configure retrieval and the agent
 
@@ -43,9 +43,24 @@ With automatic indexing off, use **Knowledge steward → Pages & domains → Ind
 
 Choose **Workspace view** in the top bar to switch between local workflows (not accounts or security roles).
 
-- **Business analyst:** Ask Vhin for governed answers and citations, or open **Data explorer** to run Net revenue → Region, SQL, results and charts. Ask Vhin opens the details panel when an answer includes artifacts.
-- **Knowledge steward:** Overview shows live retrieval/citation usage. Documents become source-managed **Learned snippets** automatically. Promote an active snippet to a draft Page, review it in **Review queue**, and certify it. Pages & domains supports hierarchical domains, search with ranking details, and relationships.
-- **AI administrator:** create agent profiles with dataset/domain/tool scope, inspect knowledge sources and queue status, and run retrieval evaluation.
+- **Business analyst:** browse scoped tables in **Data catalog**, Ask Vhin for governed answers and citations, or open **Data explorer** to run Net revenue → Region, SQL, results and charts. Ask Vhin opens the details panel when an answer includes artifacts.
+- **Knowledge steward:** Overview shows live retrieval/citation usage and active certified conflicts. Documents become source-managed **Learned snippets** automatically. Promote an active snippet to a draft Page, review it in **Review queue**, and certify it. Pages & domains supports hierarchical domains, search with ranking details, and a focused relationship graph. **Context lab** compares two real ranking pipelines using the same profile and query.
+- **AI administrator:** create agent profiles with dataset/domain/tool scope, inspect knowledge sources and queue status, compare context, and view retrieval and commerce validation reports.
+
+### Commerce demo
+
+Use the **Commerce analyst**, **Finance analyst** or **Fulfillment analyst** profile. Existing Retail analyst sessions remain intact. The new fixture is installed once into existing ontology volumes; custom snapshots do not receive the commerce fixture.
+
+| Demonstration | Where to start |
+|---|---|
+| Explore actual tables | Data catalog → sales or refund_events → Open SQL |
+| Authority versus raw retrieval | Knowledge steward → Context lab, Commerce analyst → Authority resolution → Compare retrieval |
+| Retrieval graph | Context lab → Graph expansion (query OTD) |
+| Conflicting business policy | Context lab → Certified conflict; inspect both certified Pages |
+| Scope separation | Context lab → Scope isolation; compare Commerce and Finance analyst |
+| Metric and join correctness | AI administrator → Evaluation → Commerce validation |
+
+Suggested analytical questions: “Run the certified on-time delivery rate grouped by carrier”; “Compare completed revenue by customer segment”; “How should I join refund events without double-counting?” In Finance, ask “Compare monthly net revenue to the plan by region.” The sample policies and query templates are explicitly synthetic. The learned examples are historical query templates supplied with the fixture, not claims of observed live model learning.
 
 To enable automatic learning from successful raw SQL (opt-in, provider quota applies), add to .env:
 
@@ -65,7 +80,10 @@ Generate a sample document with text, a table and a vector chart:
 The smoke check uses the public local API and real DuckDB/MCP services. It creates demo conversations and optionally uploads the generated synthetic document:
 
     python3 scripts/smoke.py
+    python3 scripts/demo_eval.py --output commerce-validation.json
     python3 scripts/smoke.py --document data/retail-policy.pdf
+
+Import the commerce report into **Evaluation → Commerce validation → Import run**. It creates scoped sessions and executes eight real API checks (no chat model required); configured search embeddings may consume provider quota.
 
 Add `--index` to test real configured embeddings. With a configured Gemini model, add `--chat` to validate a real tool-using model turn, or `--learn` to test live draft extraction. These options send source data to your model and may consume quota.
 
@@ -87,7 +105,7 @@ For an existing checkout, keep your .env and pull without rewriting history:
     docker compose logs --tail=100 api ontology-mcp ingest-worker duckdb-worker
     docker compose down
 
-Health reports service readiness separately from provider configuration. Stopping preserves V2 volumes; V1 volumes are not migrated or deleted.
+The expanded fixture is built into the warehouse image; rebuild all services to pick it up, without deleting named volumes. Older saved results keep their original snapshot IDs. Health reports service readiness separately from provider configuration. Stopping preserves V2 volumes; V1 volumes are not migrated or deleted.
 
 ## Documentation
 

@@ -2,7 +2,7 @@
 
 ## Verified local behavior
 
-- 33 automated tests passed (M4, 2026-12-24): scoped retrieval, versions/conflicts, exact vector similarity, feedback, graph expansion, stale embedding protection, DuckDB timeout and AST controls, parameterized metrics, injected Gemini SDK-shaped function responses, geometry, session and chart validation, grounded learning/deduplication, separate text/media indexing, certified metric provenance binding, learned-snippet lifecycle, source-version invalidation, bounded SQL learning, authority precedence, usage telemetry, and scoped external MCP (model calls injected where credentials are required).
+- 39 automated tests passed (commerce revision, 2026-12-24): scoped retrieval, versions/conflicts, exact vector similarity, feedback, graph expansion, stale embedding protection, DuckDB timeout and AST controls, parameterized metrics, injected Gemini SDK-shaped function responses, geometry, session and chart validation, grounded learning/deduplication, separate text/media indexing, certified metric provenance binding, learned-snippet lifecycle, source-version invalidation, bounded SQL learning, authority precedence, usage telemetry, and scoped external MCP (model calls injected where credentials are required).
 - Real FastEmbed BAAI/bge-small-en-v1.5 model: 384-dimensional vectors, toy relevant-pair cosine 0.854 vs unrelated 0.301. Eight real text/media vectors covered four active demo definitions; current revenue policy ranked first. This is a capability check, not an accuracy benchmark.
 - Real API → FastMCP → read-only DuckDB: three regional revenue totals, executed SQL and certified definition.
 - Four-process local upload → claim job → CPU Docling/PyMuPDF (two-page digital PDF, cached models, OCR off) → four draft snippets (previous revision) → HTTP crop PNG. Document reached ready.
@@ -11,6 +11,23 @@
 The earlier four-process smoke passed real BGE indexing, real PDF ingestion (including a table and chart crop), and page/crop PNG retrieval. The operator subsequently built and ran the earlier revision in Docker on the target host. Live Gemini chat passed the expected result and certified citation ID after the provenance fix; live manual learning returned three proposals and deduplicated repeated sources. The operator also demonstrated PDF text, table and vision-enriched chart answers with linked visual evidence, reporting processing below 20 seconds for those examples. This is a small demo, not a controlled latency or semantic-answer benchmark.
 
 For M4, the development VM ran the real API, FastMCP and DuckDB services: base smoke passed, and the lexical 50-question benchmark retained the Recall@5 values below with zero scope violations. Chromium tested the built UI against these services: analyst metric/chart, steward snippet promotion and certification, administrator evaluation, and 390px layout. The browser's document fixture was seeded with extracted evidence; real new-document ingestion, dense ranking and live Gemini on M4 still require a target-host rerun. The VM has no Docker daemon or Gemini credentials. Scanned/OCR-only quality and cloud embeddings remain unverified.
+
+## Commerce snapshot validation — 2026-12-24
+
+The test fixture uses actual deterministic synthetic relational data: 24,000 sales, 2,500 customers, 240 products, 14,336 fulfillment rows, 2,232 refund events, 105 plan rows and 240 supplier terms. This is independently generated example data, not an official public benchmark or customer data. The historical observations, source quotes and conflicts are explicit fixtures. The 8-case test uses the running local API → MCP → DuckDB; no agent answer is synthesized and no Gemini credentials are required.
+
+| Check | Measured development result |
+|---|---|
+| Authority retrieval | Query “parcel success ratio”: observed legacy snippet ranked first in ungoverned lexical-media retrieval; current certified Page ranked first after governance and inherited concept relevance |
+| Certified conflict | Both carrier claim deadline Pages surfaced |
+| Scope | Restricted supplier Page absent for Commerce, present for Finance; direct SQL refused for Commerce |
+| Graph | OTD retrieved current Page; governed mode also returned shipment grain and lost-rate neighbors |
+| On-time delivery | Certified delivered-only 67.13%; legacy all-shipment denominator 66.24% |
+| Refund join | Naive 6,790,086,000 VND; correct distinct-order grain 5,088,522,000 VND (+33.44% naive overstatement) |
+| Monthly plan | Naive target sum 14,426,634,352,350 VND; correct month-region sum 70,659,376,650 VND |
+| Completion | 8/8 API checks passed; ordinary smoke also passed |
+
+Reproduce with `python3 scripts/demo_eval.py --output commerce-validation.json`. The browser's Commerce validation view includes the measured reference and supports importing a fresh run. Reported snapshots and API timings are run-specific. The same fixture may produce different retrieval ranks when dense embeddings or manually changed knowledge are present. Chromium tested the current UI against real services (scoped catalog, SQL preview, live ranking comparison, conflicting Pages, focused graph, concept promotion controls, Commerce validation and 390px layout). The current revision's 50-question lexical ablation passed with unchanged Recall@5 and zero scope violations. Its dense BGE reference remains historical; target-host Docker/Gemini and dense validation must be rerun.
 
 ## Managed Unity Ontology comparison — 2026-12-24
 
@@ -21,7 +38,7 @@ Scope: compare public managed behavior documented by Databricks against the Vhin
 - **Missing**: no implementation in the current Vhin runtime.
 - **Adjacent**: capabilities of other Databricks platform products, not a requirement for a standalone ontology.
 
-| Capability | Managed Unity Ontology | Vhin M4 | Status |
+| Capability | Managed Unity Ontology | Vhin commerce | Status |
 |---|---|---|---|
 | Governed concepts | Pages, aliases, domain stewardship, review and publication [1,3,4] | Versioned pages, aliases, draft/certify/reject/deprecate/supersede, validity dates; one trusted owner | Core |
 | Domains / taxonomy | Nested domains, governed tags, inherited catalog/schema grouping [4] | Nested domains, explicit dataset links; no inherited permissions or delegated ownership | Partial |
@@ -74,7 +91,7 @@ Databricks announced an initial Unity Catalog OSS ontology branch with model/API
 | Hybrid authority | .84 | .86 | .830 | .838 | .80 | 32.17 ms |
 | Multimodal OntoRank | 1.00 | 1.00 | .970 | .978 | .94 | 31.42 ms |
 
-The BGE columns are reference measurements from the prior revision; M4 reran lexical only. The dense reference was measured using the actual FastEmbed BAAI/bge-small-en-v1.5 CPU model, with warm latency including query embedding for non-keyword modes, excluding initial weights download/index. Scope violations: zero in both runs (250 searches each). Visual-only Recall@5: .30 for dense hybrid text, 1.00 for dense multimodal. Graph/authority did not improve aggregate ranking over the matching hybrid mode; the development corpus exposed oversized boosts in the initial implementation, which were corrected before this recorded run. Do not interpret the tuned synthetic results as independent generalization, image recognition quality, or managed parity.
+The BGE columns are reference measurements from the prior revision; the commerce revision reran lexical only. The dense reference was measured using the actual FastEmbed BAAI/bge-small-en-v1.5 CPU model, with warm latency including query embedding for non-keyword modes, excluding initial weights download/index. Scope violations: zero in both runs (250 searches each). Visual-only Recall@5: .30 for dense hybrid text, 1.00 for dense multimodal. Graph/authority did not improve aggregate ranking over the matching hybrid mode; the development corpus exposed oversized boosts in the initial implementation, which were corrected before this recorded run. Do not interpret the tuned synthetic results as independent generalization, image recognition quality, or managed parity.
 
 The bundled Evaluation UI reference shows both measured runs; import the full fresh JSON to inspect per-question ranks. Reproduce: `docker compose exec ontology-mcp python evaluation/run.py --dense --output /tmp/evaluation.json`, then `docker compose cp ontology-mcp:/tmp/evaluation.json ./evaluation-run.json`. Omit --dense for lexical-only. Dense mode requires real configured embeddings and fails rather than silently falling back.
 
