@@ -59,3 +59,15 @@ async def test_metric_provenance_persisted_and_attached_to_selected_result(tmp_p
         assert [i["id"] for i in inspected["knowledge"]]==[page["id"]]
         raw=await turn("Raw SQL")
         assert raw["knowledge"]==[]
+
+
+@pytest.mark.asyncio
+async def test_conflicting_definition_blocks_execution(monkeypatch):
+    async def ontology(*args):
+        return {"id":"retail-revenue-v2","body":"conflicting","status":"certified","conflicts":[{"item_ids":["a","b"]}]}
+    async def no_sql(*args,**kwargs):
+        pytest.fail("A conflicting definition must not execute")
+    monkeypatch.setattr(api_v2,"mcp_call",ontology)
+    monkeypatch.setattr(api_v2,"run_sql",no_sql)
+    with pytest.raises(ValueError,match="conflicting certified"):
+        await api_v2.run_metric("s",{"domains":["retail"],"datasets":["sales"]},api_v2.MetricQuery(metric_id="net_revenue"))

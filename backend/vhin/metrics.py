@@ -29,7 +29,10 @@ def compile_metric(m,q:MetricQuery,allowed:list[str]):
     def ident(s):
         if not IDENT.fullmatch(s): raise ValueError("Invalid metric identifier")
         return '"'+s+'"'
-    filters=m.get("default_filters",{})|q.filters
+    locked=m.get("default_filters",{})
+    if any(key in locked and locked[key]!=value for key,value in q.filters.items()):
+        raise ValueError("Cannot override a certified metric's locked filter")
+    filters=q.filters|locked
     predicates=[ident(k)+" = ?" for k in filters]
     params=list(filters.values())
     if q.start and q.end and date.fromisoformat(q.start)>=date.fromisoformat(q.end): raise ValueError("End must follow start")

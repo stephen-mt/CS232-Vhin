@@ -88,3 +88,39 @@ def test_authority_resolution_and_real_usage(tmp_path):
     assert metrics["top_knowledge"][0]["id"]==approved["id"]
     assert store.search("Approved revenue",scope)["results"][0]["score_breakdown"]["citation_sessions"]==1
     assert not store.record_usage("other","turn",Scope(domains=["retail"]),[search],[approved["id"]])["used_ids"]
+
+
+def test_direct_conflict_scope_and_promotion_target(tmp_path):
+    store=ContextStore(tmp_path/"ontology.db")
+    store.domain("retail","Retail")
+    scope=Scope(domains=["retail"],datasets=["sales"])
+    def page(body,assets):
+        p=store.create(KnowledgeDraft(domain_id="retail",title="Return window",concept_key="returns",body=body,assets=assets))
+        return store.review(p["id"],"certify")
+    first=page("14 days",["sales"])
+    second=page("30 days",["sales","returns"])
+    assert not store.get(first["id"],scope)["conflicts"]
+    assert set(store.get(first["id"],Scope(domains=["retail"],datasets=["sales","returns"]))["conflicts"][0]["item_ids"])=={first["id"],second["id"]}
+    with store.connect(True) as db:
+        snippet=store._learned(db,KnowledgeDraft(domain_id="retail",title="Policy source",body="21 days",concept_key="evidence-1",assets=["sales"],kind="snippet",source_kind="extracted"),"doc:1","a")
+    promoted=store.promote(snippet,"returns",first["id"])
+    assert promoted["concept_key"]=="returns" and promoted["supersedes_id"]==first["id"]
+    assert store.promote(snippet,"returns",first["id"])["id"]==promoted["id"]
+    with pytest.raises(ValueError):store.promote(snippet,"different")
+    store.review(promoted["id"],"certify")
+    assert store.get(first["id"])["status"]=="deprecated"
+    assert not store.get(promoted["id"],scope)["conflicts"]
+
+
+def test_future_supersession_keeps_current_policy(tmp_path):
+    from datetime import date,timedelta
+    store=ContextStore(tmp_path/"ontology.db")
+    store.domain("retail","Retail")
+    day=(date.today()+timedelta(days=30)).isoformat()
+    first=store.create(KnowledgeDraft(domain_id="retail",title="Return window",concept_key="returns",body="14 days"))
+    store.review(first["id"],"certify")
+    new=store.create(KnowledgeDraft(domain_id="retail",title="Return window",concept_key="returns",body="30 days",supersedes_id=first["id"],valid_from=day))
+    store.review(new["id"],"certify")
+    assert [i["id"] for i in store.search("return window")["results"]]==[first["id"]]
+    assert [i["id"] for i in store.search("return window",as_of=day)["results"]]==[new["id"]]
+    assert not store.search("return window",as_of=day)["conflicts"]

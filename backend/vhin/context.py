@@ -293,6 +293,8 @@ class ContextStore:
             db.execute(f"INSERT INTO {table}(item_id,content) VALUES(?,?)", (ident, normalize(text)))
 
     def _create(self, db, draft: KnowledgeDraft, ident=None):
+        if not db.execute("SELECT 1 FROM domains WHERE id=?",(draft.domain_id,)).fetchone():
+            raise ValueError("Unknown knowledge domain")
         if draft.valid_from and draft.valid_to and draft.valid_from >= draft.valid_to:
             raise ValueError("Validity end must follow start")
         if draft.supersedes_id:
@@ -323,17 +325,21 @@ class ContextStore:
         db.execute("INSERT INTO snippet_sources VALUES(?,?,?,?,?,?)",(ident,source_key,source_version,int(active),snapshot,now()))
         return ident
 
-    def promote(self, ident):
+    def promote(self, ident, concept_key=None, supersedes_id=None):
         # Copy evidence, not authority. The source snippet remains immutable.
         with self.connect(True) as db:
             row=db.execute("SELECT * FROM knowledge_items WHERE id=?",(ident,)).fetchone()
             if not row or row["effective_status"]!="learned": raise ValueError("Only active learned snippets can be promoted")
             item=self._item(row)
             existing=db.execute("SELECT id FROM items WHERE kind='page' AND status IN ('draft','certified') AND source_ref=?",(f"snippet:{ident}",)).fetchone()
-            if existing: new=existing[0]
+            if existing:
+                new=existing[0]
+                old=db.execute("SELECT concept_key,supersedes_id FROM items WHERE id=?",(new,)).fetchone()
+                if concept_key is not None and old["concept_key"]!=concept_key or supersedes_id is not None and old["supersedes_id"]!=supersedes_id:
+                    raise ValueError("A Page has already been promoted from this snippet")
             else:
                 ev=[r[0] for r in db.execute("SELECT evidence_id FROM item_evidence WHERE item_id=?",(ident,))]
-                new=self._create(db,KnowledgeDraft(domain_id=item["domain_id"],title=item["title"],body=item["body"],concept_key=item["concept_key"],assets=item["assets"],synonyms=item["synonyms"],evidence_ids=ev,source_ref=f"snippet:{ident}",source_version=item["source_version"]))
+                new=self._create(db,KnowledgeDraft(domain_id=item["domain_id"],title=item["title"],body=item["body"],concept_key=concept_key or item["concept_key"],assets=item["assets"],synonyms=item["synonyms"],evidence_ids=ev,source_ref=f"snippet:{ident}",source_version=item["source_version"],supersedes_id=supersedes_id))
                 db.execute("INSERT INTO edges VALUES(?,?,?,'supported_by','draft')",(uid(),new,ident))
         return self.get(new)
 
@@ -368,7 +374,16 @@ class ContextStore:
                 prior = db.execute("SELECT status FROM items WHERE id=?", (row["supersedes_id"],)).fetchone()
                 if not prior or prior["status"]!="certified":
                     raise ValueError("Superseded item must still be certified")
-                db.execute("UPDATE items SET status='deprecated' WHERE id=?", (row["supersedes_id"],))
+                # A scheduled replacement must not remove the current policy early.
+                if row["valid_from"]:
+                    today=datetime.now(timezone.utc).date().isoformat()
+                    prior_row=db.execute("SELECT valid_from,valid_to FROM items WHERE id=?",(row["supersedes_id"],)).fetchone()
+                    if prior_row["valid_from"] and prior_row["valid_from"]>=row["valid_from"]:
+                        raise ValueError("Replacement must follow the previous validity start")
+                    end=min(prior_row["valid_to"],row["valid_from"]) if prior_row["valid_to"] else row["valid_from"]
+                    db.execute("UPDATE items SET valid_to=?,status=? WHERE id=?",(end,"certified" if row["valid_from"]>today else "deprecated",row["supersedes_id"]))
+                else:
+                    db.execute("UPDATE items SET status='deprecated' WHERE id=?", (row["supersedes_id"],))
                 db.execute("INSERT INTO edges VALUES(?,?,?,'supersedes','certified')",(uid(),ident,row["supersedes_id"]))
             db.execute("UPDATE items SET status=?,reviewed_at=? WHERE id=?",({"certify":"certified","deprecate":"deprecated","reject":"rejected"}[action],now(),ident))
             if action=="certify":
@@ -396,6 +411,9 @@ class ContextStore:
             item=self._item(row)
             if scope is not None and not self.visible(item,scope,include_drafts,include_deprecated):
                 raise KeyError(ident)
+            peers=[self._item(r) for r in db.execute("SELECT * FROM knowledge_items WHERE domain_id=? AND concept_key=? AND kind='page' AND effective_status='certified' ORDER BY id",(item["domain_id"],item["concept_key"]))]
+            active=[p["id"] for p in peers if self.visible(p,scope)]
+            item["conflicts"]=[{"domain_id":item["domain_id"],"concept_key":item["concept_key"],"item_ids":active}] if len(active)>1 else []
             item["evidence"]=self._evidence(db,ident)
             learned=db.execute("SELECT s.kind,s.source_ref,s.snapshot,s.source_text,s.fingerprint,p.quote FROM learned_sources s JOIN learned_proposals p USING(fingerprint) WHERE p.item_id=?",(ident,)).fetchone()
             if learned:item["learning_source"]=dict(learned)
@@ -624,4 +642,4 @@ class ContextStore:
                 results.append(item)
             unavailable=variant!="raw" and coverage==0
             return {"results":results,"mode":mode,"effective_mode":("lexical_"+variant+("_authority" if mode in AUTHORITY else "") if unavailable else mode),
-                    "vector_unavailable":unavailable,"vector_coverage":coverage,"eligible_items":len(eligible),"conflicts":conflicts,"resolutions":resolutions}
+                    "vector_unavailable":unavailable,"vector_coverage":coverage,"vector_coverage_ratio":round(coverage/max(1,len(eligible)),4) if variant!="raw" else None,"eligible_items":len(eligible),"conflicts":conflicts,"resolutions":resolutions}

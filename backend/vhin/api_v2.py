@@ -76,7 +76,7 @@ def scope(p):return {"domains":p["domains"],"datasets":p["datasets"]}
 def profile_for(s):return state.profile(state.session(s)["profile_id"])
 
 def model_item(item):
-    v={k:item[k] for k in ("id","title","domain_id","kind","status","concept_key","version","body","assets","score_breakdown","edges","source_ref","source_version","source_kind") if k in item}
+    v={k:item[k] for k in ("id","title","domain_id","kind","status","concept_key","version","body","assets","score_breakdown","edges","source_ref","source_version","source_kind","conflicts","valid_from","valid_to") if k in item}
     v["body"]=v.get("body","")[:4500]
     v["evidence"]=[{k:e.get(k) for k in ("id","filename","page_num","element_type","bbox","summary","table_markdown","vision_enriched")} | {"table_markdown":(e.get("table_markdown") or "")[:2000],"summary":(e.get("summary") or "")[:1200]} for e in item.get("evidence",[])[:6]]
     return v
@@ -98,6 +98,9 @@ async def run_metric(s,p,q):
     if not m:raise ValueError("Unknown metric")
     item=await mcp_call("ontology_get_asset_info",{"asset_name_or_id":m["ontology_page_id"],"scope":scope(p)})
     if item.get("status")!="certified":raise ValueError("Metric definition is not currently certified")
+    if item.get("conflicts"):raise ValueError("Metric has conflicting certified definitions; resolve in the ontology before execution")
+    if m.get("definition_sha256") and hashlib.sha256(item["body"].encode()).hexdigest()!=m["definition_sha256"]:
+        raise ValueError("Certified Page content does not match the metric contract")
     sql,params=compile_metric(m,q,p["datasets"])
     # Bind the exact definition actually checked by the metric compiler to
     # the saved result, not a model-selected or subsequently retrieved page.
@@ -146,7 +149,7 @@ async def metric_list(s:str):
         if m["base_table"] not in p["datasets"] or m["status"]!="certified":continue
         try:
             item=await mcp_call("ontology_get_asset_info",{"asset_name_or_id":m["ontology_page_id"],"scope":scope(p)})
-            if item.get("status")=="certified":listing.append(m)
+            if item.get("status")=="certified" and not item.get("conflicts") and (not m.get("definition_sha256") or hashlib.sha256(item["body"].encode()).hexdigest()==m["definition_sha256"]):listing.append(m)
         except ValueError:pass
     return listing
 @app.post("/api/sessions/{s}/metric")
@@ -313,7 +316,7 @@ async def knowledge_item(ident:str):return await request("GET",ONT,"/internal/it
 @app.post("/api/knowledge")
 async def create_knowledge(q:dict):return await request("POST",ONT,"/internal/items",q)
 @app.post("/api/knowledge/{ident}/promote")
-async def promote(ident:str):return await request("POST",ONT,f"/internal/items/{ident}/promote",{})
+async def promote(ident:str,q:dict):return await request("POST",ONT,f"/internal/items/{ident}/promote",q)
 @app.get("/api/ontology-overview")
 async def overview():return await request("GET",ONT,"/internal/overview")
 @app.get("/api/learning-events")

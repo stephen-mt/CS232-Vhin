@@ -79,7 +79,7 @@ def ontology_get_asset_info(asset_name_or_id:str,scope:Scope,include_drafts:bool
         m=manifest();table=m["tables"].get(asset_name_or_id)
         if not table: raise KeyError(asset_name_or_id)
         items=[i for i in store.list_items("certified") if asset_name_or_id in i["assets"] and store.visible(i,scope)]
-        ids={i["id"] for i in items}
+        ids={i["id"] for i in items if not store.get(i["id"],scope,False,False)["conflicts"]}
         return {"table":table,"snapshot_id":m["snapshot_id"],"last_updated_at":m["last_updated_at"],"knowledge":[{"id":i["id"],"title":i["title"]} for i in items],"metrics":[d for d in definitions().values() if d["base_table"]==asset_name_or_id and d["ontology_page_id"] in ids and d["status"]=="certified"]}
     return store.get(asset_name_or_id,scope,include_drafts,include_deprecated)
 
@@ -169,7 +169,8 @@ class Review(BaseModel):
     action:str;title:str|None=None;body:str|None=None
     assets:list[str]|None=None;synonyms:list[str]|None=None
 @app.post("/internal/items/{ident}/promote")
-def promote(ident:str): return store.promote(ident)
+def promote(ident:str,q:dict):
+    return store.promote(ident,q.get("concept_key"),q.get("supersedes_id"))
 @app.post("/internal/items/{ident}/review")
 def review(ident:str,q:Review):
     check_assets(q.assets);return store.review(ident,**q.model_dump())
@@ -231,7 +232,7 @@ def index():
     try: return reindex()
     except Exception: raise HTTPException(502,"Embedding provider failed. Check model, key and quota.")
 @app.post("/internal/search")
-def search(q:dict): return ontology_search(q["query"],Scope(**q["scope"]),q.get("mode","multimodal_ontorank"),q.get("top_k",6),q.get("include_drafts",False),q.get("include_deprecated",False))
+def search(q:dict): return ontology_search(q["query"],Scope(**q["scope"]),q.get("mode","multimodal_ontorank"),q.get("top_k",6),q.get("include_drafts",False),q.get("include_deprecated",False),q.get("as_of"))
 @app.get("/internal/documents")
 def documents():
     with store.connect() as db:
