@@ -1,142 +1,317 @@
-import React,{useEffect,useRef,useState} from 'react'
-import {createRoot} from 'react-dom/client'
-import {Activity,ArrowUpRight,BookOpen,ChartNoAxesCombined,CheckCircle2,ChevronDown,Database,FileText,GitBranch,LayoutGrid,MessageSquare,Plus,RefreshCw,Send,Settings,Square,ThumbsDown,ThumbsUp,Upload,Network,Search,Download,Terminal,FlaskConical,PanelTop,LoaderCircle,Sparkles} from 'lucide-react'
-import * as echarts from 'echarts/core'
-import {BarChart,LineChart,PieChart,ScatterChart,GraphChart} from 'echarts/charts'
-import {GridComponent,TooltipComponent} from 'echarts/components'
-import {CanvasRenderer} from 'echarts/renderers'
-echarts.use([BarChart,LineChart,PieChart,ScatterChart,GraphChart,GridComponent,TooltipComponent,CanvasRenderer])
-import {api,stream} from './api'
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Network,
+  Menu,
+  Plus,
+  MessageSquare,
+  RefreshCw,
+  ChevronDown,
+  X,
+} from 'lucide-react'
+import { api } from './api'
+import { roles, initialRole, type Role, type Page } from './navigation'
+import { ErrorMessage, Spinner, type Row } from './ui'
+import { Analyst } from './Analyst'
+import { Knowledge, Documents } from './Knowledge'
+import { Admin } from './Admin'
 import './style.css'
-import Evaluation from './Evaluation'
-import ContextLab from './ContextLab'
-import DataCatalog from './DataCatalog'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import {OntologyOverview,SourceConsole} from './OntologyOverview'
-import {roles,initialRole,type Role,type Page} from './navigation'
 
-type Row=Record<string,any>
-const initialSQL='SELECT region, SUM(net_amount) AS revenue\nFROM sales\nWHERE status = \'completed\'\nGROUP BY region\nORDER BY region'
-const allTools=['ontology_search','ontology_get_asset_info','ontology_list_domains','execute_metric','execute_sql','inspect_result','ontology_create_page']
-const modes=['keyword_strict','hybrid_text','multimodal_hybrid','hybrid_authority','multimodal_ontorank']
-function Badge({status}:{status:string}){return <span className={'badge '+status}>{status}</span>}
-function Chart({spec}:{spec:Row}){
- const el=useRef<HTMLDivElement>(null)
- useEffect(()=>{if(!el.current||!spec||spec.kind==='table'||spec.kind==='kpi')return;const c=echarts.init(el.current),v=spec.values||[];const option:any={animation:false,tooltip:{trigger:spec.kind==='pie'||spec.kind==='donut'?'item':'axis'},color:['#0f908a','#537dcc','#efad63','#9d76c1','#888'],grid:{left:70,right:20,top:25,bottom:45},textStyle:{fontFamily:'Inter, sans-serif'}}
- if(['pie','donut'].includes(spec.kind)){option.series=[{type:'pie',radius:spec.kind==='donut'?['40%','70%']:'68%',data:v.map((x:any)=>({name:x.label,value:x.value}))}]}
- else if(spec.kind==='scatter'){option.xAxis={type:'value',name:spec.x};option.yAxis={type:'value',name:spec.y};option.series=[{type:'scatter',data:v.map((x:any)=>[x.label,x.value])}]}
- else{option.xAxis={type:'category',data:v.map((x:any)=>x.label),axisLabel:{overflow:'truncate',width:100}};option.yAxis={type:'value'};option.series=[{type:spec.kind,data:v.map((x:any)=>x.value),barMaxWidth:48,smooth:false}]}
- c.setOption(option);const ro=new ResizeObserver(()=>c.resize());ro.observe(el.current);return()=>{ro.disconnect();c.dispose()}},[spec])
- if(spec.kind==='kpi')return <div className="kpi"><small>{spec.y}</small><strong>{Number(spec.values[0]?.value).toLocaleString()}</strong></div>
- return <div className="chart" ref={el}/>
+function App() {
+  const [role, setRole] = useState<Role>(initialRole),
+    [page, setPage] = useState<Page>(roles[initialRole()].home),
+    [health, setHealth] = useState<Row>({}),
+    [profiles, setProfiles] = useState<Row[]>([]),
+    [manifest, setManifest] = useState<Row>({ tables: {} }),
+    [domains, setDomains] = useState<Row[]>([]),
+    [profileId, setProfileId] = useState(''),
+    [error, setError] = useState(''),
+    [loading, setLoading] = useState(true),
+    [mobile, setMobile] = useState(false),
+    [sessions, setSessions] = useState<Row[]>([]),
+    [sessionId, setSessionId] = useState(''),
+    [chatBusy, setChatBusy] = useState(false),
+    [sessionError, setSessionError] = useState('')
+  const epoch = useRef(0)
+  async function refresh() {
+    try {
+      const [h, p, m, d] = await Promise.all([
+        api('/health'),
+        api<Row[]>('/profiles'),
+        api('/manifest'),
+        api<Row[]>('/domains'),
+      ])
+      setHealth(h)
+      setProfiles(p)
+      setManifest(m)
+      setDomains(d)
+      setProfileId((old) =>
+        p.some((x) => x.id === old) ? old : p[0]?.id || '',
+      )
+      setError('')
+    } catch (e: any) {
+      setError(e.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+  useEffect(() => {
+    refresh()
+    const timer = setInterval(
+      () =>
+        api('/health')
+          .then(setHealth)
+          .catch(() => setHealth({})),
+      12000,
+    )
+    return () => clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    const generation = ++epoch.current
+    setSessions([])
+    setSessionId('')
+    setSessionError('')
+    if (role !== 'analyst' || !profileId) return
+    api<Row[]>('/sessions?profile_id=' + encodeURIComponent(profileId))
+      .then((list) => {
+        if (epoch.current === generation) setSessions(list)
+      })
+      .catch((e) => {
+        if (epoch.current === generation) setSessionError(e.message)
+      })
+  }, [role, profileId])
+  async function refreshSessions() {
+    const generation = epoch.current
+    try {
+      const list = await api<Row[]>(
+        '/sessions?profile_id=' + encodeURIComponent(profileId),
+      )
+      if (generation === epoch.current) setSessions(list)
+    } catch (e: any) {
+      if (epoch.current === generation) setSessionError(e.message)
+    }
+  }
+  function navigate(p: Page) {
+    setPage(p)
+    setMobile(false)
+  }
+  function changeRole(r: Role) {
+    if (chatBusy) return
+    setRole(r)
+    localStorage.setItem('vhin-role', r)
+    navigate(roles[r].home)
+  }
+  function newChat() {
+    setSessionId('')
+    navigate('Workspace')
+  }
+  function openAgent(id: string) {
+    setProfileId(id)
+    changeRole('analyst')
+  }
+  const profile = profiles.find((p) => p.id === profileId)
+  const current = roles[role].nav.find((n) => n.page === page)
+  return (
+    <div className="app">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+      {mobile && (
+        <div className="mobile-scrim" onClick={() => setMobile(false)} />
+      )}
+      <aside className={'rail ' + (mobile ? 'rail-open' : '')}>
+        <div className="brand">
+          <div className="logo">
+            <Network size={21} />
+          </div>
+          <strong>Vhin</strong>
+          <button
+            className="iconbtn mobile-close"
+            aria-label="Close navigation"
+            onClick={() => setMobile(false)}
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <div className="role-field">
+          <label htmlFor="role">Workspace</label>
+          <div className="select-wrap">
+            <select
+              id="role"
+              aria-label="Workspace role"
+              value={role}
+              disabled={chatBusy}
+              onChange={(e) => changeRole(e.target.value as Role)}
+            >
+              {Object.entries(roles).map(([r, v]) => (
+                <option value={r} key={r}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={13} />
+          </div>
+        </div>
+        <nav className="railnav" aria-label="Workspace navigation">
+          {roles[role].nav.map(({ page: p, label, icon: Icon }) => (
+            <button
+              key={p}
+              aria-current={page === p ? 'page' : undefined}
+              className={page === p ? 'selected' : ''}
+              disabled={chatBusy && page !== p}
+              onClick={() => navigate(p)}
+            >
+              <Icon size={17} />
+              {label}
+            </button>
+          ))}
+        </nav>
+        {role === 'analyst' && (
+          <>
+            <div className="rail-history">
+              <div className="history-title">
+                <span>Conversations</span>
+                <button
+                  className="iconbtn"
+                  aria-label="New conversation"
+                  title="New conversation"
+                  onClick={newChat}
+                  disabled={chatBusy || !profile}
+                >
+                  <Plus size={17} />
+                </button>
+              </div>
+              <button
+                className="new-chat"
+                disabled={chatBusy || !profile}
+                onClick={newChat}
+              >
+                <Plus size={16} /> New conversation
+              </button>
+              <div className="session-list">
+                {sessionError && <small>{sessionError}</small>}
+                {sessions.map((s) => (
+                  <button
+                    key={s.id}
+                    className={
+                      sessionId === s.id && page === 'Workspace' ? 'active' : ''
+                    }
+                    disabled={chatBusy}
+                    title={s.title}
+                    onClick={() => {
+                      setSessionId(s.id)
+                      navigate('Workspace')
+                    }}
+                  >
+                    <MessageSquare size={15} />
+                    <span>{s.title || 'New conversation'}</span>
+                  </button>
+                ))}
+                {!sessions.length && !sessionError && (
+                  <small className="history-empty">No conversations yet</small>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+        <div className="railbottom">
+          <span
+            className={'status-dot ' + (health.ready ? 'online' : 'offline')}
+          />
+          <span>
+            {health.ready
+              ? 'Services ready'
+              : loading
+                ? 'Connecting…'
+                : 'Services unavailable'}
+          </span>
+          <button
+            className="iconbtn"
+            aria-label="Refresh services"
+            title="Refresh services"
+            onClick={refresh}
+          >
+            <RefreshCw size={14} />
+          </button>
+        </div>
+      </aside>
+      <main className="main" id="main-content">
+        <header className="top">
+          <div className="row">
+            <button
+              className="iconbtn mobile-menu"
+              aria-label="Open navigation"
+              onClick={() => setMobile(true)}
+            >
+              <Menu size={21} />
+            </button>
+            <span className="top-parent">Workspace</span>
+            <span className="crumb">/</span>
+            <strong>{current?.label}</strong>
+          </div>
+          {role === 'analyst' && profiles.length > 0 && (
+            <label className="agent-select">
+              <span>Agent</span>
+              <select
+                aria-label="Agent profile"
+                disabled={chatBusy}
+                value={profileId}
+                onChange={(e) => {
+                  setProfileId(e.target.value)
+                  setSessionId('')
+                }}
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </header>
+        <ErrorMessage message={error} />
+        {loading ? (
+          <Spinner label="Connecting to Vhin…" />
+        ) : role === 'analyst' ? (
+          <Analyst
+            key={profileId}
+            page={page}
+            profile={profile}
+            manifest={manifest}
+            domains={domains}
+            health={health}
+            sessionId={sessionId}
+            setSessionId={setSessionId}
+            refreshSessions={refreshSessions}
+            setChatBusy={setChatBusy}
+            onExplore={() => navigate('Explorer')}
+            onAgents={() => changeRole('admin')}
+          />
+        ) : role === 'steward' ? (
+          page === 'Documents' ? (
+            <Documents domains={domains} />
+          ) : (
+            <Knowledge
+              domains={domains}
+              health={health}
+              profiles={profiles}
+              refreshBasics={refresh}
+            />
+          )
+        ) : (
+          <Admin
+            page={page}
+            profiles={profiles}
+            domains={domains}
+            manifest={manifest}
+            health={health}
+            refresh={refresh}
+            openAgent={openAgent}
+          />
+        )}
+      </main>
+    </div>
+  )
 }
-function Evidence({id}:{id:string}){
- const [e,setE]=useState<Row|null>(null),[err,setErr]=useState('')
- useEffect(()=>{let active=true;setE(null);setErr('');api('/evidence/'+id).then(value=>{if(active)setE(value)}).catch(x=>{if(active)setErr(x.message)});return()=>{active=false}},[id])
- if(err)return <div className="error">{err}</div>;if(!e)return <div className="muted">Loading evidence…</div>
- const [x0,y0,x1,y1]=e.bbox
- return <div className="evidence"><div className="eyebrow">{e.filename} · Page {e.page_num}</div><div className="pageimg"><img src={'/api/evidence/'+id+'/image/page'} alt={'Source page '+e.page_num}/><div className="bounding" style={{left:(x0*100)+'%',top:(y0*100)+'%',width:((x1-x0)*100)+'%',height:((y1-y0)*100)+'%'}}/></div>{e.crop_image_path&&<img className="crop" src={'/api/evidence/'+id+'/image/crop'} alt="Extracted evidence crop"/>}<small>{e.element_type} · {e.vision_enriched?'Vision enriched':'Original extraction'}</small><pre>{e.table_markdown||e.summary||e.raw_text}</pre></div>
-}
-function KnowledgeCard({item,onEvidence}:{item:Row,onEvidence:(s:string)=>void}){
- return <article className="knowledge-card"><div className="row"><Badge status={item.status}/><small>v{item.version}{item.source_kind?' · '+item.source_kind:''}</small></div><h4>{item.title}</h4><p>{item.body}</p>{item.conflicts?.length>0&&<div className="lab-alert"><div><strong>Conflicting certified definitions</strong><p>{item.conflicts.flatMap((c:Row)=>c.item_ids).join(", ")}</p></div></div>}{(item.valid_from||item.valid_to)&&<small>Valid {item.valid_from||"from initial publication"} → {item.valid_to||"open"}</small>}{item.assets?.length>0&&<small><Database size={12}/> {item.assets.join(', ')}</small>}{item.source_ref&&<details><summary>Provenance</summary><small>{item.source_ref} {item.source_version&&' · '+item.source_version.slice(0,12)}</small>{item.learning_source&&<><pre>{item.learning_source.quote}</pre><details><summary>Original source</summary><pre>{item.learning_source.source_text}</pre></details></>}</details>}{item.score_breakdown&&<details><summary>Ranking details · {item.score_breakdown.final_ontorank_score==null?'Governed resolution':Number(item.score_breakdown.final_ontorank_score).toFixed(3)}</summary><dl>{Object.entries(item.score_breakdown).map(([k,v])=><React.Fragment key={k}><dt>{k.replaceAll('_',' ')}</dt><dd>{v===null?'—':Number(v).toFixed(4)}</dd></React.Fragment>)}</dl></details>}{item.evidence?.map((e:Row)=><button className="link" key={e.id} onClick={()=>onEvidence(e.id)}><FileText size={13}/> {e.filename} · p.{e.page_num}</button>)}</article>
-}
-function Graph({graph,select}:{graph:Row,select:(id:string)=>void}){
- const nodes:Row[]=graph.nodes||[],edges:Row[]=graph.edges||[]
- const [focus,setFocus]=useState('retail-revenue-v2'),[showAll,setShowAll]=useState(false)
- const id=nodes.some(n=>n.id===focus)?focus:nodes.find(n=>n.node_type!=='dataset')?.id
- const el=useRef<HTMLDivElement>(null)
- const connected=edges.filter(e=>e.source_id===id||e.target_id===id)
- const ids=new Set([id,...connected.flatMap(e=>[e.source_id,e.target_id])])
- const visible=(showAll?nodes:nodes.filter(n=>ids.has(n.id))).slice(0,80)
- const visibleIds=new Set(visible.map(n=>n.id))
- const links=edges.filter(e=>visibleIds.has(e.source_id)&&visibleIds.has(e.target_id))
- useEffect(()=>{
-   if(!el.current||!visible.length)return
-   const c=echarts.init(el.current)
-   const color=(v:Row)=>v.node_type==='dataset'?'#54759a':v.status==='certified'?'#238779':v.status==='learned'?'#db9c4e':'#9aa9b2'
-   c.setOption({animation:false,tooltip:{formatter:(x:any)=>x.dataType==='edge'?x.data.kind:x.data.name},series:[{type:'graph',layout:showAll?'force':'circular',roam:true,draggable:true,force:{repulsion:240,edgeLength:[70,160]},data:visible.map(v=>({id:v.id,name:v.title,value:v.status,symbolSize:v.id===id?36:23,itemStyle:{color:color(v),borderColor:'#fff',borderWidth:2},label:{show:true,fontSize:11,color:'#29414b',formatter:()=>v.title.length>29?v.title.slice(0,27)+'…':v.title}})),links:links.map(e=>({source:e.source_id,target:e.target_id,kind:e.kind,lineStyle:{color:e.status==='certified'?'#699b94':'#b7c2c9',type:e.status==='certified'?'solid':'dashed',curveness:.05}})),label:{show:true,position:'bottom'},edgeLabel:{show:!showAll,fontSize:10,formatter:(x:any)=>x.data.kind},emphasis:{focus:'adjacency'},lineStyle:{opacity:.8,width:1.4}}]})
-   c.on('click',(x:any)=>{if(x.dataType==='node'&&nodes.find(n=>n.id===x.data.id)?.node_type!=='dataset'){setFocus(x.data.id);select(x.data.id)}})
-   const ro=new ResizeObserver(()=>c.resize());ro.observe(el.current);return()=>{ro.disconnect();c.dispose()}
- },[graph,id,showAll])
- return <div className="graph-explorer"><div className="row wrap"><label className="grow">Focused knowledge<select value={id||''} onChange={e=>{setFocus(e.target.value);setShowAll(false)}}>{nodes.filter(n=>n.node_type!=='dataset').map(n=><option value={n.id} key={n.id}>{n.title}</option>)}</select></label><label className="inline-check"><input type="checkbox" checked={showAll} onChange={e=>setShowAll(e.target.checked)}/> All nodes</label></div><div className="graph-stage" ref={el} aria-label="Ontology relationship graph"/><div className="row wrap"><small>{visible.length} nodes · {links.length} relationships{showAll&&nodes.length>80?' · limited to 80':''}</small><small><span className="graph-dot certified-dot"/> Certified</small><small><span className="graph-dot learned-dot"/> Learned</small><small><span className="graph-dot dataset-dot"/> Dataset</small></div>{!showAll&&connected.length>0&&<details><summary>Relationship list</summary>{connected.map(e=><div key={e.id} className="row wrap"><small>{e.kind}</small><button onClick={()=>{const other=e.source_id===id?e.target_id:e.source_id;if(nodes.find(n=>n.id===other)?.node_type!=='dataset'){setFocus(other);select(other)}}} disabled={nodes.find(n=>n.id===(e.source_id===id?e.target_id:e.source_id))?.node_type==='dataset'}>{nodes.find(n=>n.id===(e.source_id===id?e.target_id:e.source_id))?.title}</button></div>)}</details>}</div>
-}
-
-function App(){
- const [role,setRole]=useState<Role>(initialRole),[page,setPage]=useState<Page>(()=>roles[initialRole()].home),[domainFilter,setDomainFilter]=useState('all'),[inspector,setInspector]=useState(false),[parentDomain,setParentDomain]=useState(''),[health,setHealth]=useState<Row>({}),[profiles,setProfiles]=useState<Row[]>([]),[profileId,setProfileId]=useState('retail'),[sessions,setSessions]=useState<Row[]>([]),[session,setSession]=useState<Row|null>(null),[manifest,setManifest]=useState<Row>({tables:{}}),[domains,setDomains]=useState<Row[]>([]),[items,setItems]=useState<Row[]>([]),[docs,setDocs]=useState<Row[]>([]),[graph,setGraph]=useState<Row>({nodes:[],edges:[]}),[metrics,setMetrics]=useState<Row[]>([]),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[question,setQuestion]=useState(''),[progress,setProgress]=useState<Row[]>([]),[result,setResult]=useState<Row|null>(null),[spec,setSpec]=useState<Row|null>(null),[sql,setSQL]=useState(initialSQL),[mode,setMode]=useState('result'),[sourcesByPage,setSourcesByPage]=useState<Partial<Record<Page,Row|null>>>({}),[evidenceByPage,setEvidenceByPage]=useState<Partial<Record<Page,string>>>({}),[selectedDoc,setSelectedDoc]=useState<Row|null>(null),[docEvidence,setDocEvidence]=useState<Row[]>([]),[search,setSearch]=useState(''),[searchResult,setSearchResult]=useState<Row|null>(null),[retrievalMode,setRetrievalMode]=useState('multimodal_ontorank'),[selectedMetric,setSelectedMetric]=useState('net_revenue'),[dimension,setDimension]=useState('region'),[chartKind,setChartKind]=useState('bar'),[x,setX]=useState(''),[y,setY]=useState(''),[filter,setFilter]=useState('all'),[savedResults,setSavedResults]=useState<Row[]>([])
- const [draft,setDraft]=useState<Row>({domain_id:'retail',title:'',concept_key:'',body:'',assets:'',synonyms:'',supersedes_id:''}),[agent,setAgent]=useState<Row>({id:'',name:'',instructions:'',domains:['retail'],datasets:['sales'],tools:allTools,mode:'multimodal_ontorank'}),[relation,setRelation]=useState<Row>({source:'',target:'',kind:'related_to',certify:true}),[domainName,setDomainName]=useState(''),[domainId,setDomainId]=useState(''),[uploadDomain,setUploadDomain]=useState('retail')
- const [promotionTarget,setPromotionTarget]=useState(''),[replaceTarget,setReplaceTarget]=useState(false)
- const [learning,setLearning]=useState(false),[streaming,setStreaming]=useState(false),[learnDomain,setLearnDomain]=useState('retail'),[correction,setCorrection]=useState<Record<string,string>>({}),[loading,setLoading]=useState(true),[indexing,setIndexing]=useState(false)
- const abort=useRef<AbortController|null>(null),chatEnd=useRef<HTMLDivElement>(null),sessionEpoch=useRef(0)
- const contextPage=page==='Explorer'?'Workspace':page
- const source=sourcesByPage[contextPage]||null,evidence=evidenceByPage[contextPage]||''
- const setSource=(value:Row|null)=>setSourcesByPage(prev=>({...prev,[contextPage]:value}))
- const setEvidence=(value:string)=>setEvidenceByPage(prev=>({...prev,[contextPage]:value}))
- function navigate(next:Page,domain='all'){if(next==='Workspace'&&['sql','schema'].includes(mode))setMode('context');setPage(next);setDomainFilter(domain);setError('');setNotice('');if(next==='Ontology'||next==='Review'||next==='Snippets'){setFilter('all');setSearchResult(null)}}
- function changeRole(next:Role){setRole(next);try{localStorage.setItem('vhin-role',next)}catch{};navigate(roles[next].home)}
- function openManager(next:'Ontology'|'Snippets'|'Review',domain='all'){if(role!=='steward'){setRole('steward');try{localStorage.setItem('vhin-role','steward')}catch{}}navigate(next,domain)}
- const knowledgeRows=items.filter(i=>(domainFilter==='all'||i.domain_id===domainFilter)&&(page==='Review'?i.status==='draft':page==='Snippets'?i.kind==='snippet'&&i.status!=='draft':i.kind==='page'&&i.status!=='draft')&&(filter==='all'||i.status===filter))
- const isAnalyst=role==='analyst'
- const pageLabel=roles[role].nav.find(n=>n.page===page)?.label||page
- const profile=profiles.find(p=>p.id===profileId)
- const canLearn=!!(health.providers?.chat&&profile?.tools.includes('ontology_create_page')&&profile.domains.length&&learnDomain)
- async function safe(fn:()=>Promise<any>){setError('');setNotice('');try{await fn()}catch(e:any){setError(e.message||String(e))}}
- async function refreshBasics(){const [h,p,m,d]=await Promise.all([api('/health'),api<Row[]>('/profiles'),api('/manifest'),api('/domains')]);setHealth(h);setProfiles(p);setManifest(m);setDomains(d);return p}
- async function refreshKnowledge(){const [i,g]=await Promise.all([api('/knowledge'),api('/graph')]);setItems(i);setGraph(g)}
- async function refreshDocs(){setDocs(await api('/documents'))}
- async function loadSession(id:string){const epoch=++sessionEpoch.current;setLoading(true);try{const [s,available,saved]=await Promise.all([api('/sessions/'+id),api<Row[]>('/sessions/'+id+'/metrics'),api<Row[]>('/sessions/'+id+'/results')]);const latest=saved[0];const associated=latest?[...(s.turns||[])].reverse().find((t:Row)=>t.result_id===latest.id):null;const lastAnswer=[...(s.turns||[])].reverse().find((t:Row)=>t.status==='done'&&t.knowledge?.length);const r=latest?await api('/sessions/'+id+'/results/'+latest.id):null;if(epoch!==sessionEpoch.current)return;setSession(s);setResult(r);setSpec(associated?.chart||null);setSourcesByPage(prev=>({...prev,Workspace:lastAnswer?.knowledge?.[0]||null}));setEvidenceByPage(prev=>({...prev,Workspace:lastAnswer?.evidence_ids?.[0]||''}));setProgress([]);setMetrics(available);setSelectedMetric(old=>available.some(m=>m.id===old)?old:available[0]?.id||'');setDimension(old=>available[0]?.allowed_dimensions?.includes(old)?old:'');setMode('result');setSavedResults(saved)}finally{if(epoch===sessionEpoch.current)setLoading(false)}}
- async function chooseProfile(id:string){setLoading(true);try{setProfileId(id);setQuestion('');const list=await api('/sessions?profile_id='+id);setSessions(list);if(list.length)await loadSession(list[0].id);else{const s=await api('/sessions',{profile_id:id});setSessions([s]);await loadSession(s.id)}}finally{setLoading(false)}}
- async function newChat(){setLoading(true);try{const s=await api('/sessions',{profile_id:profileId});setSessions(await api('/sessions?profile_id='+profileId));await loadSession(s.id)}finally{setLoading(false)}}
- useEffect(()=>{safe(async()=>{const p=await refreshBasics();if(p.length)await chooseProfile(p[0].id);else{setAgent(a=>({...a,domains:[],datasets:[]}));changeRole('admin')}}).finally(()=>setLoading(false));const timer=setInterval(()=>api('/health').then(setHealth).catch(()=>setHealth({})),12000);return()=>clearInterval(timer)},[])
- useEffect(()=>{if(['Overview','Ontology','Snippets','Review'].includes(page))safe(refreshKnowledge);if(page==='Documents'){safe(refreshDocs);const timer=setInterval(()=>refreshDocs().catch(()=>{}),3000);return()=>clearInterval(timer)}},[page])
- useEffect(()=>{setLearnDomain(profile?.domains[0]||'')},[profileId,profiles.length])
- useEffect(()=>{if(selectedDoc&&page==='Documents'&&docs.find(d=>d.id===selectedDoc.id)?.status==='ready'&&selectedDoc.status!=='ready')safe(()=>viewDoc(docs.find(d=>d.id===selectedDoc.id)!))},[docs,page])
- useEffect(()=>{chatEnd.current?.scrollIntoView({block:'nearest'})},[progress,session,busy])
- useEffect(()=>{if(result){setX(result.columns[0]||'');setY(result.columns[1]||result.columns[0]||'')}},[result])
- async function openItem(id:string){setPromotionTarget('');setReplaceTarget(false);const v=await api('/knowledge/'+id);setSource(v);setEvidence('');if(page==='Workspace'||page==='Explorer'){setMode('context');setInspector(true)}}
- async function submit(){if(!session||!question.trim()||busy||!health.providers?.chat)return;const q=question.trim();setQuestion('');setBusy(true);setStreaming(true);setError('');setProgress([]);const sid=session.id;const ctrl=new AbortController();abort.current=ctrl
-  setSession({...session,turns:[...(session.turns||[]),{id:'pending',question:q,status:'running'}]})
-  let final:Row|null=null
-  try{await stream('/sessions/'+sid+'/messages',q,(type,d)=>{if(type==='tool'||type==='tool_result')setProgress(p=>[...p,{type,...d}]);if(type==='result')setProgress(p=>[...p,{type:'tool_result',name:'executed result',ok:true}]);if(type==='final')final=d;if(type==='error')setError(d.error)},ctrl.signal)
-    const fresh=await api('/sessions/'+sid);setSession(fresh);const saved=await api<Row[]>('/sessions/'+sid+'/results');setSavedResults(saved);setSessions(await api('/sessions?profile_id='+profileId));const f=final as Row|null;if(f){if(f.result_id||f.knowledge?.length||f.evidence_ids?.length)setInspector(true);if(f.result_id){setResult(await api('/sessions/'+sid+'/results/'+f.result_id));setSpec(f.chart||null);setMode(f.chart&&f.chart.kind!=='table'?'chart':'result')}setSource(f.knowledge?.[0]||null);setEvidence(f.evidence_ids?.[0]||'');if(!f.result_id&&(f.knowledge?.length||f.evidence_ids?.length))setMode('context')}else if(saved.length){setResult(await api('/sessions/'+sid+'/results/'+saved[0].id));setSpec(null);setMode('result')}
-  }catch(e:any){if(e.name!=='AbortError')setError(e.message);setQuestion(q);setSession(await api('/sessions/'+sid).catch(()=>session))}finally{setBusy(false);setStreaming(false);abort.current=null}}
- async function execute(manualMetric=false){if(!session)return;setBusy(true);await safe(async()=>{const r=await api('/sessions/'+session.id+(manualMetric?'/metric':'/sql'),manualMetric?{metric_id:selectedMetric,dimensions:dimension?[dimension]:[]}:{sql});setResult(r);setSpec(null);setMode('result');if(r.knowledge){setSource(r.knowledge);setEvidence('')};setSavedResults(await api('/sessions/'+session.id+'/results'));setNotice('Query completed');setInspector(true)});setBusy(false)}
- async function buildChart(){if(!session||!result)return;await safe(async()=>{setSpec(await api('/sessions/'+session.id+'/chart',{result_id:result.id,kind:chartKind,x,y}));setMode('chart')})}
- async function feedback(t:Row,verdict:string,comment=''){if(!session)return;await safe(async()=>{await api('/sessions/'+session.id+'/turns/'+t.id+'/feedback',{verdict,correction:comment});setNotice('Feedback recorded')})}
- async function learnFrom(data:Row){if(!session||learning||!canLearn)return;setLearning(true);await safe(async()=>{const r=await api('/sessions/'+session.id+'/learn',{domain_id:learnDomain,...data});await refreshKnowledge();if(r.items?.length){setSourcesByPage(prev=>({...prev,Review:r.items[0]}));setEvidenceByPage(prev=>({...prev,Review:''}));setNotice(r.duplicate?'Source already reviewed or queued':r.items.length+' draft(s) ready in the Knowledge steward review queue')}else setNotice(r.duplicate?'This source was already processed':'No new reusable knowledge found')});setLearning(false)}
- async function createDraft(){await safe(async()=>{const d:Row={...draft,assets:draft.assets.split(',').map((v:string)=>v.trim()).filter(Boolean),synonyms:draft.synonyms.split(',').map((v:string)=>v.trim()).filter(Boolean),supersedes_id:draft.supersedes_id||null};if(draft.supersedes_id){const previous=items.find(i=>i.id===draft.supersedes_id);if(previous){d.domain_id=previous.domain_id;d.concept_key=previous.concept_key}}const saved=await api('/knowledge',d);setSourcesByPage(prev=>({...prev,Review:saved}));setPage('Review');setFilter('all');setDraft({...draft,title:'',body:'',concept_key:'',supersedes_id:''});await refreshKnowledge();setNotice('Draft created')})}
- async function review(action:string){if(!source)return;await safe(async()=>{setSource(await api('/knowledge/'+source.id+'/review',{action,title:source.status==='draft'?source.title:undefined,body:source.status==='draft'?source.body:undefined,assets:source.status==='draft'?source.assets:undefined}));await refreshKnowledge();setNotice('Review saved')})}
- async function promoteSnippet(){if(!source)return;await safe(async()=>{const target=items.find(i=>i.id===promotionTarget);const d=await api('/knowledge/'+source.id+'/promote',target?{concept_key:target.concept_key,supersedes_id:replaceTarget?target.id:null}:{});setSourcesByPage(prev=>({...prev,Review:d}));setPage('Review');setFilter('all');await refreshKnowledge();setNotice('Draft Page created from source snippet')})}
- async function uploadFile(f:File){await safe(async()=>{const data=new FormData();data.append('file',f);data.append('domain_id',uploadDomain);const r=await api('/documents',data);setNotice(r.duplicate?'Document already registered':'Document queued for extraction');await refreshDocs()})}
- async function viewDoc(d:Row){setSelectedDoc(d);setDocEvidence(await api('/documents/'+d.id+'/evidence'));setEvidence('')}
- return <div className="app">
- <aside className="rail"><div className="brand"><div className="logo"><Network size={21}/></div><div className="brand-copy"><strong>Vhin</strong><small>Shared context workspace</small></div></div>
- {isAnalyst&&<button className="new-chat" disabled={busy||learning||loading||!profile} onClick={()=>safe(async()=>{await newChat();setInspector(false);navigate('Workspace')})}><Plus size={16}/><span>New conversation</span></button>}
- <div className="railnav">{roles[role].nav.map(({page:name,label,icon:Icon})=><button title={label} disabled={busy||learning||loading} className={page===name?'selected':''} key={name} onClick={()=>navigate(name)}><Icon size={18}/><span>{label}</span>{name==='Review'&&items.filter(i=>i.status==='draft').length>0&&<span className="nav-count">{items.filter(i=>i.status==='draft').length}</span>}</button>)}</div>
- {isAnalyst&&<div className="rail-history"><h4>Recent conversations</h4><div className="session-list">{sessions.map(s=><button title={s.title} disabled={busy||learning||loading} className={s.id===session?.id?'active':''} key={s.id} onClick={()=>safe(async()=>{await loadSession(s.id);navigate('Workspace');setInspector(true)})}><MessageSquare size={14}/><span>{s.title}</span></button>)}</div></div>}
- <div className="railbottom"><span className={'status-dot '+(health.ready?'online':'offline')}/><span>{health.ready?'Services ready':loading?'Connecting':'Services unavailable'}</span></div></aside>
- <div className="main"><header className="top"><div className="row"><PanelTop size={17}/><span className="muted">Vhin / </span><strong>{pageLabel}</strong></div><div className="row top-actions"><label className="role-switch"><span>Workspace view</span><select aria-label="Workspace role" title="Switch local workspace view (not a login or permission boundary)" disabled={busy||learning||loading} value={role} onChange={e=>changeRole(e.target.value as Role)}>{Object.entries(roles).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label><Badge status={health.providers?.chat?'model configured':'manual mode'}/><button className="iconbtn" title="Refresh services" disabled={busy||learning} onClick={()=>safe(refreshBasics)}><RefreshCw size={16}/></button></div></header>
- {(error||notice)&&<div role={error?'alert':'status'} className={error?'banner error':'banner success'}>{error||notice}<button onClick={()=>{setError('');setNotice('')}}>×</button></div>}
- {(page==='Workspace'||page==='Explorer')&&<><div className="workspace-heading"><div><h1>{page==='Workspace'?'Ask Vhin':'Data explorer'}</h1><p>{page==='Workspace'?'Ask your data questions, with knowledge and evidence.':'Run governed metrics or read-only SQL against your scoped datasets.'}</p><div className="workspace-meta"><span><Database size={13}/>{profile?.datasets.length||0} {profile?.datasets.length===1?'dataset':'datasets'}</span><span><Network size={13}/>{profile?.domains.length||0} {profile?.domains.length===1?'domain':'domains'}</span><span><BookOpen size={13}/>{profile?.mode?.replaceAll('_',' ')||'No profile'}</span></div></div><label>Agent profile<select disabled={busy||learning||loading} value={profileId} onChange={e=>safe(()=>chooseProfile(e.target.value))}>{profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>{page==='Workspace'&&<button className="inspector-toggle" onClick={()=>setInspector(v=>!v)}><PanelTop size={15}/>{inspector?'Hide details':'Show details'}</button>}</div><div className={'workspace '+(page==='Explorer'?'explorer-only':inspector?'with-inspector':'chat-only')}>
- {page==='Workspace'&&<section className="conversation"><div className="panehead"><div><h2>Conversation</h2><small>{session?.title||'Select an agent'}</small></div><MessageSquare size={18}/></div>{sessions.length>0&&<label className="mobile-sessions">Recent conversations<select disabled={busy||loading||learning} value={session?.id||''} onChange={e=>safe(()=>loadSession(e.target.value))}>{sessions.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}<div className="chat">{!session?.turns?.length&&<div className="greeting"><div className="agentglyph"><Network size={25}/></div><h3>{loading?'Loading workspace…':profile?.name||'Analytical workspace'}</h3><p>Ask about your data and business definitions.</p>{!session?.turns?.length&&<div className="suggestions">{(profile?.id==='commerce'?['Run certified net revenue by region and chart it','Compare completed revenue by customer segment','Explain the current on-time rate and show the result by carrier','How should we join refund events without double-counting?']:profile?.id==='finance-demo'?['Compare monthly revenue to targets by region','Explain how supplier rebates are expressed','Run certified net revenue by region']:profile?.id==='operations-demo'?['Run certified on-time delivery grouped by carrier','What is the carrier claim deadline?','Explain the refund event grain']:['Net revenue by region','What is the current net revenue policy?','Compare completed orders by channel']).map(q=><button key={q} disabled={!health.providers?.chat||loading} onClick={()=>setQuestion(q)}>{q}<ArrowUpRight size={14}/></button>)}</div>}</div>}{session?.turns?.map((t:Row)=><article className="turn" key={t.id}><div className="question">{t.question}</div>{t.answer&&<div className="answer"><div className="eyebrow"><Network size={13}/> Vhin</div><div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{img:({alt})=><span>{alt||"Image"}</span>,a:({children,href})=><a href={href} target="_blank" rel="noopener noreferrer">{children}</a>}}>{t.answer}</ReactMarkdown></div>{t.unstructured&&<small>Unstructured answer · no verified citations attached</small>}<div className="citations">{t.knowledge?.map((i:Row)=><button key={i.id} onClick={()=>{setSource(i);setEvidence('');setMode('context');setInspector(true)}}><BookOpen size={12}/>{i.title}</button>)}{t.evidence_ids?.map((id:string)=><button key={id} onClick={()=>{setEvidence(id);setMode('context');setInspector(true)}}><FileText size={12}/> Evidence</button>)}{t.result_id&&<button onClick={()=>safe(async()=>{setResult(await api('/sessions/'+session.id+'/results/'+t.result_id));setSpec(t.chart||null);setMode('result');setInspector(true)})}><Database size={12}/> Result</button>}</div><div className="row feedback"><button title="Helpful" onClick={()=>feedback(t,'up')}><ThumbsUp size={13}/></button><button title="Not helpful" onClick={()=>feedback(t,'down')}><ThumbsDown size={13}/></button><details className="correction"><summary>Correct knowledge</summary>{profile&&profile.domains.length>1&&<label>Domain<select value={learnDomain} onChange={e=>setLearnDomain(e.target.value)}>{profile.domains.map((d:string)=><option key={d} value={d}>{domains.find(x=>x.id===d)?.name||d}</option>)}</select></label>}<textarea aria-label="Correction" placeholder="State the correct business rule" value={correction[t.id]||''} onChange={e=>setCorrection({...correction,[t.id]:e.target.value})}/><div className="row wrap"><button disabled={!correction[t.id]?.trim()||learning} onClick={()=>feedback(t,'down',correction[t.id])}>Save feedback</button><button disabled={!correction[t.id]?.trim()||!canLearn||learning} onClick={()=>learnFrom({turn_id:t.id,correction:correction[t.id]})}>Propose draft</button></div></details>{t.trace?.length>0&&<details><summary>Tool activity</summary>{t.trace.filter((a:Row)=>a.type==='tool').map((a:Row,i:number)=><small key={i}>{a.name}</small>)}</details>}</div></div>}{t.error&&<p className="error">{t.error}</p>}</article>)}{streaming&&<div className="activity"><small><LoaderCircle className="spin" size={13}/> {progress.length?"Executing tools…":"Waiting for the model…"}</small>{progress.map((p,i)=><small key={i}>{p.type==='tool'?'Calling ':p.ok?'Completed ':'Tool error '}{p.name}</small>)}</div>}<div ref={chatEnd}/></div>{!health.providers?.chat&&<div className="composer-hint">Chat model not configured. Explore data and knowledge manually, or configure Gemini in .env.</div>}<form className="composer" onSubmit={e=>{e.preventDefault();submit()}}><textarea aria-label="Ask a question" disabled={!health.providers?.chat||!session||loading} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Ask a question…" onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit()}}}/>{streaming?<button type="button" className="primary" title="Stop" onClick={()=>abort.current?.abort()}><Square size={16}/></button>:<button className="primary" type="submit" disabled={!question.trim()||busy||learning||loading||!session||!health.providers?.chat} title="Send"><Send size={16}/></button>}</form></section>}
- {(page==='Explorer'||inspector)&&<section className="analysis"><div className="panehead"><div><h2>{page==='Workspace'?'Answer details':'Data exploration'}</h2><small>{manifest.snapshot_id?'Snapshot '+manifest.snapshot_id.slice(0,8):'No snapshot'}</small></div><Database size={18}/></div>{page==='Explorer'&&<div className="metricform"><label>Certified metric<select value={selectedMetric} onChange={e=>{setSelectedMetric(e.target.value);setDimension('')}}>{metrics.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label><label>Group by<select value={dimension} onChange={e=>setDimension(e.target.value)}><option value="">Total</option>{metrics.find(m=>m.id===selectedMetric)?.allowed_dimensions.map((d:string)=><option key={d}>{d}</option>)}</select></label><button className="primary" disabled={busy||learning||loading||!metrics.some(m=>m.id===selectedMetric)} onClick={()=>execute(true)}>Run metric</button></div>}<div className="tabs">{(page==='Explorer'?['result','chart','sql','schema','context']:['result','chart','context']).map(t=><button key={t} onClick={()=>setMode(t)} className={mode===t?'active':''}>{t==='sql'?'SQL':t[0].toUpperCase()+t.slice(1)}</button>)}{result&&<a title="Download preview CSV" className="iconbtn download" href={'/api/sessions/'+session?.id+'/results/'+result.id+'/csv'}><Download size={16}/></a>}</div><div className="analysis-content">{mode!=='context'&&savedResults.length>0&&<label className="saved-results">Saved results<select value={result?.id||""} onChange={e=>safe(async()=>{if(e.target.value)setResult(await api('/sessions/'+session?.id+'/results/'+e.target.value));else setResult(null);setSpec(null)})}><option value="">Select result</option>{savedResults.map(r=><option key={r.id} value={r.id}>{r.created_at.slice(11,19)} · {r.row_count} rows · {r.sql.slice(0,38)}</option>)}</select></label>}{mode==='context'?<div className="context-pane">{source?<KnowledgeCard item={source} onEvidence={setEvidence}/>:!evidence&&<div className="empty small"><BookOpen size={25}/><p>Referenced definitions appear here.</p></div>}{evidence&&<Evidence id={evidence}/>}<div className="scope"><h4>Agent scope</h4><small>Domains</small><p>{profile?.domains.join(', ')||'None'}</p><small>Datasets</small><p>{profile?.datasets.join(', ')||'None'}</p><small>Retrieval</small><p>{profile?.mode}</p></div></div>:mode==='sql'?<><label>Read-only SQL<textarea className="sql" value={sql} onChange={e=>setSQL(e.target.value)}/></label><button className="primary" disabled={busy||learning||loading||!session} onClick={()=>execute()}>Execute SQL</button>{result&&<details><summary>Last executed statement</summary><pre>{result.sql}</pre></details>}</>:mode==='schema'?<>{Object.entries(manifest.tables||{}).filter(([name])=>profile?.datasets.includes(name)).map(([name,t]:[string,any])=><div key={name}><h3>{name} <small>{t.row_count.toLocaleString()} rows</small></h3><table><thead><tr><th>Column</th><th>Type</th><th>Values / samples</th></tr></thead><tbody>{t.columns.map((c:Row)=><tr key={c.name}><td>{c.name}</td><td>{c.type}</td><td>{c.values.join(', ')}</td></tr>)}</tbody></table></div>)}</>:!result?<div className="empty"><ChartNoAxesCombined size={36}/><h3>No query result yet</h3><p>Run a certified metric, execute SQL or ask your agent.</p></div>:<><div className="row result-meta"><CheckCircle2 size={15}/>{result.row_count} rows · {result.execution_ms} ms {result.truncated&&<Badge status="truncated"/>}</div>{result.sanity_warnings?.map((w:string)=><div className="warning" key={w}>{w}</div>)}{mode==='chart'?<><div className="chart-controls"><select value={chartKind} onChange={e=>setChartKind(e.target.value)}>{['bar','line','pie','donut','scatter','kpi'].map(k=><option key={k}>{k}</option>)}</select><select value={x} onChange={e=>setX(e.target.value)}>{result.columns.map((c:string)=><option key={c}>{c}</option>)}</select><select value={y} onChange={e=>setY(e.target.value)}>{result.columns.map((c:string)=><option key={c}>{c}</option>)}</select><button onClick={buildChart}>Build</button></div>{spec?<Chart spec={spec}/>:<div className="empty">Choose chart fields.</div>}</>:<div className="table-scroll"><table><thead><tr><th>#</th>{result.columns.map((c:string,i:number)=><th key={i}>{c}</th>)}</tr></thead><tbody>{result.rows.map((r:any[],i:number)=><tr key={i}><td>{i+1}</td>{r.map((v,j)=><td key={j}>{v===null?'NULL':typeof v==='number'?v.toLocaleString():String(v)}</td>)}</tr>)}</tbody></table></div>}<details><summary>Executed SQL</summary><pre>{result.sql}</pre></details><div className="learn-action"><label>Learn into domain<select value={learnDomain} disabled={learning} onChange={e=>setLearnDomain(e.target.value)}>{profile?.domains.map((d:string)=><option key={d} value={d}>{domains.find(x=>x.id===d)?.name||d}</option>)}</select></label><button disabled={!canLearn||learning||busy||loading} onClick={()=>learnFrom({result_id:result.id})}>{learning?<LoaderCircle size={14} className="spin"/>:<Sparkles size={14}/>} Propose knowledge</button></div></>}</div></section>}
- </div></>}
- {page==='Catalog'&&<DataCatalog manifest={manifest} profiles={profiles} profileId={profileId} onProfile={id=>safe(()=>chooseProfile(id))} disabled={busy||loading} onSQL={query=>{setSQL(query);navigate('Explorer');setMode('sql')}}/>}
- {page==='ContextLab'&&<ContextLab profiles={profiles} initialProfile={profileId} isDemo={manifest.demo_version==='commerce-2026-v1'} onOpen={id=>safe(async()=>{const v=await api('/knowledge/'+id);setSourcesByPage(prev=>({...prev,[v.kind==='snippet'?'Snippets':'Ontology']:v}));openManager(v.kind==='snippet'?'Snippets':'Ontology',v.domain_id)})}/>}
- {page==='Overview'&&<OntologyOverview domains={domains} items={items} onOpen={openManager}/>}
- {page==='Sources'&&<SourceConsole/>}
- {['Ontology','Snippets','Review'].includes(page)&&<div className="management manager"><div className="section-title"><div><h1>{page==='Ontology'?'Pages & domains':page==='Snippets'?'Learned snippets':'Review queue'}</h1><p>{page==='Ontology'?'Curate business terms, definitions and relationships.':page==='Snippets'?'Source-managed knowledge; promote useful observations into governed Pages.':'Review unpublished Pages and approve or reject proposed knowledge.'}</p></div><div className="row wrap"><button disabled={indexing||!health.providers?.embedding} onClick={async()=>{setIndexing(true);await safe(async()=>{const r=await api('/reindex',{});setNotice(r.available===false?'Configure embedding model first':r.busy?'Index already running':r.indexed+' embeddings indexed')});setIndexing(false)}}>{indexing?<LoaderCircle size={14} className="spin"/>:<RefreshCw size={14}/>} Index embeddings</button><button onClick={()=>safe(refreshKnowledge)}><RefreshCw size={14}/> Refresh</button></div></div>
- <div className="management-grid manager-browser"><section className="panel"><div className="panel-title"><h3>{page==='Review'?'Pending review':'Knowledge'}</h3><span className="muted">{knowledgeRows.length} items</span></div><div className="row wrap manager-filters"><label>Domain<select value={domainFilter} onChange={e=>{setDomainFilter(e.target.value);setSource(null);setEvidence('')}}><option value="all">All domains</option>{domains.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>{page!=='Review'&&<label>Status<select value={filter} onChange={e=>{setFilter(e.target.value);setSource(null)}}>{(page==='Snippets'?['all','learned','stale','certified','deprecated']:['all','certified','deprecated','rejected']).map(s=><option key={s}>{s}</option>)}</select></label>}</div>
- <div className="knowledge-list">{knowledgeRows.map(i=><button key={i.id} className={source?.id===i.id?'active':''} onClick={()=>safe(()=>openItem(i.id))}><div><strong>{i.title}</strong><small>{i.domain_id} · v{i.version}</small></div><Badge status={i.status}/></button>)}</div>{!knowledgeRows.length&&<div className="empty small">{page==='Review'?'No pending drafts.':page==='Snippets'?'Upload a document or enable automatic SQL learning.':'No Pages match this filter.'}</div>}
- </section><section className="panel"><h3>{page==='Review'?'Review definition':'Knowledge detail'}</h3>{source?<><KnowledgeCard item={source} onEvidence={setEvidence}/>{source.status==='draft'&&<div className="form-stack"><label>Review title<input value={source.title} onChange={e=>setSource({...source,title:e.target.value})}/></label><label>Review definition<textarea value={source.body} onChange={e=>setSource({...source,body:e.target.value})}/></label><label>Linked datasets<input value={source.assets.join(',')} onChange={e=>setSource({...source,assets:e.target.value.split(',').map(s=>s.trim()).filter(Boolean)})}/></label><div className="row"><button className="primary" onClick={()=>review('certify')}>{source.kind==='snippet'?'Certify legacy snippet':'Certify Page'}</button><button onClick={()=>review('reject')}>Reject</button></div></div>}{source.status==='learned'&&<div className="manager-note"><p>Learned snippets are read-only. Promote into a new or existing business concept.</p><label>Map to a certified concept<select value={promotionTarget} onChange={e=>{setPromotionTarget(e.target.value);setReplaceTarget(false)}}><option value="">Keep snippet concept</option>{items.filter(i=>i.kind==='page'&&i.status==='certified'&&i.domain_id===source.domain_id).map(i=><option key={i.id} value={i.id}>{i.title}</option>)}</select></label>{promotionTarget&&<label className="inline-check"><input type="checkbox" checked={replaceTarget} onChange={e=>setReplaceTarget(e.target.checked)}/> Supersede this Page after certification</label>}<button className="primary" onClick={promoteSnippet}><Plus size={14}/> Promote to Page</button></div>}{source.status==='certified'&&source.kind==='snippet'&&<button onClick={()=>review('deprecate')}>Deprecate legacy snippet</button>}{source.status==='certified'&&source.kind==='page'&&<div className="row wrap"><button onClick={()=>{setDraft({domain_id:source.domain_id,title:source.title,body:source.body,concept_key:source.concept_key,assets:source.assets.join(','),synonyms:source.synonyms?.join(',')||'',supersedes_id:source.id});setNotice('Version draft populated below')}}>New version</button><button onClick={()=>review('deprecate')}>Deprecate</button></div>}{evidence&&<Evidence id={evidence}/>}</>:<div className="empty"><BookOpen size={25}/>Select a knowledge item.</div>}</section></div>
- {page==='Ontology'&&<><div className="manager-columns"><section className="panel"><details open><summary>Create {draft.supersedes_id?'new version':'draft Page'}</summary><div className="form-stack manager-form"><label>Domain<select value={draft.domain_id} onChange={e=>setDraft({...draft,domain_id:e.target.value})}>{domains.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>{['title','concept_key','assets','synonyms'].map(k=><label key={k}>{k.replace('_',' ')}<input value={draft[k]} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></label>)}<label>Definition<textarea placeholder="Business definition and provenance" value={draft.body} onChange={e=>setDraft({...draft,body:e.target.value})}/></label><button className="primary" onClick={createDraft}>Save draft</button></div></details></section>
- <section className="panel"><h3>Create domain</h3><div className="form-stack"><label>ID<input placeholder="domain-id" value={domainId} onChange={e=>setDomainId(e.target.value)}/></label><label>Name<input placeholder="Domain name" value={domainName} onChange={e=>setDomainName(e.target.value)}/></label><label>Parent domain<select value={parentDomain} onChange={e=>setParentDomain(e.target.value)}><option value="">Root domain</option>{domains.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label><button onClick={()=>safe(async()=>{await api('/domains',{id:domainId,name:domainName,parent_id:parentDomain||null});await refreshBasics();setDomainId('');setDomainName('');setParentDomain('');setNotice('Domain saved')})}>Create domain</button><small>Hierarchy organizes domains; it does not grant agent access.</small></div></section></div>
- <section className="panel"><h3><Search size={17}/> Search & inspect ranking</h3><form className="row wrap" onSubmit={e=>{e.preventDefault();safe(async()=>{setSearchResult(await api('/search',{query:search,scope:{domains:profile?.domains||[],datasets:profile?.datasets||[]},mode:retrievalMode}))})}}><input className="grow" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search scoped knowledge"/><select value={retrievalMode} onChange={e=>setRetrievalMode(e.target.value)}>{modes.map(m=><option key={m}>{m}</option>)}</select><button title="Search knowledge" aria-label="Search knowledge"><Search size={15}/> Search</button></form><small>Agent scope: {profile?.name||'None'}</small>{searchResult&&<><p className="muted">Effective: {searchResult.effective_mode} · {searchResult.vector_coverage??0} vectors</p>{searchResult.conflicts?.length>0&&<div className="warning">Conflicting certified definitions</div>}{searchResult.resolutions?.length>0&&<div className="manager-note">Governed Pages take priority for matching learned concepts.</div>}{searchResult.results.map((i:Row)=><KnowledgeCard key={i.id} item={i} onEvidence={id=>{setSource(i);setEvidence(id)}}/>)}</>}</section>
- <section className="panel"><h3><GitBranch size={17}/> Relationships</h3><Graph graph={graph} select={id=>safe(()=>openItem(id))}/><div className="row wrap"><select value={relation.source} onChange={e=>setRelation({...relation,source:e.target.value})}><option value="">Source</option>{items.filter(i=>i.status==='certified').map(i=><option key={i.id} value={i.id}>{i.title}</option>)}</select><select value={relation.kind} onChange={e=>setRelation({...relation,kind:e.target.value})}>{['related_to','defined_by','computed_from','joins_to','supported_by'].map(k=><option key={k}>{k}</option>)}</select><select value={relation.target} onChange={e=>setRelation({...relation,target:e.target.value})}><option value="">Target</option>{items.filter(i=>i.status==='certified').map(i=><option key={i.id} value={i.id}>{i.title}</option>)}</select><button onClick={()=>safe(async()=>{await api('/graph',relation);await refreshKnowledge()})}>Certify relation</button></div></section></>}
- </div>}
- {page==='Documents'&&<div className="management"><div className="section-title"><div><h1>Documents</h1><p>Extract text, tables and visual evidence with page provenance.</p></div><div className="row"><select value={uploadDomain} onChange={e=>setUploadDomain(e.target.value)}>{domains.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select><label className="primary upload"><Upload size={15}/> Upload<input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={e=>{const f=e.target.files?.[0];if(f)uploadFile(f);e.target.value=''}}/></label></div></div><div className="management-grid"><div className="panel"><h3>Document library</h3>{docs.length===0&&<div className="empty">Upload a PDF or image to begin.</div>}{docs.map(d=><article className="doc" key={d.id}><button className="doc-button" onClick={()=>safe(()=>viewDoc(d))}><FileText size={20}/><span><strong>{d.filename}</strong><small>{d.stage} · {d.pages} pages</small></span><Badge status={d.status}/></button><progress value={d.progress} max="100"/>{d.error&&<p className="error">{d.error}</p>}{d.status==='failed'&&<button onClick={()=>safe(async()=>{await api('/documents/'+d.id+'/retry',{});await refreshDocs()})}>Retry</button>}</article>)}{selectedDoc&&<><div className="row"><h3>Extracted elements</h3><button onClick={()=>safe(()=>viewDoc(selectedDoc))}><RefreshCw size={14}/></button></div>{docEvidence.map(e=><button key={e.id} className="doc-button" onClick={()=>setEvidence(e.id)}><FileText size={14}/><span>Page {e.page_num} · {e.element_type}<small>{(e.raw_text||e.table_markdown||'Visual element').slice(0,70)}</small></span></button>)}</>}</div><div className="panel"><h3>Source evidence</h3>{evidence?<Evidence id={evidence}/>:<div className="empty">Select an extracted element. Learned snippets appear in the knowledge browser when extraction completes.</div>}</div></div></div>}
- {page==='Evaluation'&&<Evaluation/>}
- {page==='Agents'&&<div className="management"><div className="section-title"><div><h1>Agents</h1><p>Separate business context, tools and datasets for each agent.</p></div></div><div className="management-grid"><div className="panel"><h3>Agent profiles</h3>{profiles.map(p=><article className="knowledge-card" key={p.id}><h4>{p.name}</h4><p>{p.instructions}</p><small>{p.domains.join(', ')} · {p.datasets.join(', ')}</small><div className="row"><button onClick={()=>safe(async()=>{await chooseProfile(p.id);changeRole('analyst')})}>Open workspace</button><button onClick={()=>setAgent({...p,id:p.id+'-new',name:p.name+' copy'})}>Duplicate</button></div></article>)}<hr/><h3>Create domain</h3><div className="form-stack"><input placeholder="domain-id" value={domainId} onChange={e=>setDomainId(e.target.value)}/><input placeholder="Domain name" value={domainName} onChange={e=>setDomainName(e.target.value)}/><button onClick={()=>safe(async()=>{await api('/domains',{id:domainId,name:domainName});await refreshBasics();setDomainId('');setDomainName('')})}>Create domain</button></div></div><div className="panel form-stack"><h3>Create agent profile</h3>{['id','name'].map(k=><label key={k}>{k}<input value={agent[k]} onChange={e=>setAgent({...agent,[k]:e.target.value})}/></label>)}<label>Instructions<textarea value={agent.instructions} onChange={e=>setAgent({...agent,instructions:e.target.value})}/></label>{[['domains',domains.map(d=>d.id)],['datasets',Object.keys(manifest.tables||{})],['tools',allTools]].map(([key,values])=><fieldset key={String(key)}><legend>{String(key)}</legend>{(values as string[]).map(v=><label className="check" key={v}><input type="checkbox" checked={agent[key as string].includes(v)} onChange={e=>setAgent({...agent,[key as string]:e.target.checked?[...agent[key as string],v]:agent[key as string].filter((a:string)=>a!==v)})}/>{v}</label>)}</fieldset>)}<label>Retrieval mode<select value={agent.mode} onChange={e=>setAgent({...agent,mode:e.target.value})}>{modes.map(m=><option key={m}>{m}</option>)}</select></label><button className="primary" onClick={()=>safe(async()=>{await api('/profiles',agent);await refreshBasics();setNotice('Agent profile saved')})}>Save agent</button></div></div></div>}
- </div></div>
-}
-createRoot(document.getElementById('root')!).render(<App/>)
+createRoot(document.getElementById('root')!).render(<App />)
