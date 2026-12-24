@@ -20,7 +20,7 @@ from .context import Mode,uid,ID
 from .workspace import Workspace,ALL_TOOLS
 from .metrics import definitions,compile_metric,MetricQuery
 from .charts import ChartRequest,chart
-from .agent import run_agent
+from .agent import run_agent,compact
 from .provider import model_config
 from .learning import LearningSource
 from .gateway import create_gateway, RequireClient
@@ -33,6 +33,9 @@ evidence_root=Path(os.getenv("VHIN_EVIDENCE","/tmp/vhin-v2/evidence"))
 uploads.mkdir(parents=True,exist_ok=True)
 @asynccontextmanager
 async def lifespan(app):
+    if os.getenv("VHIN_BOOTSTRAP_DEMO","on")=="on":
+        from .demo import install_profiles
+        install_profiles(state,await request("GET",WH,"/manifest"),await request("GET",ONT,"/internal/domains"))
     async with scoped_mcp.session_manager.run():yield
 app=FastAPI(title="Vhin",lifespan=lifespan)
 @app.exception_handler(ValueError)
@@ -183,8 +186,10 @@ async def message(s:str,q:Message):
     async def emit(kind,data):
         trace.append({"type":kind,**data});await events.put((kind,data))
     def register(item):
-        if item.get("id"):retrieved[item["id"]]=model_item(item)
-        for e in item.get("evidence",[]):evidence[e["id"]]=e
+        if item.get("id"):
+            visible=model_item(item)
+            retrieved[item["id"]]=visible
+            for e in visible.get("evidence",[]):evidence[e["id"]]=e
     def result_preview(r):
         provenance=r.get("metric_provenance")
         if provenance:register(provenance["definition_at_execution"])
@@ -221,9 +226,10 @@ async def message(s:str,q:Message):
             if name=="ontology_search":params|={"mode":p["mode"],"top_k":5}
             value=await mcp_call(name,params)
             if name=="ontology_search":
-                for item in value["results"]:register(item)
+                visible=compact(value|{"results":[model_item(i) for i in value["results"]]})
+                for item in visible.get("results",[]):register(item)
                 if value.get("search_id"):search_ids.append(value["search_id"])
-                return value|{"results":[model_item(i) for i in value["results"]]}
+                return visible
             if isinstance(value,dict) and "body" in value:register(value);return model_item(value)
             return value
         try:

@@ -12,7 +12,7 @@ async def test_metric_provenance_persisted_and_attached_to_selected_result(tmp_p
     session=workspace.new_session("retail")["id"]
     monkeypatch.setattr(api_v2,"state",workspace)
     monkeypatch.setattr(api_v2,"model_config",lambda:{"chat":True})
-    page={"id":"retail-revenue-v2","title":"Certified revenue","status":"certified","body":"Sum of completed net amount","version":2}
+    page={"id":"retail-revenue-v2","title":"Certified revenue","status":"certified","body":'Net revenue is sum of net_amount for completed sales only. Refunded and cancelled orders are excluded. Amounts are VND. Filter by order_date, group by region, channel or category. Certified metric: net_revenue.',"version":2}
     async def ontology(name,args):
         assert name=="ontology_get_asset_info" and args["asset_name_or_id"]==page["id"]
         return page

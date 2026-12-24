@@ -1,0 +1,39 @@
+- id: on_time_delivery
+  name: On-time delivery (%)
+  description: Share of delivered shipments on or before promised date.
+  base_table: fulfillment
+  sql_expression: 100.0 * SUM(CASE WHEN delivered_date <= promised_date THEN 1 ELSE
+    0 END) / NULLIF(COUNT(*), 0)
+  default_filters:
+    delivery_status: delivered
+  allowed_dimensions:
+  - carrier
+  time_column: promised_date
+  ontology_page_id: commerce-ontime
+  status: certified
+  definition_sha256: b9301dc11779daceb02c277b36493ab8054c3e4f3eb42b5847c672dea468ec37
+- id: shipping_expense
+  name: Shipping expense
+  description: Total shipping cost, including lost shipments. VND.
+  base_table: fulfillment
+  sql_expression: SUM(shipping_cost)
+  default_filters: {}
+  allowed_dimensions:
+  - carrier
+  - delivery_status
+  time_column: promised_date
+  ontology_page_id: commerce-shipping-cost
+  status: certified
+  definition_sha256: d31e76509e23c25af5dcb541386794219aa9451d3ca0b49f909b1daa2eaa1f98
+- id: cash_refunded
+  name: Cash refunded
+  description: Sum of payment reversal events. VND.
+  base_table: refund_events
+  sql_expression: SUM(refund_amount)
+  default_filters: {}
+  allowed_dimensions:
+  - reason
+  time_column: refund_date
+  ontology_page_id: commerce-refund-amount
+  status: certified
+  definition_sha256: 49d5ddea7635c20af3f86000746ed9a2b0fdf1155e313ebef5f0af1b10bcb998

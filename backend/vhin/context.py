@@ -480,6 +480,11 @@ class ContextStore:
             searches=[dict(r) for r in db.execute("SELECT * FROM retrieval_runs ORDER BY created_at DESC LIMIT 10000")]
             turns=[dict(r) for r in db.execute("SELECT * FROM turn_usage ORDER BY created_at DESC LIMIT 10000")]
             items={r["id"]:self._item(r) for r in db.execute("SELECT * FROM knowledge_items")}
+            groups={}
+            for i in items.values():
+                if i["kind"]=="page" and i["status"]=="certified" and self.visible(i,None):
+                    groups.setdefault((i["domain_id"],i["concept_key"]),[]).append(i["id"])
+            conflicts=[{"domain_id":domain,"concept_key":concept,"item_ids":sorted(ids)} for (domain,concept),ids in sorted(groups.items()) if len(ids)>1]
             counts={}
             for r in turns:
                 for ident in set(json.loads(r["used_ids"])):counts[ident]=counts.get(ident,0)+1
@@ -493,7 +498,7 @@ class ContextStore:
                 domain_rows.append({"id":ident,"name":domain["name"],"searches":queried,"retrieved_searches":retrieved,"cited_turns":cited})
             return {"searches":len(searches),"empty_searches":sum(not json.loads(r["returned_ids"]) for r in searches),
                 "reported_turns":len(turns),"cited_turns":sum(bool(json.loads(r["used_ids"])) for r in turns),
-                "top_knowledge":top,"domains":domain_rows,"window_limit":10000}
+                "top_knowledge":top,"domains":domain_rows,"window_limit":10000,"conflicts":conflicts}
 
     def embedding_texts(self, variant, model, limit=100):
         if variant not in {"text","media"}: raise ValueError("Invalid embedding variant")
@@ -534,7 +539,13 @@ class ContextStore:
             for row in db.execute("SELECT * FROM knowledge_items WHERE effective_status<>'rejected'"):
                 item=self._item(row)
                 if self.visible(item,scope,include_drafts,include_deprecated,as_of): eligible[item["id"]]=item
-            lexical=[(r["item_id"],float(r["score"])) for r in db.execute(f"SELECT item_id,bm25({fts}) AS score FROM {fts} WHERE {fts} MATCH ? ORDER BY score,item_id",(match,)) if r["item_id"] in eligible][:max(40,top_k*5)]
+            # FTS5 BM25 depends on corpus-wide document lengths and term
+            # frequency. Filtering results after BM25 lets hidden domains
+            # influence even visible ranks. Use a connection-local scoped FTS
+            # for scoring, with no persistent duplicate index.
+            db.execute("CREATE VIRTUAL TABLE temp.scoped_fts USING fts5(item_id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2')")
+            db.execute(f"INSERT INTO temp.scoped_fts SELECT item_id,content FROM {fts} WHERE item_id IN (SELECT value FROM json_each(?))",(dump(list(eligible)),))
+            lexical=[(r["item_id"],float(r["score"])) for r in db.execute("SELECT item_id,bm25(scoped_fts) AS score FROM scoped_fts WHERE scoped_fts MATCH ? ORDER BY score,item_id LIMIT ?",(match,max(40,top_k*5)))]
             dense=[]
             q=np.asarray(query_vector,dtype=np.float32) if query_vector is not None else None
             if variant!="raw" and model and q is not None and q.ndim==1 and np.isfinite(q).all() and np.linalg.norm(q)>0:
@@ -610,23 +621,35 @@ class ContextStore:
                     "recency_score":recency if mode in AUTHORITY else 0,"final_ontorank_score":score}
             resolutions=[]
             if mode in AUTHORITY:
-                ranked.sort(key=lambda ident:(ident not in direct,-scores[ident],ident))
-                # For a matched learned concept, surface the current governed
-                # page ahead of the observation. Exact domain/concept identity
-                # is the contract; semantic conflict detection is not claimed.
+                # A directly retrieved observation is evidence that its concept
+                # is relevant. Transfer that relevance to the governed Page,
+                # rather than making the Page wait behind unrelated certified
+                # hits. Keep the observed snippet as provenance, not authority.
+                inherited=set()
                 for ident in list(ranked):
                     item=eligible[ident]
                     if item["status"]!="learned" or ident not in direct:continue
                     governed=[i for i,v in eligible.items() if v["domain_id"]==item["domain_id"] and v["concept_key"]==item["concept_key"] and v["kind"]=="page" and v["status"]=="certified"]
                     if not governed:continue
+                    inherited_relevance=details[ident]["normalized_relevance"]
                     for approved in sorted(governed):
+                        target=eligible[approved]
+                        # The transferred match uses the Page's own authority
+                        # bonuses, not the observation's votes or freshness.
+                        source_bonus={"modeled":0.07,"extracted":0.025,"feedback":0.0}[target["source_kind"]]
+                        inherited_score=inherited_relevance+0.18+source_bonus+(0.025 if target["assets"] else 0)
                         if approved not in ranked:
-                            ranked.insert(ranked.index(ident),approved)
-                            details[approved]={"authority_resolution":1,"final_ontorank_score":None}
-                        elif ranked.index(approved)>ranked.index(ident):
-                            ranked.remove(approved);ranked.insert(ranked.index(ident),approved)
-                        details[approved]["authority_resolution"]=1
+                            ranked.append(approved)
+                            details[approved]={"bm25_score":None,"vector_score":None,"rrf_score":0.0,"normalized_relevance":0.0,"graph_expansion":0}
+                        inherited.add(approved)
+                        detail=details[approved]
+                        detail["authority_resolution"]=1
+                        detail["authority_inherited_relevance"]=max(detail.get("authority_inherited_relevance",0),inherited_relevance)
+                        detail["authority_inherited_score"]=max(detail.get("authority_inherited_score",0),inherited_score)
+                        scores[approved]=max(scores.get(approved,0),inherited_score,scores[ident]+1e-6)
+                        detail["final_ontorank_score"]=scores[approved]
                     resolutions.append({"concept_key":item["concept_key"],"domain_id":item["domain_id"],"learned_id":ident,"governed_ids":sorted(governed)})
+                ranked.sort(key=lambda ident:(ident not in direct and ident not in inherited,-scores[ident],ident))
             # Preserve conflict visibility for certified definitions of one
             # concept within one domain; never silently choose by popularity.
             concepts={(eligible[i]["domain_id"],eligible[i]["concept_key"]) for i in ranked[:top_k]}

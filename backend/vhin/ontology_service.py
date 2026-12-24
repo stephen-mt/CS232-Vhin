@@ -111,6 +111,9 @@ def ontology_submit_feedback(session_id:str,turn_id:str,verdict:str,used_ids:lis
 @asynccontextmanager
 async def lifespan(app):
     seed()
+    if os.getenv("VHIN_BOOTSTRAP_DEMO","on")=="on":
+        from .demo import install
+        install(store,await asyncio.to_thread(manifest))
     # A process killed mid-job cannot leave work stuck forever.
     with store.connect(True) as db:
         db.execute("UPDATE documents SET status='queued',updated_at=? WHERE id IN (SELECT document_id FROM jobs WHERE status='running')",(now(),))

@@ -1,5 +1,7 @@
 """Build an actual deterministic analytical snapshot and optional PDF example."""
 import argparse
+import csv
+import tempfile
 import json
 from pathlib import Path
 import random
@@ -23,19 +25,64 @@ def profile(conn):
         tables[name]={"name":name,"row_count":n,"columns":cols}
     return tables
 
+def insert_rows(conn, table, rows):
+    # Bulk load avoids tens of thousands of INSERT round trips in image builds.
+    with tempfile.NamedTemporaryFile(mode="w",newline="",suffix=".csv") as f:
+        csv.writer(f).writerows(rows);f.flush()
+        conn.execute(f"COPY {table} FROM ? (FORMAT CSV, HEADER FALSE, NULL '')",[f.name])
+
 def seed(path):
     path.mkdir(parents=True,exist_ok=True)
     db=path/"snapshot.duckdb"
     if db.exists(): raise FileExistsError(f"Refusing to overwrite {db}")
     conn=duckdb.connect(str(db));r=random.Random(232)
-    conn.execute("CREATE TABLE sales(order_id INTEGER, order_date DATE, region VARCHAR, category VARCHAR, channel VARCHAR, status VARCHAR, net_amount BIGINT, cost BIGINT)")
-    rows=[]
-    for i in range(1,2201):
-        amount=r.randrange(100,5000)*1000
-        rows.append((i,date(2025,1,1)+timedelta(days=r.randrange(365)),r.choice(["South","Central","North"]),r.choice(["Home","Electronics","Fashion"]),r.choice(["Online","Store"]),r.choices(["completed","refunded","cancelled"],[90,6,4])[0],amount,int(amount*.68)))
-    conn.executemany("INSERT INTO sales VALUES (?,?,?,?,?,?,?,?)",rows)
+    # Deterministic relational fixture. All persons, orders, suppliers and
+    # policies are synthetic; no external data or network access is required.
+    conn.execute("BEGIN")
+    conn.execute("CREATE TABLE products(product_id INTEGER PRIMARY KEY, category VARCHAR, product_name VARCHAR, list_price BIGINT)")
+    products=[(i,("Home","Electronics","Fashion")[(i-1)%3],f"SKU-{i:04d}",r.randrange(100,5000)*1000) for i in range(1,241)]
+    insert_rows(conn,"products",products)
+    conn.execute("CREATE TABLE customers(customer_id INTEGER PRIMARY KEY, home_region VARCHAR, segment VARCHAR, joined_on DATE)")
+    customers=[(i,r.choice(["South","Central","North"]),r.choices(["Consumer","Small business","Enterprise"],[75,20,5])[0],date(2022,1,1)+timedelta(days=r.randrange(1095))) for i in range(1,2501)]
+    insert_rows(conn,"customers",customers)
+    conn.execute("CREATE TABLE sales(order_id INTEGER PRIMARY KEY, order_date DATE, region VARCHAR, category VARCHAR, channel VARCHAR, status VARCHAR, net_amount BIGINT, cost BIGINT, customer_id INTEGER, product_id INTEGER)")
+    conn.execute("CREATE TABLE fulfillment(order_id INTEGER PRIMARY KEY, carrier VARCHAR, promised_date DATE, delivered_date DATE, delivery_status VARCHAR, shipping_cost BIGINT)")
+    conn.execute("CREATE TABLE refund_events(refund_id INTEGER PRIMARY KEY, order_id INTEGER, refund_date DATE, refund_amount BIGINT, reason VARCHAR)")
+    orders=[];shipments=[];refunds=[]
+    for i in range(1,24001):
+        customer=r.choice(customers);product=r.choice(products)
+        day=date(2024,1,1)+timedelta(days=r.randrange(1065))
+        region=customer[1];channel=r.choices(["Online","Store"],[62,38])[0]
+        amount=product[3]*r.choices([1,2,3],[81,16,3])[0]
+        status=r.choices(["completed","refunded","cancelled"],[89,7,4])[0]
+        cost=round(amount*r.uniform(.57,.78))
+        orders.append((i,day,region,product[1],channel,status,amount,cost,customer[0],product[0]))
+        if status!="cancelled" and channel=="Online":
+            carrier=r.choice(["Swift","Lotus","Mekong"]);sla={"South":2,"Central":3,"North":4}[region]
+            delay=max(1,sla+r.choices([-2,-1,0,1,2,4],[10,30,40,10,7,3])[0]+(1 if carrier=="Mekong" else 0))
+            lost=r.random()<.012
+            shipments.append((i,carrier,day+timedelta(days=sla),None if lost else day+timedelta(days=delay),"lost" if lost else "delivered",r.randrange(18,82)*1000))
+        if status=="refunded":
+            parts=[amount] if r.random()<.66 else [amount//2,amount-amount//2]
+            for j,value in enumerate(parts):
+                refunds.append((len(refunds)+1,i,day+timedelta(days=7+j),value,r.choice(["Damaged","Changed mind","Wrong item"])))
+    insert_rows(conn,"sales",orders)
+    insert_rows(conn,"fulfillment",shipments)
+    insert_rows(conn,"refund_events",refunds)
+    conn.execute("CREATE TABLE finance_plan(month DATE, region VARCHAR, revenue_target BIGINT, PRIMARY KEY(month,region))")
+    # Independent synthetic planning assumptions, not a fixed multiplier of actual sales.
+    plan=[]
+    for month in range(35):
+        month_start=date(2024+month//12,month%12+1,1)
+        seasonal=1.15 if month_start.month in (11,12,1) else 1.0
+        for region in ("South","Central","North"):
+            plan.append((month_start,region,round(r.randrange(440,790)*1_000_000*seasonal*(1+month*.003))))
+    insert_rows(conn,"finance_plan",plan)
+    conn.execute("CREATE TABLE supplier_terms(product_id INTEGER PRIMARY KEY, supplier VARCHAR, rebate_bps INTEGER, contract_tier VARCHAR)")
+    insert_rows(conn,"supplier_terms",[(p[0],f"Supplier-{1+p[0]%17:02d}",r.randrange(100,750),r.choice(["Standard","Priority"])) for p in products])
+    conn.execute("COMMIT")
     tables=profile(conn);conn.close()
-    manifest={"snapshot_id":hashlib.sha256(db.read_bytes()).hexdigest()[:24],"last_updated_at":datetime.now(timezone.utc).isoformat(),"tables":tables}
+    manifest={"demo_version":"commerce-2026-v1","snapshot_id":hashlib.sha256(db.read_bytes()).hexdigest()[:24],"last_updated_at":datetime.now(timezone.utc).isoformat(),"tables":tables}
     (path/"manifest.json").write_text(json.dumps(manifest,indent=2))
     return manifest
 

@@ -83,3 +83,14 @@ def test_media_enrichment_is_not_in_text_baseline(store, monkeypatch):
     scope=Scope(domains=["finance"])
     assert store.search("scarlet",scope,"hybrid_text")["results"]==[]
     assert store.search("scarlet",scope,"multimodal_hybrid")["results"][0]["id"]==item["id"]
+
+
+def test_hidden_domains_cannot_influence_bm25_scores(store):
+    scope=Scope(domains=["finance"])
+    draft(store,title="Revenue",body="revenue after refunds",concept="a")
+    draft(store,title="Refunds",body="refunds refunds revenue",concept="b")
+    before=store.search("revenue refunds",scope,"hybrid_text")
+    for n in range(40):
+        draft(store,domain="hr",title="Revenue revenue",body="revenue "*20,concept="private"+str(n))
+    after=store.search("revenue refunds",scope,"hybrid_text")
+    assert [(x["id"],x["score_breakdown"]["bm25_score"]) for x in before["results"]]==[(x["id"],x["score_breakdown"]["bm25_score"]) for x in after["results"]]
