@@ -100,6 +100,7 @@
     "run_date": "2026-12-24"
   },
   "lexical": {
+    "run_date": "2026-12-24",
     "corpus_sha256": "7e0e4d863493661295731d892969c58da43e99cbeadc7ad5c2d125295f540ab3",
     "question_count": 50,
     "eligible_items": 25,
@@ -111,8 +112,8 @@
         "mrr_at_5": 0.16,
         "ndcg_at_5": 0.16,
         "hit_at_1": 0.16,
-        "p50_ms": 1.64,
-        "p95_ms": 3.08,
+        "p50_ms": 5.29,
+        "p95_ms": 10.75,
         "scope_violations": 0,
         "effective_modes": [
           "keyword_strict"
@@ -129,8 +130,8 @@
         "mrr_at_5": 0.7683,
         "ndcg_at_5": 0.7865,
         "hit_at_1": 0.72,
-        "p50_ms": 2.14,
-        "p95_ms": 3.94,
+        "p50_ms": 4.64,
+        "p95_ms": 9.87,
         "scope_violations": 0,
         "effective_modes": [
           "lexical_text"
@@ -147,8 +148,8 @@
         "mrr_at_5": 0.9273,
         "ndcg_at_5": 0.9456,
         "hit_at_1": 0.88,
-        "p50_ms": 2.16,
-        "p95_ms": 4.14,
+        "p50_ms": 4.83,
+        "p95_ms": 16.69,
         "scope_violations": 0,
         "effective_modes": [
           "lexical_media"
@@ -165,8 +166,8 @@
         "mrr_at_5": 0.7683,
         "ndcg_at_5": 0.7865,
         "hit_at_1": 0.72,
-        "p50_ms": 2.2,
-        "p95_ms": 4.24,
+        "p50_ms": 5.38,
+        "p95_ms": 9.79,
         "scope_violations": 0,
         "effective_modes": [
           "lexical_text_authority"
@@ -183,8 +184,8 @@
         "mrr_at_5": 0.9273,
         "ndcg_at_5": 0.9456,
         "hit_at_1": 0.88,
-        "p50_ms": 2.4,
-        "p95_ms": 4.85,
+        "p50_ms": 4.72,
+        "p95_ms": 11.81,
         "scope_violations": 0,
         "effective_modes": [
           "lexical_media_authority"
@@ -196,7 +197,6 @@
           "visual": 1.0
         }
       }
-    },
-    "run_date": "2026-12-24"
+    }
   }
 }

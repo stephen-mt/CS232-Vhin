@@ -1,0 +1,124 @@
+{
+  "snapshot_id": "f4bbd64befc95b80d3f9a5d5",
+  "demo_version": "commerce-2026-v1",
+  "rows": {
+    "customers": 2500,
+    "finance_plan": 105,
+    "fulfillment": 14336,
+    "products": 240,
+    "refund_events": 2232,
+    "sales": 24000,
+    "supplier_terms": 240
+  },
+  "cases": [
+    {
+      "case": "governed Page precedes matching learned observation",
+      "passed": true,
+      "detail": {
+        "baseline": [
+          "commerce-observed-otd",
+          "commerce-claims-b",
+          "commerce-claims-a",
+          "commerce-fulfillment-grain"
+        ],
+        "governed": [
+          "commerce-ontime",
+          "commerce-claims-b",
+          "commerce-observed-otd",
+          "commerce-claims-a",
+          "commerce-fulfillment-grain",
+          "commerce-shipping-cost"
+        ],
+        "modes": [
+          "lexical_media",
+          "lexical_media_authority"
+        ]
+      },
+      "elapsed_ms": 47
+    },
+    {
+      "case": "certified policy conflict surfaced",
+      "passed": true,
+      "detail": [
+        {
+          "domain_id": "retail-fulfillment",
+          "concept_key": "carrier-claim-window",
+          "item_ids": [
+            "commerce-claims-a",
+            "commerce-claims-b"
+          ]
+        }
+      ],
+      "elapsed_ms": 15
+    },
+    {
+      "case": "supplier context isolated by profile",
+      "passed": true,
+      "detail": {
+        "commerce": [],
+        "finance": [
+          "commerce-rebate"
+        ]
+      },
+      "elapsed_ms": 59
+    },
+    {
+      "case": "graph retrieval trace",
+      "passed": true,
+      "detail": {
+        "baseline": [
+          "commerce-ontime"
+        ],
+        "governed": [
+          "commerce-ontime",
+          "commerce-fulfillment-grain",
+          "commerce-lost"
+        ],
+        "expanded": [
+          "commerce-fulfillment-grain",
+          "commerce-lost"
+        ],
+        "note": "Expansion is query/model dependent; an empty list is a valid measured result."
+      },
+      "elapsed_ms": 31
+    },
+    {
+      "case": "certified on-time metric versus historical denominator",
+      "passed": true,
+      "detail": {
+        "certified_percent": 67.1285168952354,
+        "legacy_denominator_percent": 66.23883928571429
+      },
+      "elapsed_ms": 3631
+    },
+    {
+      "case": "refund fanout versus order-grain aggregation",
+      "passed": true,
+      "detail": {
+        "naive_join_vnd": 6790086000,
+        "order_grain_vnd": 5088522000,
+        "overstatement_percent": 33.44
+      },
+      "elapsed_ms": 1805
+    },
+    {
+      "case": "monthly plan grain versus raw join",
+      "passed": true,
+      "detail": {
+        "correct_budget_vnd": 70659376650,
+        "raw_join_budget_vnd": 14426634352350
+      },
+      "elapsed_ms": 2266
+    },
+    {
+      "case": "SQL scope blocks restricted supplier table",
+      "passed": true,
+      "detail": {
+        "detail": "Table outside agent scope: supplier_terms"
+      },
+      "elapsed_ms": 50
+    }
+  ],
+  "passed": 8,
+  "total": 8
+}

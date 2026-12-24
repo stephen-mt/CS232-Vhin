@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react'
-import {Download,Upload,FlaskConical,CheckCircle2} from 'lucide-react'
+import {Download,Upload,FlaskConical,CheckCircle2,Database} from 'lucide-react'
+import CommerceValidation from './CommerceValidation'
 
 type Scores={recall_at_5:number,mrr_at_5:number,ndcg_at_5:number,hit_at_1:number,p50_ms:number,p95_ms:number,scope_violations:number,effective_modes:string[],by_category:Record<string,number>}
 type Report={corpus_sha256:string,question_count:number,eligible_items:number,embedding_model:string|null,index_ms:number,summary:Record<string,Scores>,run_date?:string,records?:{question_id:string,query:string,mode:string,expected:string[],ranked_ids:string[],recall_at_5:number}[]}
@@ -11,15 +12,17 @@ function validate(v:any):v is Report{
  })
 }
 export default function Evaluation(){
+ const [commerce,setCommerce]=useState(false)
  const [reference,setReference]=useState<{dense:Report,lexical:Report}|null>(null),[selected,setSelected]=useState('dense'),[imported,setImported]=useState<Report|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[inspect,setInspect]=useState('all')
  useEffect(()=>{fetch('/evaluation-reference.json').then(r=>{if(!r.ok)throw Error('Reference report unavailable');return r.json()}).then(data=>{if(!validate(data.dense)||!validate(data.lexical))throw Error('Invalid reference report');setReference(data)}).catch(e=>setError(e.message)).finally(()=>setLoading(false))},[])
  const report=selected==='imported'?imported:reference?.[selected as 'dense'|'lexical']
  async function load(file:File){
   try{if(file.size>5*1024*1024)throw Error('Report exceeds 5 MiB');const parsed=JSON.parse(await file.text());const candidate=validate(parsed)?parsed:validate(parsed?.dense)?parsed.dense:null;if(!candidate)throw Error('Choose a Vhin evaluation JSON report');setImported(candidate);setSelected('imported');setError('')}catch(e:any){setError(e.message)}
  }
- return <div className="management evaluation"><div className="section-title"><div><h1>Retrieval evaluation</h1><p>Compare five retrieval modes on the same annotated corpus.</p></div><div className="row wrap"><a className="button-link" href="/evaluation-reference.json" download><Download size={15}/> Reference JSON</a><label className="primary upload"><Upload size={15}/> Import run<input type="file" accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f)load(f);e.target.value=''}}/></label></div></div>
+ if(commerce)return <CommerceValidation onBack={()=>setCommerce(false)}/>
+ return <div className="management evaluation"><div className="section-title"><div><h1>Retrieval evaluation</h1><p>Compare five retrieval modes on the same annotated corpus.</p></div><div className="row wrap"><button onClick={()=>setCommerce(true)}><Database size={15}/> Commerce validation</button><a className="button-link" href="/evaluation-reference.json" download><Download size={15}/> Reference JSON</a><label className="primary upload"><Upload size={15}/> Import run<input type="file" accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f)load(f);e.target.value=''}}/></label></div></div>
  {error&&<div className="error" role="alert">{error}</div>}{loading&&<div className="panel">Loading reference evaluation…</div>}
- <div className="row eval-selector">{[['dense','Real CPU embeddings'],['lexical','Lexical ablation'],...(imported?[['imported','Imported run']]:[])].map(([id,name])=><button className={selected===id?'chosen':''} key={id} onClick={()=>setSelected(id)}>{name}</button>)}</div>
+ <div className="row eval-selector">{[['dense','CPU embeddings · prior reference'],['lexical','Lexical ablation · current'],...(imported?[['imported','Imported run']]:[])].map(([id,name])=><button className={selected===id?'chosen':''} key={id} onClick={()=>setSelected(id)}>{name}</button>)}</div>
  {report&&<><div className="eval-metadata"><div><small>Questions</small><strong>{report.question_count}</strong></div><div><small>Eligible knowledge</small><strong>{report.eligible_items}</strong></div><div><small>Embedding provider</small><strong className="model-label">{report.embedding_model||'None · lexical only'}</strong></div><div><small>Scope violations</small><strong>{Object.values(report.summary).reduce((sum,s)=>sum+s.scope_violations,0)}</strong></div></div>
  <div className="management-grid eval-grid"><section className="panel"><h3><FlaskConical size={17}/> Recall@5</h3><div className="eval-bars">{Object.entries(labels).map(([id,label])=><div className="eval-bar" key={id}><div className="row"><span>{label}</span><strong>{percent(report.summary[id].recall_at_5)}</strong></div><div className="eval-track"><div style={{width:percent(report.summary[id].recall_at_5)}}/></div></div>)}</div><p className="muted">Relevant annotated knowledge found among the first five results.</p></section>
  <section className="panel"><h3><CheckCircle2 size={17}/> Evidence category recall</h3><div className="table-scroll"><table><thead><tr><th>Mode</th>{Object.keys(report.summary.keyword_strict.by_category).map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>{Object.entries(labels).map(([id,label])=><tr key={id}><td>{label}</td>{Object.keys(report.summary.keyword_strict.by_category).map(k=><td key={k}>{report.summary[id].by_category[k]===undefined?'—':percent(report.summary[id].by_category[k])}</td>)}</tr>)}</tbody></table></div><p className="muted">The synthetic visual annotations measure retrieval, not OCR or image understanding accuracy.</p></section></div>
