@@ -9,7 +9,7 @@ The [deployment diagram](../assets/deployment.svg) reflects the four running ser
 | Service | Responsibility | State |
 |---|---|---|
 | API :8000 | React delivery, native Gemini function loop, SSE, scope enforcement, certified metric compiler, result/CSV/chart validation | SQLite sessions, turns, public tool events, results; uploads RW and evidence RO |
-| Ontology MCP :8011 | Five Streamable HTTP tools, owner REST, version review, typed relations, source jobs, ranking and indexing | SQLite WAL, FTS5, vectors, source/evidence metadata, feedback, embedding cache |
+| Ontology MCP :8011 | Five Streamable HTTP tools, owner REST, version review, typed relations, source jobs, learning, ranking and indexing | SQLite WAL, FTS5, vectors, source/evidence metadata, feedback, embedding cache |
 | Ingest worker | Poll jobs, Docling layout/OCR, PyMuPDF/Pillow rasters and crops, optional Gemini crop summaries | Uploads RO, evidence/model cache RW; metadata committed via ontology REST |
 | DuckDB worker :8012 | sqlglot AST checks, isolated read-only SQL in killable subprocesses, snapshot manifest | Image-baked or read-only custom snapshot; no persistent write volume |
 
@@ -21,14 +21,14 @@ Only API publishes a loopback port. API and ontology join both app_net and exec_
 
 Domains contain versioned pages and extracted snippets with concept key, provenance, status, validity window, aliases, dataset links, and evidence. Domains are flat. Typed item-to-item relations include defined_by, computed_from, joins_to, supported_by, related_to and supersedes. These are local graph edges, not RDF/OWL axioms or inferred relationships.
 
-Knowledge enters through owner authoring, explicit agent draft proposals, and uploaded document extraction. Review certifies or rejects drafts. Superseding a certified definition deprecates its prior version atomically. If eligible certified pages share a concept key and domain, a conflict is returned for matching top results; this is not semantic contradiction detection across arbitrary text or domains. A validity filter is not a historical snapshot of the entire ontology.
+Knowledge enters through owner authoring, explicit agent draft proposals, uploaded document extraction, and model-driven learning from selected executed SQL or explicit user corrections. Review certifies or rejects drafts. Superseding a certified definition deprecates its prior version atomically. If eligible certified pages share a concept key and domain, a conflict is returned for matching top results; this is not semantic contradiction detection across arbitrary text or domains. A validity filter is not a historical snapshot of the entire ontology.
 
 ### Retrieval
 
 1. Normalize Unicode and identifiers; FTS5 BM25 over raw, text or media-enriched text.
 2. Optionally embed text using Gemini or FastEmbed; scan compatible vectors with exact NumPy cosine (minimum similarity 0.30). Model, variant, dimension and text hash are recorded.
 3. Fuse lexical and dense ranks by RRF, sum of 1/(60 + rank).
-4. In authority modes, diffuse query-seeded relevance over scoped certified edges using weighted, bidirectional Personalized PageRank (24 iterations, damping 0.72). Add a bounded set of direct graph neighbors after direct retrieval candidates.
+4. In authority modes, blend normalized RRF with inverse square-root direct rank to preserve stronger candidate relevance, then diffuse query-seeded relevance over scoped certified edges using weighted, bidirectional Personalized PageRank (24 iterations, damping 0.72). Add a bounded set of direct graph neighbors after direct retrieval candidates.
 5. In authority modes, apply bounded status, modeled/extracted source, linked-asset, positive feedback, graph and recency boosts. Return score breakdown, vector coverage, effective mode and conflicts.
 
 | Mode | Candidate evidence | Authority + graph |
@@ -39,19 +39,19 @@ Knowledge enters through owner authoring, explicit agent draft proposals, and up
 | hybrid_authority | Text, lexical + optional dense | Yes |
 | multimodal_ontorank | Media-enriched text, lexical + optional dense | Yes |
 
-The media variants index textual representations, not pixels or joint image/text embeddings. Missing vectors yield explicit lexical fallback. Certified status and modeled-source bonuses do not guarantee unconditional precedence over a more relevant direct result. This independent OntoRank-lite is not the proprietary Databricks ranking algorithm; weights and threshold are uncalibrated beyond local tests. Current corpus cap: 10,000 knowledge items.
+The media variants index textual representations, not pixels or joint image/text embeddings. Missing vectors yield explicit lexical fallback. Certified status and modeled-source bonuses do not guarantee unconditional precedence over a more relevant direct result. This independent OntoRank-lite is not the proprietary Databricks ranking algorithm; weights and threshold are tuned on a small development corpus; no independent validation or managed parity is established. Current corpus cap: 10,000 knowledge items.
 
 ### Agent and shared knowledge
 
 An immutable-in-use agent profile binds domain/dataset allowlists, tool names and retrieval mode to a session. The provider selects functions directly; there is no keyword router. The loop is bounded to nine steps/180 seconds; it receives up to eight completed question/answer pairs and six recent result summaries, and can inspect a saved result by ID within the same session.
 
-The real internal MCP exposes ontology_search, ontology_get_asset_info, ontology_list_domains, ontology_create_page and ontology_submit_feedback. Their names correspond to the managed concepts, but schemas, permissions and behavior are Vhin-specific. The native agent can search, inspect and explicitly propose a draft. Feedback is submitted via the workspace/API after a turn, de-duplicated per turn; positive citations contribute a small ranking boost. Corrections are stored, not converted automatically into knowledge. There is no automatic feedback learner or cross-session memory summarizer.
+The real internal MCP exposes ontology_search, ontology_get_asset_info, ontology_list_domains, ontology_create_page and ontology_submit_feedback. Their names correspond to the managed concepts, but schemas, permissions and behavior are Vhin-specific. The native agent can search, inspect and explicitly propose a draft. Feedback is submitted via the workspace/API after a turn, de-duplicated per turn; positive citations contribute a small ranking boost. Corrections can be stored as feedback or submitted for model-driven extraction. The owner can select a saved, scoped executed SQL artifact or corrected completed turn and request up to four structured proposals from Gemini. SQL learning sends the executed statement, dataset names and snapshot ID provenance, not result rows; feedback supplies only the explicit correction. Exact supporting quotations must exist in the source; semantic entailment is still reviewed by the owner. A SHA-256 of source content, kind, scope and snapshot provides transactional idempotency; identical normalized definitions in the same domain/asset scope are skipped. Original source and quote remain inspectable. New source versions do not silently invalidate existing certified knowledge. Drafts remain invisible to normal retrieval until separately certified. There is no unattended background query mining, fuzzy semantic deduplication or cross-session memory summarizer.
 
 Certified metrics are deployment YAML with one base table, trusted SQL expression, allowed dimensions/filters and a date column. The worker also accepts scoped read-only SELECT through its AST/function allowlist. Result caps are 500 rows / 512 KB and a model result preview has at most 15 rows. Charts require actual columns. Structured final output validates retrieved citation IDs and executed/inspected result IDs, but does not prove claim entailment; an unstructured provider answer can have no citations.
 
 ### Evidence
 
-Uploaded PDF/PNG/JPEG files (20 MiB) generate source-positioned evidence via Docling, PyMuPDF and Pillow. Original page images, table Markdown/HTML and available crops are persisted; optional crop vision produces text summaries. Nonempty extracted elements become drafts, not automatic authoritative business rules. Failed jobs can be retried. Content-hash deduplication is not version-aware source refresh/deletion; stale derived knowledge must be reviewed manually.
+Uploaded PDF/PNG/JPEG files (20 MiB) generate source-positioned evidence via Docling, PyMuPDF and Pillow. Original page images, table Markdown/HTML and available crops are persisted; optional crop vision produces text summaries. Nonempty extracted elements become drafts, not automatic authoritative business rules. New ingestion keeps flat cell/raw text in the text baseline and preserves table Markdown and vision summaries in the media representation. Previously created knowledge is not rewritten automatically; manually review/re-ingest old content if a strict ablation is needed. Failed jobs can be retried. Content-hash deduplication is not version-aware source refresh/deletion; stale derived knowledge must be reviewed manually.
 
 ## Deliberate limits
 

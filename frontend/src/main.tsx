@@ -28,7 +28,7 @@ function Chart({spec}:{spec:Row}){
 }
 function Evidence({id}:{id:string}){
  const [e,setE]=useState<Row|null>(null),[err,setErr]=useState('')
- useEffect(()=>{setE(null);setErr('');api('/evidence/'+id).then(setE).catch(x=>setErr(x.message))},[id])
+ useEffect(()=>{let active=true;setE(null);setErr('');api('/evidence/'+id).then(value=>{if(active)setE(value)}).catch(x=>{if(active)setErr(x.message)});return()=>{active=false}},[id])
  if(err)return <div className="error">{err}</div>;if(!e)return <div className="muted">Loading evidence…</div>
  const [x0,y0,x1,y1]=e.bbox
  return <div className="evidence"><div className="eyebrow">{e.filename} · Page {e.page_num}</div><div className="pageimg"><img src={'/api/evidence/'+id+'/image/page'} alt={'Source page '+e.page_num}/><div className="bounding" style={{left:(x0*100)+'%',top:(y0*100)+'%',width:((x1-x0)*100)+'%',height:((y1-y0)*100)+'%'}}/></div>{e.crop_image_path&&<img className="crop" src={'/api/evidence/'+id+'/image/crop'} alt="Extracted evidence crop"/>}<small>{e.element_type} · {e.vision_enriched?'Vision enriched':'Original extraction'}</small><pre>{e.table_markdown||e.summary||e.raw_text}</pre></div>

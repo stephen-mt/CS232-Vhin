@@ -5,7 +5,7 @@ digraph Context {
  subgraph cluster_curate {
    label=<<B>1 · Curate shared business knowledge</B>>;labeljust=l;labelloc=t;style="rounded,filled";color="#C7DFD7";fillcolor="#F7FBF9";margin=15;
    authored [label=<<B>Owner authors pages</B><BR/><FONT POINT-SIZE="9">Definitions · aliases · assets</FONT>>];
-   agentdraft [label=<<B>Agent proposes page</B><BR/><FONT POINT-SIZE="9">On explicit request</FONT>>];
+   agentdraft [label=<<B>Agent / source learner</B><BR/><FONT POINT-SIZE="9">Explicit draft · executed SQL · correction<BR/>Exact source quote and fingerprint</FONT>>];
    extracted [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4"><TR><TD><IMG SRC="assets/icons/docling.svg"/></TD><TD ALIGN="LEFT"><B>Document ingestion</B><BR/><FONT POINT-SIZE="9">Text · tables · crop summaries</FONT></TD></TR></TABLE>>];
    drafts [label=<<B>Draft knowledge</B><BR/><FONT POINT-SIZE="9">Provenance · versions · evidence links</FONT>>,fillcolor="#FFF9E4",color="#D4C178"];
    review [label=<<B>Owner review</B><BR/><FONT POINT-SIZE="9">Certify / reject / supersede / deprecate</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
@@ -25,7 +25,7 @@ digraph Context {
    lexical [label=<<B>Lexical · BM25</B><BR/><FONT POINT-SIZE="9">Raw/text/media representations</FONT>>];
    dense [label=<<B>Dense · exact cosine</B><BR/><FONT POINT-SIZE="9">Optional text vectors, threshold 0.30</FONT>>];
    fusion [label=<<B>Reciprocal rank fusion</B><BR/><FONT POINT-SIZE="9">Σ 1/(60 + rank)</FONT>>];
-   authority [label=<<B>Authority modes</B><BR/><FONT POINT-SIZE="9">Personalized PageRank + bounded boosts<BR/>Constrained neighbor expansion</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
+   authority [label=<<B>Authority modes</B><BR/><FONT POINT-SIZE="9">Rank discount · Personalized PageRank<BR/>Bounded authority boosts<BR/>Constrained neighbor expansion</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
    results [label=<<B>Ranked knowledge + conflicts</B><BR/><FONT POINT-SIZE="9">Scores · vector coverage · effective mode<BR/>Evidence and asset IDs</FONT>>];
    {rank=same;query;scope;}
    {rank=same;lexical;dense;}

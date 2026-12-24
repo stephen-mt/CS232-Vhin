@@ -1,6 +1,6 @@
 # Deployment
 
-Follow the [README](../README.md). Dependencies are locked; Torch/TorchVision use CPU wheels. Ingestion may fetch Docling/OCR models on its first job and local embeddings may fetch model weights on first index. Allow several GB of disk and enough RAM for CPU ingestion (the Compose ingest service has a 4 GiB limit). Full Compose boot is a target-host validation task.
+Follow the [README](../README.md). Dependencies are locked; Torch/TorchVision use CPU wheels. Ingestion may fetch Docling/OCR models on its first job and local embeddings may fetch model weights on first index. Allow several GB of disk and enough RAM for CPU ingestion (the Compose ingest service has a 4 GiB limit). Full Compose boot is a target-host validation task. Run the smoke command from README after services report ready.
 
 | Setting | Purpose |
 |---|---|
@@ -44,9 +44,10 @@ V1 data is untouched; no automatic conversion. Back up volumes while services ar
 
     uv sync --locked --extra ingest --extra local-embedding
     uv run --locked pytest -q
+    PYTHONPATH=backend uv run --locked python evaluation/run.py --output data/evaluation.json
     python assets/render-diagram.py
     cd frontend
     npm ci
     npm run build
 
-Graphviz (dot) generates the SVGs from their DOT sources; the renderer embeds the existing tool icons. Vite proxies /api to port 8000. For separate local processes override VHIN_WAREHOUSE_URL, VHIN_ONTOLOGY_URL and state paths. A trusted MCP client can attach inside the network with explicit scope; Vhin does not implement the managed OAuth/service-principal contract.
+The same benchmark is included in the ontology container and writes to an explicitly chosen path. Select --dense only with a configured embedding provider; it fails on unavailable vectors instead of returning a mislabeled dense result. Graphviz (dot) generates the SVGs from their DOT sources; the renderer embeds the existing tool icons. Vite proxies /api to port 8000. For separate local processes override VHIN_WAREHOUSE_URL, VHIN_ONTOLOGY_URL and state paths. A trusted MCP client can attach inside the network with explicit scope; Vhin does not implement the managed OAuth/service-principal contract.

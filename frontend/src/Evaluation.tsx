@@ -15,7 +15,7 @@ export default function Evaluation(){
  useEffect(()=>{fetch('/evaluation-reference.json').then(r=>{if(!r.ok)throw Error('Reference report unavailable');return r.json()}).then(data=>{if(!validate(data.dense)||!validate(data.lexical))throw Error('Invalid reference report');setReference(data)}).catch(e=>setError(e.message)).finally(()=>setLoading(false))},[])
  const report=selected==='imported'?imported:reference?.[selected as 'dense'|'lexical']
  async function load(file:File){
-  try{if(file.size>5*1024*1024)throw Error('Report exceeds 5 MiB');const parsed=JSON.parse(await file.text());if(!validate(parsed))throw Error('Choose a Vhin evaluation JSON report');setImported(parsed);setSelected('imported');setError('')}catch(e:any){setError(e.message)}
+  try{if(file.size>5*1024*1024)throw Error('Report exceeds 5 MiB');const parsed=JSON.parse(await file.text());const candidate=validate(parsed)?parsed:validate(parsed?.dense)?parsed.dense:null;if(!candidate)throw Error('Choose a Vhin evaluation JSON report');setImported(candidate);setSelected('imported');setError('')}catch(e:any){setError(e.message)}
  }
  return <div className="management evaluation"><div className="section-title"><div><h1>Retrieval evaluation</h1><p>Compare five retrieval modes on the same annotated corpus.</p></div><div className="row wrap"><a className="button-link" href="/evaluation-reference.json" download><Download size={15}/> Reference JSON</a><label className="primary upload"><Upload size={15}/> Import run<input type="file" accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f)load(f);e.target.value=''}}/></label></div></div>
  {error&&<div className="error" role="alert">{error}</div>}{loading&&<div className="panel">Loading reference evaluation…</div>}

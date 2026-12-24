@@ -3,16 +3,17 @@ import argparse
 import hashlib
 import json
 import math
-import os
+from datetime import datetime, timezone
 from pathlib import Path
 import statistics
+import sys
 import tempfile
 import time
 
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parent / "backend"))
 from vhin.context import ContextStore, KnowledgeDraft, Scope, dump
 from vhin.provider import embed, embedding_model
-
-ROOT = Path(__file__).resolve().parent
 MODES = ("keyword_strict", "hybrid_text", "multimodal_hybrid", "hybrid_authority", "multimodal_ontorank")
 SCOPE = Scope(domains=["retail"], datasets=["sales"])
 
@@ -82,7 +83,7 @@ def run(corpus, dense=False):
             summary[mode]={k:round(statistics.mean(r[k] for r in rows),4) for k in ("recall_at_5","mrr_at_5","ndcg_at_5","hit_at_1")}
             durations=sorted(r["latency_ms"] for r in rows)
             summary[mode].update(p50_ms=round(statistics.median(durations),2),p95_ms=round(durations[math.ceil(.95*len(durations))-1],2),scope_violations=sum(r["scope_violations"] for r in rows),effective_modes=sorted({r["effective_mode"] for r in rows}),by_category={cat:round(statistics.mean(r["recall_at_5"] for r in rows if r["category"]==cat),4) for cat in sorted({r["category"] for r in rows})})
-        return {"corpus_sha256":hashlib.sha256((ROOT/"corpus.json").read_bytes()).hexdigest(),"question_count":len(records)//len(MODES),"eligible_items":len(corpus["items"]),"embedding_model":model,"index_ms":round(index_ms,2),"summary":summary,"records":records}
+        return {"run_date":datetime.now(timezone.utc).date().isoformat(),"corpus_sha256":hashlib.sha256((ROOT/"corpus.json").read_bytes()).hexdigest(),"question_count":len(records)//len(MODES),"eligible_items":len(corpus["items"]),"embedding_model":model,"index_ms":round(index_ms,2),"summary":summary,"records":records}
 
 
 def main():

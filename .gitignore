@@ -24,3 +24,5 @@ coverage/
 
 /data/
 /frontend/node_modules
+
+/evaluation-run.json

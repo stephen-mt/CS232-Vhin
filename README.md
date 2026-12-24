@@ -45,10 +45,28 @@ With automatic indexing off, use **Ontology → Index embeddings**. Repeat for l
 - **Ontology:** browse definitions, inspect ranking and typed relations, review a draft or supersede an existing version.
 - **Documents:** upload PDF, PNG or JPEG; inspect the source page, table or crop, then review extracted draft knowledge.
 - **Agents:** choose a domain, datasets, tools and retrieval mode. Conversations retain their profile and executed artifacts.
+- **Learn:** after running a query, select **Propose knowledge** to extract source-linked drafts using the configured chat model. Corrections in conversations can also become draft proposals. Review and certify them in Ontology; repeated sources are deduplicated.
+- **Evaluation:** inspect measured retrieval results, compare modes and import a fresh benchmark report.
 
-Generate a sample document:
+Generate a sample document with text, a table and a vector chart:
 
-    python3 scripts/generate_demo_pdf.py data/retail-policy.pdf
+    python3 scripts/generate_demo_pdf.py data/retail-policy.pdf --visual
+
+### Validate the demo and reproduce the evaluation
+
+The smoke check uses the public local API and real DuckDB/MCP services. It creates demo conversations and optionally uploads the generated synthetic document:
+
+    python3 scripts/smoke.py
+    python3 scripts/smoke.py --document data/retail-policy.pdf
+
+Add `--index` to test real configured embeddings. With a configured Gemini model, add `--chat` to validate a real tool-using model turn, or `--learn` to test live draft extraction. These options send source data to your model and may consume quota.
+
+Run the 50-question retrieval benchmark inside the ontology container (isolated synthetic corpus, no workspace data changes):
+
+    docker compose exec ontology-mcp python evaluation/run.py --output /tmp/evaluation.json
+    docker compose cp ontology-mcp:/tmp/evaluation.json ./evaluation-run.json
+
+Add `--dense` to require real configured embeddings. For a free CPU run, use the local_cpu settings above. The dense run fails rather than silently replacing embeddings with lexical search. Import the JSON into **Evaluation → Import run**.
 
 ### Update and troubleshoot
 
