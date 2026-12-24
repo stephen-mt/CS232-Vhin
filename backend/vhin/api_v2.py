@@ -67,7 +67,7 @@ def scope(p):return {"domains":p["domains"],"datasets":p["datasets"]}
 def profile_for(s):return state.profile(state.session(s)["profile_id"])
 
 def model_item(item):
-    v={k:item[k] for k in ("id","title","domain_id","kind","status","concept_key","version","body","assets","score_breakdown","edges","source_ref") if k in item}
+    v={k:item[k] for k in ("id","title","domain_id","kind","status","concept_key","version","body","assets","score_breakdown","edges","source_ref","source_version","source_kind") if k in item}
     v["body"]=v.get("body","")[:4500]
     v["evidence"]=[{k:e.get(k) for k in ("id","filename","page_num","element_type","bbox","summary","table_markdown","vision_enriched")} | {"table_markdown":(e.get("table_markdown") or "")[:2000],"summary":(e.get("summary") or "")[:1200]} for e in item.get("evidence",[])[:6]]
     return v

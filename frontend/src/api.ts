@@ -7,8 +7,9 @@ export async function stream(path:string,question:string,onEvent:(type:string,da
   const r=await fetch('/api'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question}),signal})
   if(!r.ok){const j=await r.json();throw new Error(j.detail||r.statusText)}
   if(!r.body)throw new Error('No event stream')
-  const reader=r.body.getReader(),decoder=new TextDecoder();let buf=''
+  const reader=r.body.getReader(),decoder=new TextDecoder();let buf='',terminal=false
   while(true){const {done,value}=await reader.read();if(done)break;buf+=decoder.decode(value,{stream:true});let end:number
-    while((end=buf.indexOf('\n\n'))>=0){const raw=buf.slice(0,end);buf=buf.slice(end+2);const type=raw.split('\n').find(x=>x.startsWith('event: '))?.slice(7);const data=raw.split('\n').find(x=>x.startsWith('data: '))?.slice(6);if(type&&data)onEvent(type,JSON.parse(data))}
+    while((end=buf.indexOf('\n\n'))>=0){const raw=buf.slice(0,end);buf=buf.slice(end+2);const type=raw.split('\n').find(x=>x.startsWith('event: '))?.slice(7);const data=raw.split('\n').find(x=>x.startsWith('data: '))?.slice(6);if(type&&data){if(type==='final'||type==='error')terminal=true;onEvent(type,JSON.parse(data))}}
   }
+  if(!terminal)throw new Error('Agent stream ended before a final response. Check service logs.')
 }

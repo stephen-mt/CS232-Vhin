@@ -34,3 +34,22 @@ def test_learner_rejects_unquoted_claim_atomically(store):
         learn(store,src,lambda _:Extraction(proposals=[Candidate(title="Fake",concept_key="fake",body="Fabricated policy",quote="not in source")]))
     assert not store.list_items()
     with store.connect() as db:assert not db.execute("SELECT * FROM learned_sources").fetchall()
+
+@pytest.mark.asyncio
+async def test_learning_api_uses_scoped_saved_artifact_not_user_sql(tmp_path, monkeypatch):
+    from vhin import api_v2
+    from vhin.workspace import Workspace
+    w=Workspace(tmp_path/"workspace.db");a=w.new_session("retail");b=w.new_session("retail")
+    r=w.save_result(a["id"],{"sql":"SELECT count(*) FROM sales","snapshot_id":"test","tables":["sales"],"rows":[["private rows are not sent"]]})
+    monkeypatch.setattr(api_v2,"state",w)
+    async def send(method,base,path,data=None,timeout=25):
+        assert path=="/internal/learn"
+        assert data["source_ref"]==f"session:{a['id']}/result:{r['id']}"
+        assert data["text"]==r["sql"] and data["assets"]==["sales"]
+        assert "private rows" not in str(data)
+        return {"duplicate":False,"items":[]}
+    monkeypatch.setattr(api_v2,"request",send)
+    q=api_v2.LearnRequest(domain_id="retail",result_id=r["id"])
+    assert (await api_v2.learn(a["id"],q))["items"]==[]
+    with pytest.raises(KeyError):await api_v2.learn(b["id"],q)
+    with pytest.raises(ValueError):await api_v2.learn(a["id"],q.model_copy(update={"domain_id":"private"}))
