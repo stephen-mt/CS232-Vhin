@@ -1,0 +1,61 @@
+"""Regression: certified execution provenance must survive model citation omission."""
+import json
+import httpx
+import pytest
+from vhin import api_v2
+from vhin.workspace import Workspace
+
+
+@pytest.mark.asyncio
+async def test_metric_provenance_persisted_and_attached_to_selected_result(tmp_path,monkeypatch):
+    workspace=Workspace(tmp_path/"sessions.db")
+    session=workspace.new_session("retail")["id"]
+    monkeypatch.setattr(api_v2,"state",workspace)
+    monkeypatch.setattr(api_v2,"model_config",lambda:{"chat":True})
+    page={"id":"retail-revenue-v2","title":"Certified revenue","status":"certified","body":"Sum of completed net amount","version":2}
+    async def ontology(name,args):
+        assert name=="ontology_get_asset_info" and args["asset_name_or_id"]==page["id"]
+        return page
+    async def warehouse(method,base,path,data,timeout=25):
+        assert path=="/execute" and data["allowed"]==["sales"]
+        return {"columns":["region","net_revenue"],"rows":[["North",123]],"row_count":1,
+                "truncated":False,"sanity_warnings":[],"snapshot_id":"snapshot","sql":data["sql"]}
+    monkeypatch.setattr(api_v2,"mcp_call",ontology)
+    monkeypatch.setattr(api_v2,"request",warehouse)
+    recorded={}
+    async def fake_agent(profile,history,question,dispatch,emit,artifacts=None):
+        if question=="Inspect saved metric":
+            tool=await dispatch("inspect_result",{"result_id":recorded["metric"]})
+        elif question=="Raw SQL":
+            tool=await dispatch("execute_sql",{"sql":"SELECT 123"})
+            assert "metric_provenance" not in tool
+            return await dispatch("finish_analysis",{"answer":"Raw result","result_id":tool["id"]})
+        else:
+            tool=await dispatch("execute_metric",{"metric_id":"net_revenue","dimensions":["region"]})
+            recorded["metric"]=tool["id"]
+        assert tool["metric_provenance"]["definition_at_execution"]["id"]==page["id"]
+        assert tool["metric_provenance"]["metric_id"]=="net_revenue"
+        # Arbitrary citations remain prohibited; the intrinsic execution source
+        # is attached by the backend even if Gemini leaves knowledge_ids empty.
+        with pytest.raises(ValueError,match="Citation ID not retrieved"):
+            await dispatch("finish_analysis",{"answer":"Forged","result_id":tool["id"],"knowledge_ids":["invented"]})
+        return await dispatch("finish_analysis",{"answer":"Result","result_id":tool["id"],"knowledge_ids":[]})
+    monkeypatch.setattr(api_v2,"run_agent",fake_agent)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api_v2.app),base_url="http://test") as client:
+        async def turn(question):
+            response=await client.post(f"/api/sessions/{session}/messages",json={"question":question})
+            assert response.status_code==200,response.text
+            frames=response.text.split("\n\n")
+            errors=[f for f in frames if f.startswith("event: error")]
+            assert not errors,errors
+            return next(json.loads(f.split("data: ",1)[1]) for f in frames if f.startswith("event: final"))
+        initial=await turn("Metric")
+        assert [i["id"] for i in initial["knowledge"]]==[page["id"]]
+        saved=(await client.get(f"/api/sessions/{session}/results/{recorded['metric']}")).json()
+        assert saved["metric_provenance"]["definition_at_execution"]["version"]==2
+        inspected=await turn("Inspect saved metric")
+        assert inspected["result_id"]==recorded["metric"]
+        assert [i["id"] for i in inspected["knowledge"]]==[page["id"]]
+        raw=await turn("Raw SQL")
+        assert raw["knowledge"]==[]

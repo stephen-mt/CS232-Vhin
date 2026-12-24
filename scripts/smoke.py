@@ -98,7 +98,12 @@ def main():
         assert final and final.get("result_id"),"Agent did not attach an executed result"
         actual=call(f"/sessions/{s}/results/{final['result_id']}")
         assert {row[0]:row[1] for row in actual["rows"]}==expected
-        assert any(i["id"]=="retail-revenue-v2" for i in final["knowledge"]),"Expected certified definition citation"
+        called=[t.get("name") for t in final.get("trace",[]) if t.get("type")=="tool"]
+        provenance=actual.get("metric_provenance") or {}
+        assert provenance.get("metric_id")=="net_revenue",f"Expected actual certified metric execution; tools={called}; result_id={final['result_id']}"
+        assert provenance["definition_at_execution"]["id"]=="retail-revenue-v2","Unexpected certified metric definition"
+        ids=[i["id"] for i in final["knowledge"]]
+        assert "retail-revenue-v2" in ids,f"Expected certified definition citation; cited={ids}; tools={called}"
         print("PASS live model, executed result correctness and expected citation ID (not semantic answer evaluation)",flush=True)
     print("Smoke complete. Demo sessions and optional document/drafts are retained.",flush=True)
 

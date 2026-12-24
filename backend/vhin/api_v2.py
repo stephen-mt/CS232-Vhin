@@ -71,9 +71,10 @@ def model_item(item):
     v["body"]=v.get("body","")[:4500]
     v["evidence"]=[{k:e.get(k) for k in ("id","filename","page_num","element_type","bbox","summary","table_markdown","vision_enriched")} | {"table_markdown":(e.get("table_markdown") or "")[:2000],"summary":(e.get("summary") or "")[:1200]} for e in item.get("evidence",[])[:6]]
     return v
-async def run_sql(s,p,sql,params=None):
+async def run_sql(s,p,sql,params=None,metric_provenance=None):
     r=await request("POST",WH,"/execute",{"sql":sql,"allowed":p["datasets"],"params":params or []})
     if "error" in r:raise ValueError(r["error"])
+    if metric_provenance is not None:r["metric_provenance"]=metric_provenance
     return state.save_result(s,r)
 async def run_metric(s,p,q):
     m=definitions().get(q.metric_id)
@@ -81,7 +82,10 @@ async def run_metric(s,p,q):
     item=await mcp_call("ontology_get_asset_info",{"asset_name_or_id":m["ontology_page_id"],"scope":scope(p)})
     if item.get("status")!="certified":raise ValueError("Metric definition is not currently certified")
     sql,params=compile_metric(m,q,p["datasets"])
-    r=await run_sql(s,p,sql,params)
+    # Bind the exact definition actually checked by the metric compiler to
+    # the saved result, not a model-selected or subsequently retrieved page.
+    provenance={"metric_id":q.metric_id,"definition_at_execution":model_item(item)}
+    r=await run_sql(s,p,sql,params,metric_provenance=provenance)
     return r,item
 
 @app.get("/api/health")
@@ -161,6 +165,13 @@ async def message(s:str,q:Message):
     def register(item):
         if item.get("id"):retrieved[item["id"]]=model_item(item)
         for e in item.get("evidence",[]):evidence[e["id"]]=e
+    def result_preview(r):
+        provenance=r.get("metric_provenance")
+        if provenance:register(provenance["definition_at_execution"])
+        preview={k:r[k] for k in ("id","columns","row_count","truncated","sanity_warnings","snapshot_id","sql")}
+        preview.update(rows=r["rows"][:15],preview_only=len(r["rows"])>15)
+        if provenance:preview["metric_provenance"]=provenance
+        return preview
     async def dispatch(name,args):
         if name=="finish_analysis":
             answer=args.get("answer")
@@ -169,6 +180,13 @@ async def message(s:str,q:Message):
             if not set(ids).issubset(retrieved) or not set(ev).issubset(evidence):raise ValueError("Citation ID not retrieved in this turn")
             r=args.get("result_id")
             if r and r not in results:raise ValueError("Result was not executed in this turn")
+            # A selected certified metric result always carries its actual
+            # execution provenance, even if the model omits knowledge_ids.
+            # Do not infer definitions from SQL, aliases or search candidates.
+            if r and (provenance:=results[r].get("metric_provenance")):
+                definition=provenance["definition_at_execution"]
+                if definition["id"] not in ids:ids.append(definition["id"])
+                retrieved[definition["id"]]=definition
             spec=None
             if r and args.get("chart_kind"):
                 spec=chart(results[r],ChartRequest(result_id=r,kind=args["chart_kind"],x=args.get("x"),y=args.get("y")))
@@ -177,7 +195,7 @@ async def message(s:str,q:Message):
             return await mcp_call(name,{"draft":args,"scope":scope(p)})
         if name=="inspect_result":
             r=state.result(s,args["result_id"]);results[r["id"]]=r
-            return {k:r[k] for k in ("id","columns","row_count","truncated","sanity_warnings","snapshot_id","sql")} | {"rows":r["rows"][:15],"preview_only":len(r["rows"])>15}
+            return result_preview(r)
         if name in ("ontology_search","ontology_get_asset_info","ontology_list_domains"):
             params=args|{"scope":scope(p)}
             if name=="ontology_search":params|={"mode":p["mode"],"top_k":5}
@@ -189,13 +207,13 @@ async def message(s:str,q:Message):
             return value
         try:
             if name=="execute_metric":
-                r,item=await run_metric(s,p,MetricQuery(**args));register(item)
+                r,_=await run_metric(s,p,MetricQuery(**args))
             elif name=="execute_sql":r=await run_sql(s,p,args["sql"])
             else:raise ValueError("Unsupported tool")
         except HTTPException as e:raise ValueError(str(e.detail)) from e
         results[r["id"]]=r
         await emit("result",{"result_id":r["id"],"row_count":r["row_count"]})
-        return {k:r[k] for k in ("id","columns","row_count","truncated","sanity_warnings","snapshot_id","sql")} | {"rows":r["rows"][:15],"preview_only":len(r["rows"])>15}
+        return result_preview(r)
     async def work():
         try:
             data=await asyncio.wait_for(run_agent(p,history,q.question,dispatch,emit,artifacts=state.results(s)[:6]),timeout=180)
