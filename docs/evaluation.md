@@ -1,24 +1,83 @@
-# Validation and evaluation
+# Validation and managed-ontology comparison
 
-## Tested
+## Verified local behavior
 
-- Locked CPU dependencies installed, including Docling, PyMuPDF and FastEmbed. Real BAAI/bge-small-en-v1.5 model downloaded and embedded query/doc texts (384 dimensions): relevant toy-pair cosine 0.854 vs unrelated 0.301; not a benchmark. Indexed eight real text/media vectors for the four active demo definitions; scoped hybrid search returned vector coverage of four and the current net-revenue policy first.
-- 23 tests passed in the final suite. SQLite retrieval tests: scope-before-top-K, version review, conflicts, exact cosine with controlled vectors, feedback, graph expansion and stale embedding protection.
-- DuckDB tests: actual spawned read-only SQL, CTE, bounded result, timeout, external function denial, parameterized certified metrics.
-- Native Gemini function-loop tests use SDK-shaped injected responses, not live inference. Session isolation and normalized geometry tested.
-- Real local API → FastMCP Streamable HTTP → DuckDB worker returned three regional revenue totals, SQL and the certified definition.
-- Real four-process local integration: API multipart upload → job claim → CPU Docling/PyMuPDF conversion of a two-page digital PDF (cached models, OCR off) → four persisted draft snippets and positioned elements including table crop/HTML/Markdown → HTTP PNG delivery. The document reached ready.
-- TypeScript/Vite production build passed; the API served the built HTML. Offline CSV snapshot import and manifest profiling passed. Compose YAML parsed. No Docker daemon was available for a full container build; Chromium executable was missing for browser smoke.
+- 23 automated tests passed (rerun 2026-12-24): scoped retrieval, versions/conflicts, exact vector similarity, feedback, graph expansion, stale embedding protection, DuckDB timeout and AST controls, parameterized metrics, injected Gemini SDK-shaped function responses, geometry, session and chart validation.
+- Real FastEmbed BAAI/bge-small-en-v1.5 model: 384-dimensional vectors, toy relevant-pair cosine 0.854 vs unrelated 0.301. Eight real text/media vectors covered four active demo definitions; current revenue policy ranked first. This is a capability check, not an accuracy benchmark.
+- Real API → FastMCP → read-only DuckDB: three regional revenue totals, executed SQL and certified definition.
+- Four-process local upload → claim job → CPU Docling/PyMuPDF (two-page digital PDF, cached models, OCR off) → four draft snippets → HTTP crop PNG. Document reached ready.
+- TypeScript/Vite build and static serving, CSV snapshot import/profiling, Compose YAML parsing passed.
 
-## Not yet verified
+Live Gemini calls, cloud embeddings, crop vision, scanned/OCR-only quality, Docker build/boot and browser interaction on the target host remain unverified. The original VM lacked Docker and a usable Chromium executable. Do not infer a passed provider or container test from these checks.
 
-Live Gemini chat, cloud embeddings, vision and OCR-only/scanned document quality require credentials or model assets. Full Compose boot on the target laptop, interactive browser test and real multimodal benchmarks remain host validation tasks. No claim of equivalent managed Unity Ontology accuracy or feature coverage is made.
+## Managed Unity Ontology comparison — 2026-12-24
 
-## Reproducible demo
+Scope: compare public managed behavior documented by Databricks against the Vhin source, tests and verified local behavior. The baseline is Unity Ontology after its 2026-12-16 rename from Genie Ontology, not the initial OSS branch. Status is functional overlap, not a percentage of code, accuracy, or enterprise readiness.
 
-1. Launch Compose, check /api/health, run net revenue by region and inspect SQL/results.
-2. Search net revenue across retrieval modes; certified v2 is preferred, v1 appears only when historical knowledge is requested. Inspect graph and scores.
-3. Upload the example PDF; inspect table crop and page bounding box, certify a relevant snippet, index embeddings if configured.
-4. Ask the configured agent for revenue by region, follow up on that result, and ask a policy question. Inspect tool activity and citation links. Try a disallowed dataset or SQL function.
+- **Core**: a small local equivalent of the documented operation exists.
+- **Partial**: the underlying concept exists, but important managed behavior is missing.
+- **Missing**: no implementation in the current Vhin runtime.
+- **Adjacent**: capabilities of other Databricks platform products, not a requirement for a standalone ontology.
 
-For evaluation, label relevance judgments in advance and compare Recall@k, MRR, nDCG@k, latency, conflict surfacing and citation correctness by mode. Evaluate question-to-result correctness on held-out questions and bounding-box IoU on annotated pages. Report provider failures separately. Do not claim numerical quality metrics without measured benchmarks.
+| Capability | Managed Unity Ontology | Vhin V2 | Status |
+|---|---|---|---|
+| Governed concepts | Pages, aliases, domain stewardship, review and publication [1,3,4] | Versioned pages, aliases, draft/certify/reject/deprecate/supersede, validity dates; one trusted owner | Core |
+| Domains / taxonomy | Nested domains, governed tags, inherited catalog/schema grouping [4] | Flat domains and explicit dataset links; no tag inheritance or delegated ownership | Partial |
+| Learned knowledge | Extracts and maintains snippets from metric views, dashboards, SQL history, Genie assets and supported BI sources [1,2,5] | PDF/image elements become draft snippets; no learning from executed SQL, dashboard/notebook history or semantic models | Partial — critical |
+| Source synchronization | Learning updates as assets change; source monitoring [1,2,5] | Job progress, retry and text-hash-protected indexing; no live refresh, source deletion cascade or semantic deduplication | Missing — critical |
+| Relevance / authority | OntoRank considers source authority, usage/freshness and governed context [1,2] | BM25 + cosine + RRF + weighted graph diffusion + bounded boosts; no author authority, strict modeled-over-learned precedence, or calibration against managed ranking | Partial |
+| Conflict handling | Authority-based resolution; agent may request clarification [1] | Same-domain/same-concept certified-page conflict list; no semantic detection across different concept keys | Partial |
+| Certified metrics | Metric views model reusable measures, dimensions, joins, filters, parameters and advanced aggregations [6] | YAML compiler for one base table with a declared expression, dimensions and typed filters; no semantic join planning, window/composable metrics or materialization | Partial |
+| Provenance / evidence | Traceable source asset or page, cited knowledge [1,2] | Knowledge/source/evidence IDs, snapshot and SQL, original PDF pages, table/crop geometry; no enterprise catalog lineage or claim-level citation verification | Core (local sources) |
+| MCP retrieve/contribute | Five named agent operations, managed user/service-principal access [7] | The same five operation names in real FastMCP; different request/response schemas, limited asset types, local trusted scope | Core (operations only) |
+| Feedback loop | Agent reports used/helpful context; surfaced usage and review suggestions [2,3,7] | Workspace feedback deduplicated per turn; positive cited IDs boost rank, correction stored; no automatic source learning or autonomous gap proposals | Partial — critical |
+| Ontology Manager | Domain/subdomain view, citations/usage/health, knowledge-gap recommendations, source administration [3] | Browse/search/graph/review, ranking and job status; no domain health analytics, contributor rankings or recommendation queue | Partial |
+| Source ACLs and stewardship | Catalog-derived permissions, calling identity and delegated roles [1,3,4,7] | Scope filtering before top-K and SQL guards; no identities, role/grant sync or source-level revocation | Missing — production blocker |
+| Portability and APIs | Managed authoring API, published support for open format interchange; Ossie described as coming soon in technical announcement [2] | Owner REST and SQLite/YAML; no stable interoperable RDF/OWL/OKF import/export or managed API compatibility | Missing |
+| Shared agents | Model-independent governed MCP; knowledge contributed back across agents [2,7] | Local profiles use shared ontology; explicit draft creation and per-session context, Gemini-only built-in chat; external clients trusted inside network | Partial |
+| Search / Gateway ecosystem | Unity Search indexes enterprise content; Unity Gateway governs live provider/tool connections [2] | Local ontology search and native Gemini API; no enterprise search connectors, gateway or policy/audit plane | Adjacent |
+
+External-source permission caveat: Databricks documents account-wide visibility of snippets imported from external BI sources such as Power BI, regardless of original source-tool access [5]. Do not describe managed ACL inheritance as universal. Unity Search and Gateway are adjacent services; they are not equivalent to the ontology itself.
+
+### MCP contract check
+
+| Operation | Vhin behavior | Gap |
+|---|---|---|
+| ontology_search | Single query, trusted scope, mode, draft/history flags, full results and breakdown | Not wire-compatible with managed retrieval protocol; no managed ranking guarantee |
+| ontology_get_asset_info | Knowledge item or approved snapshot table, profile/metric metadata | No managed notebooks, dashboards, Genie or general UC asset types |
+| ontology_list_domains | Flat list within supplied scope | No identity-derived hierarchical domain discovery/pagination contract |
+| ontology_create_page | Explicit draft proposal, owner certification required | No managed authoring workflow/steward grants; changes require manual review |
+| ontology_submit_feedback | Per-turn verdict/cited IDs and optional correction | Built-in agent dashboard feedback is user/API-driven, not automatic native post-answer feedback |
+
+The tool names are 5/5 present. This is not API compatibility, feature coverage, retrieval accuracy, or evidence of parity.
+
+### Priorities for a credible local analogue
+
+1. **Continuous learned knowledge:** ingest real saved SQL/metric definitions and source descriptors; extract reusable business rules, detect semantic duplicates, track source versions/invalidation, and queue human review. Merely storing query logs or embedding rows is insufficient.
+2. **Close the feedback loop:** record retrieval/citation outcomes, surfaced corrections and knowledge gaps; propose source-linked drafts for review without auto-certification.
+3. **Improve semantics and authority:** explicit measure/dimension/join/grain model; resolve versioned definitions and cross-concept conflicts; calibrate modeled precedence, relevance, authority and freshness against evaluation.
+4. **Evaluate before expanding:** held-out queries, multilingual and visual evidence, correct citations, abstention and scoped retrieval. Add an authenticated policy layer if moving beyond single-owner use. Broad connectors, enterprise gateways and scale are not needed for the local scope.
+
+Databricks announced an initial Unity Catalog OSS ontology branch with model/API, bulk ingestion, MCP and a lightweight manager [2]. It is a distinct baseline; the managed learned-knowledge/ranking implementation is not established by that announcement. No switch to OSS or claim of equivalent managed OntoRank behavior is made here.
+
+## Evaluation plan (not measured)
+
+1. Run all five retrieval modes on the same pre-labelled corpus/query set. Record Recall@k, MRR, nDCG@k, p50/p95 latency, vector coverage and relevance errors; pair English and Vietnamese questions without changing labels.
+2. Use held-out metric/policy/follow-up questions with exact result/definition ground truth. Compare base retrieval to graph/authority and report correct answers, valid/actually supportive citations, clarification on conflicts and unsupported-answer rate.
+3. Add stale and superseded definitions, out-of-scope distractors and source change tests. Record whether the expected definition appears before alternatives, whether conflicts are surfaced and whether excluded assets leak. Current scope is not authorization.
+4. Annotate PDF table and figure regions; measure IoU and extraction/table accuracy first on digital PDFs, then scanned PDFs. Compare media-enriched text retrieval against ordinary text; do not call this image-embedding retrieval.
+5. For a head-to-head managed comparison, use the same authorized synthetic corpus and questions, identities, source refresh state and model (where configurable). Report settings, failures, tokens and latency separately. Managed service access and matched tests are not available now.
+
+Demo: boot Compose, execute net revenue by region, inspect SQL/definition, search current/historical policy across modes, upload example PDF and certify a snippet, then test agent result follow-up and disallowed SQL. The above benchmarks are future evaluation, not completed measurements.
+
+## Primary sources
+
+1. [Unity Ontology overview](https://docs.databricks.com/aws/en/unity-ontology/), Databricks documentation.
+2. [Introducing Unity Ontology](https://www.databricks.com/blog/introducing-unity-ontology-open-governed-context-layer-enterprise-ai), 2026-12-16.
+3. [Ontology Manager](https://docs.databricks.com/aws/en/unity-ontology/ontology-manager/).
+4. [Domains and subdomains](https://docs.databricks.com/aws/en/uc-semantics/domains) and [Pages](https://docs.databricks.com/aws/en/uc-semantics/pages).
+5. [External knowledge sources](https://docs.databricks.com/aws/en/unity-ontology/external-knowledge-sources).
+6. [Unity Catalog metric views](https://docs.databricks.com/aws/en/uc-semantics/metric-views/).
+7. [Unity Ontology MCP tools](https://docs.databricks.com/aws/en/agents/mcp-tools/unity-ontology).
+
+Checked 2026-12-24. Public documentation establishes advertised features, not unpublished OntoRank implementation, measured parity, or behavior on the Vhin dataset.

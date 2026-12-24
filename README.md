@@ -1,12 +1,12 @@
 # Vhin
 
-An ontology-grounded analytical workspace for exploring structured data, business knowledge and multimedia evidence.
+An ontology-grounded analytical workspace. Explore structured data, curate business knowledge, retrieve context, and inspect document evidence in one local workspace.
 
-![Vhin architecture](assets/deployment.svg)
+![Vhin deployment architecture](assets/deployment.svg)
 
 ## Quick start
 
-Requires Docker Engine and Docker Compose v2. The first build downloads dependencies; Docling downloads CPU models on its first document extraction. No GPU or local chat-model server is required.
+Requires Docker Engine and Docker Compose v2. The first build downloads dependencies; document ingestion downloads CPU models on first use. A GPU and a local chat-model server are not required.
 
     git clone https://github.com/stephen-mt/CS232-Vhin.git
     cd CS232-Vhin
@@ -14,42 +14,57 @@ Requires Docker Engine and Docker Compose v2. The first build downloads dependen
     docker compose up --build -d --remove-orphans
     docker compose ps
 
-Open **http://127.0.0.1:8000**. The included synthetic retail snapshot, certified metrics, ontology browser, manual SQL and charts work without an API key.
+Open **http://127.0.0.1:8000**. A synthetic retail snapshot, certified metrics, ontology browser, manual SQL and charts are available without a model API key.
 
-### Configure conversational analysis
+### Configure retrieval and the agent
 
-Create a key in [Google AI Studio](https://aistudio.google.com/apikey). In .env, set the key and exact model IDs available to your account:
+For key-free dense retrieval, set these values in .env:
+
+    EMBEDDING_PROVIDER=local_cpu
+    LOCAL_EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+    VHIN_AUTO_INDEX=on
+
+The example embedding model is English-oriented. Choose a supported multilingual model for other corpora and evaluate it before relying on its results.
+
+For chat, obtain a key from [Google AI Studio](https://aistudio.google.com/apikey) and specify exact model IDs available to your account. Cloud embeddings and crop vision are optional.
 
     GEMINI_API_KEY=your-key
     GEMINI_MODEL=your-function-calling-model-id
     GEMINI_EMBEDDING_MODEL=your-embedding-model-id
     GEMINI_VISION_MODEL=your-vision-model-id
 
-Model availability and quotas change. Leave the embedding or vision model blank to disable that component. Do not commit .env. Use public or synthetic data with cloud models.
+Leave unneeded model IDs blank. To use cloud embeddings instead of local vectors, set `EMBEDDING_PROVIDER=gemini`. Do not commit .env or send sensitive data to cloud models. Recreate services after changing configuration:
 
     docker compose up -d --force-recreate api ontology-mcp ingest-worker
 
-In **Ontology**, click **Index embeddings** to enable dense retrieval; repeat for larger corpora until no entries remain. Alternatively set VHIN_AUTO_INDEX=on before recreating the ontology service. For local CPU embeddings, see [Deployment](docs/deployment.md).
+With automatic indexing off, use **Ontology → Index embeddings**. Repeat for larger corpora until no entries remain. Search reports lexical fallback and vector coverage.
 
-### Explore
+### Explore the workspace
 
-- **Workspace:** run Net revenue → Region, inspect the result and SQL, create a chart, or ask your configured agent.
-- **Ontology:** inspect definitions, ranking details and relationships; create a draft, certify it, or supersede a previous version.
-- **Documents:** upload a PDF/image, wait for extraction, inspect the original page and highlighted crop, then review draft knowledge in Ontology.
-- **Agents:** create an agent with chosen domains, datasets and capabilities. Each conversation retains its profile and executed results.
+- **Workspace:** run Net revenue → Region, inspect executed SQL and results, create a chart or ask the configured agent.
+- **Ontology:** browse definitions, inspect ranking and typed relations, review a draft or supersede an existing version.
+- **Documents:** upload PDF, PNG or JPEG; inspect the source page, table or crop, then review extracted draft knowledge.
+- **Agents:** choose a domain, datasets, tools and retrieval mode. Conversations retain their profile and executed artifacts.
 
-Generate an example document for upload:
+Generate a sample document:
 
     python3 scripts/generate_demo_pdf.py data/retail-policy.pdf
 
-### Stop / troubleshoot
+### Update and troubleshoot
+
+For an existing checkout, keep your .env and pull without rewriting history:
+
+    git pull --ff-only
+    docker compose up --build -d --remove-orphans
 
     curl http://127.0.0.1:8000/api/health
     docker compose logs --tail=100 api ontology-mcp ingest-worker duckdb-worker
     docker compose down
 
-Health reports service readiness separately from model configuration. Stopping preserves V2 volumes. V1 volumes are not migrated or deleted.
+Health reports service readiness separately from provider configuration. Stopping preserves V2 volumes; V1 volumes are not migrated or deleted.
 
 ## Documentation
 
-[Architecture](docs/architecture.md) · [Deployment and data import](docs/deployment.md) · [Validation and evaluation](docs/evaluation.md)
+- [Architecture and context engine](docs/architecture.md)
+- [Deployment and data import](docs/deployment.md)
+- [Validation and managed-ontology comparison](docs/evaluation.md)

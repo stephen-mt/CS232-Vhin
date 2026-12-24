@@ -1,43 +1,52 @@
 # Deployment
 
-Follow the [README](../README.md). The first build downloads locked dependencies; Torch/TorchVision use CPU wheels. The ingestion service may download Docling/OCR models on first use and caches them in v2-models. Allow several GB of disk.
+Follow the [README](../README.md). Dependencies are locked; Torch/TorchVision use CPU wheels. Ingestion may fetch Docling/OCR models on its first job and local embeddings may fetch model weights on first index. Allow several GB of disk and enough RAM for CPU ingestion (the Compose ingest service has a 4 GiB limit). Full Compose boot is a target-host validation task.
 
 | Setting | Purpose |
 |---|---|
-| GEMINI_API_KEY, GEMINI_MODEL | Chat, native function calls |
-| GEMINI_EMBEDDING_MODEL | Cloud vectors, optional |
-| GEMINI_VISION_MODEL | Cropped element enrichment, optional |
+| GEMINI_API_KEY, GEMINI_MODEL | Native function-calling chat |
+| GEMINI_EMBEDDING_MODEL | Optional cloud embeddings |
+| GEMINI_VISION_MODEL | Optional cropped-element summaries |
 | EMBEDDING_PROVIDER | gemini (default) or local_cpu |
-| LOCAL_EMBEDDING_MODEL | Supported FastEmbed model ID, e.g. BAAI/bge-small-en-v1.5 (English) |
+| LOCAL_EMBEDDING_MODEL | Supported FastEmbed model; BAAI/bge-small-en-v1.5 verified for English |
 | VHIN_AUTO_INDEX | on to periodically index; default off |
-| VHIN_OCR | on (default), off for digital-only PDF |
-| VHIN_SQL_TIMEOUT | Query wall time in seconds, default 10 |
+| VHIN_OCR | on (default), off for digital-only PDFs |
+| VHIN_SQL_TIMEOUT | Worker query wall time in seconds, default 10 |
 
-For key-free dense retrieval, set EMBEDDING_PROVIDER=local_cpu and LOCAL_EMBEDDING_MODEL=BAAI/bge-small-en-v1.5, recreate ontology-mcp, and index from Ontology. First use downloads model weights. Actual chat requires Gemini. The English example model downloaded and produced real 384-dimensional vectors in the development VM.
+For key-free retrieval, configure local_cpu, set a local embedding model, recreate ontology-mcp, and index from the Ontology page or enable auto-indexing. The English example produced real 384-dimensional vectors in the VM. Chat still requires Gemini. Configuration status is not a live capability or quota check.
 
-Configuration status is not a live capability or quota check. Embedding failure explicitly falls back to lexical retrieval. Use public/synthetic data with cloud models.
+Only the API is published, at http://127.0.0.1:8000. Ontology REST/MCP (:8011, /mcp/) and DuckDB (:8012) are internal services. The worker has no egress. API and ontology are dual-network services; ingest uses app_net. Only the trusted owner should access the UI or service APIs. Do not expose them as authenticated multi-tenant services. Use public/synthetic data with cloud providers.
 
 ## Custom snapshots
 
-Create a fresh immutable snapshot from trusted CSV or Parquet data:
+Create an immutable snapshot from trusted CSV or Parquet data:
 
     uv sync --locked
     uv run --locked python scripts/import_snapshot.py data/snapshot orders=/absolute/path/orders.csv customers=/absolute/path/customers.parquet
     docker compose down
     docker compose -p vhin-custom -f compose.yaml -f compose.snapshot.yaml up --build -d
 
-The custom project uses separate volumes, disables retail bootstrap, and mounts its snapshot read-only. Create a domain, a scoped agent and knowledge in UI. Import refuses to overwrite existing snapshots. Stop services before replacement; retain old snapshots if result lineage matters. Add deployment-owned YAML to metrics/ and rebuild for custom certified metrics.
+The custom project uses separate volumes, disables retail bootstrap, and mounts its snapshot read-only. Create domains, scoped profiles and knowledge in UI. Import refuses to overwrite existing snapshots. Stop services before replacement; retain previous snapshots if result lineage matters. Add deployment-owned YAML in metrics/ and rebuild for custom certified metrics. There is no online CDC or connector synchronization.
 
 ## Persistence
 
-V2 uses new named volumes for ontology, sessions, uploads, evidence and model cache. V1 data is untouched; no automatic conversion. Back up volumes while services are stopped. Docker compose down is non-destructive; down -v removes current project state.
+| Volume | Writer | Contents |
+|---|---|---|
+| v2-ontology | ontology-mcp | Ontology DB, vector/model cache |
+| v2-sessions | api | Profiles, history, results |
+| v2-uploads | api | Original documents; ingest reads |
+| v2-evidence | ingest-worker | Page rasters/crops; API reads |
+| v2-models | ingest-worker | Extraction models |
+
+V1 data is untouched; no automatic conversion. Back up volumes while services are stopped. Docker compose down preserves named volumes; down -v removes current project state. Documents have failed-job retry but no full delete/re-ingest lifecycle.
 
 ## Development
 
     uv sync --locked --extra ingest --extra local-embedding
     uv run --locked pytest -q
+    python assets/render-diagram.py
     cd frontend
     npm ci
     npm run build
 
-Override VHIN_WAREHOUSE_URL, VHIN_ONTOLOGY_URL and state paths for local processes. Vite proxies /api to port 8000. MCP endpoint is /mcp/ inside Compose. A trusted external MCP client may attach inside the network, supplying explicit scope. Do not publish MCP or SQL worker ports to untrusted clients.
+Graphviz (dot) generates the SVGs from their DOT sources; the renderer embeds the existing tool icons. Vite proxies /api to port 8000. For separate local processes override VHIN_WAREHOUSE_URL, VHIN_ONTOLOGY_URL and state paths. A trusted MCP client can attach inside the network with explicit scope; Vhin does not implement the managed OAuth/service-principal contract.

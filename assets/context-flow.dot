@@ -1,0 +1,54 @@
+digraph Context {
+ graph [rankdir=TB,bgcolor="white",fontname="DejaVu Sans",pad=".25",nodesep=".3",ranksep=".38",splines=polyline,outputorder=edgesfirst];
+ node [shape=box,style="rounded,filled",fillcolor="white",color="#CDDAD8",fontname="DejaVu Sans",fontcolor="#203639",fontsize=11,margin=".18,.12"];
+ edge [color="#71908C",penwidth=1.3,arrowsize=.68,fontname="DejaVu Sans",fontsize=9,fontcolor="#50686A"];
+ subgraph cluster_curate {
+   label=<<B>1 · Curate shared business knowledge</B>>;labeljust=l;labelloc=t;style="rounded,filled";color="#C7DFD7";fillcolor="#F7FBF9";margin=15;
+   authored [label=<<B>Owner authors pages</B><BR/><FONT POINT-SIZE="9">Definitions · aliases · assets</FONT>>];
+   agentdraft [label=<<B>Agent proposes page</B><BR/><FONT POINT-SIZE="9">On explicit request</FONT>>];
+   extracted [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4"><TR><TD><IMG SRC="assets/icons/docling.svg"/></TD><TD ALIGN="LEFT"><B>Document ingestion</B><BR/><FONT POINT-SIZE="9">Text · tables · crop summaries</FONT></TD></TR></TABLE>>];
+   drafts [label=<<B>Draft knowledge</B><BR/><FONT POINT-SIZE="9">Provenance · versions · evidence links</FONT>>,fillcolor="#FFF9E4",color="#D4C178"];
+   review [label=<<B>Owner review</B><BR/><FONT POINT-SIZE="9">Certify / reject / supersede / deprecate</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
+   store [shape=cylinder,style=filled,fillcolor="#E7F3EF",color="#8CBBA9",label=<<B>Shared ontology</B><BR/><FONT POINT-SIZE="9">Pages · snippets · typed relations<BR/>FTS5 · compatible text vectors</FONT>>];
+   {rank=same;authored;agentdraft;extracted;}
+   {rank=same;drafts;review;store;}
+   authored -> drafts;
+   agentdraft -> drafts;
+   extracted -> drafts;
+   drafts -> review;
+   review -> store [label="review status"];
+ }
+ subgraph cluster_retrieve {
+   label=<<B>2 · Resolve context for each agent request</B>>;labeljust=l;labelloc=t;style="rounded,filled";color="#C4D5E6";fillcolor="#F5F8FC";margin=15;
+   query [label=<<B>Question / retrieval query</B><BR/><FONT POINT-SIZE="9">Agent profile + selected mode</FONT>>];
+   scope [label=<<B>Eligible knowledge</B><BR/><FONT POINT-SIZE="9">Domain · dataset · status · validity</FONT>>];
+   lexical [label=<<B>Lexical · BM25</B><BR/><FONT POINT-SIZE="9">Raw/text/media representations</FONT>>];
+   dense [label=<<B>Dense · exact cosine</B><BR/><FONT POINT-SIZE="9">Optional text vectors, threshold 0.30</FONT>>];
+   fusion [label=<<B>Reciprocal rank fusion</B><BR/><FONT POINT-SIZE="9">Σ 1/(60 + rank)</FONT>>];
+   authority [label=<<B>Authority modes</B><BR/><FONT POINT-SIZE="9">Personalized PageRank + bounded boosts<BR/>Constrained neighbor expansion</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
+   results [label=<<B>Ranked knowledge + conflicts</B><BR/><FONT POINT-SIZE="9">Scores · vector coverage · effective mode<BR/>Evidence and asset IDs</FONT>>];
+   {rank=same;query;scope;}
+   {rank=same;lexical;dense;}
+   {rank=same;fusion;authority;}
+   query -> scope;
+   scope -> lexical;
+   scope -> dense [style=dashed,label="hybrid + indexed"];
+   lexical -> fusion;
+   dense -> fusion;
+   fusion -> authority [label="authority mode"];
+   fusion -> results [style=dashed,label="other modes"];
+   authority -> results;
+ }
+ subgraph cluster_use {
+   label=<<B>3 · Use context and collect feedback</B>>;labeljust=l;labelloc=t;style="rounded,filled";color="#C7DFD7";fillcolor="#F7FBF9";margin=15;
+   agent [label=<<B>Native agent loop</B><BR/><FONT POINT-SIZE="9">Inspect asset / metric / SQL / saved result</FONT>>];
+   answer [label=<<B>Answer + executed artifacts</B><BR/><FONT POINT-SIZE="9">Validated citation IDs · session history</FONT>>];
+   feedback [label=<<B>User feedback</B><BR/><FONT POINT-SIZE="9">Used IDs · verdict · optional correction</FONT>>];
+   {rank=same;agent;answer;feedback;}
+   agent -> answer;
+   answer -> feedback;
+ }
+ store -> scope [label="eligible corpus"];
+ results -> agent;
+ feedback -> store [style=dashed,constraint=false,color="#9B815C",fontcolor="#7C653F",label="positive citations boost authority modes\ncorrection stored; not auto-published"];
+}

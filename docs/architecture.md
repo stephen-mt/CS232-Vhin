@@ -1,38 +1,58 @@
 # Architecture
 
-Vhin is a single-owner analytical POC. The ontology implementation is independent; it does not depend on managed Unity Ontology or claim compatibility with its ranking algorithm.
+Vhin is an independent, single-owner ontology-grounded analytical workspace. It implements a local versioned context layer, not the Databricks managed service or Unity Catalog OSS. See [evaluation](evaluation.md) for the feature-by-feature comparison.
 
-| Service | Responsibilities | Persists |
+## Deployment
+
+The [deployment diagram](../assets/deployment.svg) reflects the four running services.
+
+| Service | Responsibility | State |
 |---|---|---|
-| API | Native Gemini function calls, bounded loop, SSE, session/profile scope, certified metric compiler, chart/CSV | Session and result SQLite |
-| Ontology MCP | Five Streamable HTTP tools; owner REST for domains, versions, relations, reviews and jobs | Ontology SQLite WAL, FTS5, vectors |
-| Ingest worker | CPU Docling, PyMuPDF, optional crop-only vision, job polling | Original page rasters and crops |
-| DuckDB worker | sqlglot AST checks; read-only connection and subprocess timeout; no egress | Immutable image snapshot or read-only host mount |
+| API :8000 | React delivery, native Gemini function loop, SSE, scope enforcement, certified metric compiler, result/CSV/chart validation | SQLite sessions, turns, public tool events, results; uploads RW and evidence RO |
+| Ontology MCP :8011 | Five Streamable HTTP tools, owner REST, version review, typed relations, source jobs, ranking and indexing | SQLite WAL, FTS5, vectors, source/evidence metadata, feedback, embedding cache |
+| Ingest worker | Poll jobs, Docling layout/OCR, PyMuPDF/Pillow rasters and crops, optional Gemini crop summaries | Uploads RO, evidence/model cache RW; metadata committed via ontology REST |
+| DuckDB worker :8012 | sqlglot AST checks, isolated read-only SQL in killable subprocesses, snapshot manifest | Image-baked or read-only custom snapshot; no persistent write volume |
 
-Only API publishes a loopback port. Internal endpoints are trusted service interfaces, not multi-tenant authorization. Each SQLite database has a single owning service.
+Only API publishes a loopback port. API and ontology join both app_net and exec_internal; ingestion joins app_net only; DuckDB worker joins the internal/no-egress network only. Each SQLite database has one owning service. Scope is enforced in application retrieval and SQL, not authenticated per-user catalog authorization. Internal interfaces trust the local deployment and must not be published.
 
-## Knowledge and context
+## Context engine
 
-Domains contain versioned pages and extracted snippets. Each has a concept key, provenance, status, validity window, aliases, dataset links and evidence. Human review certifies drafts; superseding deprecates the prior certified version atomically. Independently certified versions of a concept surface as conflicts. Typed relations connect definitions and evidence.
+![Knowledge lifecycle and retrieval](../assets/context-flow.svg)
 
-An agent profile specifies domains, datasets, tools and retrieval mode. Scope is applied before candidate selection and in SQL execution. Sessions retain profile, turns, public tool events and results; the model receives bounded history and can inspect earlier results by ID. Feedback is unique per turn and never promotes knowledge automatically.
+Domains contain versioned pages and extracted snippets with concept key, provenance, status, validity window, aliases, dataset links, and evidence. Domains are flat. Typed item-to-item relations include defined_by, computed_from, joins_to, supported_by, related_to and supersedes. These are local graph edges, not RDF/OWL axioms or inferred relationships.
 
-## Retrieval
+Knowledge enters through owner authoring, explicit agent draft proposals, and uploaded document extraction. Review certifies or rejects drafts. Superseding a certified definition deprecates its prior version atomically. If eligible certified pages share a concept key and domain, a conflict is returned for matching top results; this is not semantic contradiction detection across arbitrary text or domains. A validity filter is not a historical snapshot of the entire ontology.
 
-1. Unicode normalization and identifier splitting; FTS5 BM25.
-2. Optional Gemini or FastEmbed embeddings; exact NumPy cosine; model/variant/dimension/hash metadata.
-3. Reciprocal rank fusion, 1/(60 + rank), over lexical and vector lists.
-4. Query-personalized graph diffusion (24 iterations, restart 0.28) over scoped certified typed relationships. A bounded directly linked expansion set follows direct candidates.
-5. OntoRank-lite bounded status, source, asset, feedback, graph and recency boosts. Return score breakdown, effective mode, vector coverage and conflicts.
+### Retrieval
 
-Five retrieval modes enable lexical, dense, multimodal and authority ablations. Graph ranking is Vhin's own formulation. Missing embeddings are reported, not simulated. Exact dense computation targets small local corpora.
+1. Normalize Unicode and identifiers; FTS5 BM25 over raw, text or media-enriched text.
+2. Optionally embed text using Gemini or FastEmbed; scan compatible vectors with exact NumPy cosine (minimum similarity 0.30). Model, variant, dimension and text hash are recorded.
+3. Fuse lexical and dense ranks by RRF, sum of 1/(60 + rank).
+4. In authority modes, diffuse query-seeded relevance over scoped certified edges using weighted, bidirectional Personalized PageRank (24 iterations, damping 0.72). Add a bounded set of direct graph neighbors after direct retrieval candidates.
+5. In authority modes, apply bounded status, modeled/extracted source, linked-asset, positive feedback, graph and recency boosts. Return score breakdown, vector coverage, effective mode and conflicts.
 
-## Analysis and evidence
+| Mode | Candidate evidence | Authority + graph |
+|---|---|---|
+| keyword_strict | Raw title/body, all query terms | No |
+| hybrid_text | Text, synonyms, asset identifiers, lexical + optional dense | No |
+| multimodal_hybrid | Text plus table Markdown and optional crop summaries | No |
+| hybrid_authority | Text, lexical + optional dense | Yes |
+| multimodal_ontorank | Media-enriched text, lexical + optional dense | Yes |
 
-The model chooses native typed functions. No keyword-to-SQL router exists. Certified metric definitions and typed filter values compile to SQL; arbitrary assistant SQL passes the same AST allowlist, scope and execution limits. Results cap at 500 rows / 512 KB; at most 15 result rows enter a model turn. Charts validate actual columns. Answers attach validated IDs.
+The media variants index textual representations, not pixels or joint image/text embeddings. Missing vectors yield explicit lexical fallback. Certified status and modeled-source bonuses do not guarantee unconditional precedence over a more relevant direct result. This independent OntoRank-lite is not the proprietary Databricks ranking algorithm; weights and threshold are uncalibrated beyond local tests. Current corpus cap: 10,000 knowledge items.
 
-Docling extracts elements with page provenance. PyMuPDF/Pillow rasterize, normalize bounding boxes and crop tables/figures. Table Markdown/HTML are persisted; the UI displays safe text and original images. Unapproved extractions are drafts; vision enrichment is optional.
+### Agent and shared knowledge
 
-## Boundaries
+An immutable-in-use agent profile binds domain/dataset allowlists, tool names and retrieval mode to a session. The provider selects functions directly; there is no keyword router. The loop is bounded to nine steps/180 seconds; it receives up to eight completed question/answer pairs and six recent result summaries, and can inspect a saved result by ID within the same session.
 
-No managed Unity Catalog, coding harness, local LLM daemon, RBAC/SSO, arbitrary generated code or enterprise data writes. Snapshot profiling is not a live catalog. Metric definitions are deployment-owned YAML; custom data requires custom definitions and reviewed knowledge.
+The real internal MCP exposes ontology_search, ontology_get_asset_info, ontology_list_domains, ontology_create_page and ontology_submit_feedback. Their names correspond to the managed concepts, but schemas, permissions and behavior are Vhin-specific. The native agent can search, inspect and explicitly propose a draft. Feedback is submitted via the workspace/API after a turn, de-duplicated per turn; positive citations contribute a small ranking boost. Corrections are stored, not converted automatically into knowledge. There is no automatic feedback learner or cross-session memory summarizer.
+
+Certified metrics are deployment YAML with one base table, trusted SQL expression, allowed dimensions/filters and a date column. The worker also accepts scoped read-only SELECT through its AST/function allowlist. Result caps are 500 rows / 512 KB and a model result preview has at most 15 rows. Charts require actual columns. Structured final output validates retrieved citation IDs and executed/inspected result IDs, but does not prove claim entailment; an unstructured provider answer can have no citations.
+
+### Evidence
+
+Uploaded PDF/PNG/JPEG files (20 MiB) generate source-positioned evidence via Docling, PyMuPDF and Pillow. Original page images, table Markdown/HTML and available crops are persisted; optional crop vision produces text summaries. Nonempty extracted elements become drafts, not automatic authoritative business rules. Failed jobs can be retried. Content-hash deduplication is not version-aware source refresh/deletion; stale derived knowledge must be reviewed manually.
+
+## Deliberate limits
+
+No hosted catalog, live connectors, inherited asset ACLs, SSO/RBAC, ontology interchange, enterprise lineage, arbitrary generated code or data writes. Snapshot profiles and local owner controls are not live enterprise metadata/governance. Model execution requires configured Gemini; retrieval and manual analysis can operate independently.
