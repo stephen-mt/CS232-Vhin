@@ -2,17 +2,18 @@ digraph Vhin {
  graph [rankdir=TB,bgcolor="white",fontname="DejaVu Sans",pad=".25",nodesep=".36",ranksep=".52",splines=polyline,outputorder=edgesfirst];
  node [shape=box,style="rounded,filled",fillcolor="white",color="#CEDAD9",fontname="DejaVu Sans",fontcolor="#203639",fontsize=11,margin=".18,.13"];
  edge [color="#72928D",penwidth=1.3,arrowsize=.7,fontname="DejaVu Sans",fontsize=9,fontcolor="#53696A"];
- browser [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/react.svg"/></TD><TD><IMG SRC="assets/icons/apacheecharts.svg"/></TD><TD ALIGN="LEFT"><B>Vhin Workspace</B><BR/><FONT POINT-SIZE="9">React · ECharts · localhost:8000</FONT></TD></TR></TABLE>>,fillcolor="#E7F3EF",color="#8CBBA9"];
+ browser [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/react.svg"/></TD><TD><IMG SRC="assets/icons/apacheecharts.svg"/></TD><TD ALIGN="LEFT"><B>Vhin · three workspace views</B><BR/><FONT POINT-SIZE="9">Analyst · Steward · Administrator</FONT></TD></TR></TABLE>>,fillcolor="#E7F3EF",color="#8CBBA9"];
+ client [label=<<B>External agents</B><BR/><FONT POINT-SIZE="9">Optional scoped MCP clients</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
  cloud [label=<<B>Gemini API</B><BR/><FONT POINT-SIZE="9">API: chat · ontology: optional embeddings<BR/>Ingest: optional crop vision</FONT>>,fillcolor="#F3F6FC",color="#B9C9E0"];
  subgraph cluster_app {
    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/docker.svg"/></TD><TD ALIGN="LEFT"><B>Docker Compose</B><BR/><FONT POINT-SIZE="9">app_net · exec_internal (no egress)</FONT></TD></TR></TABLE>>;
    labeljust=l;style="rounded,filled";color="#C7DFD7";fillcolor="#F7FBF9";margin=20;
-   api [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/fastapi.svg"/></TD><TD ALIGN="LEFT"><B>API :8000</B><BR/><FONT POINT-SIZE="9">Native agent · SSE · metric compiler<BR/>Both networks · uploads RW / evidence RO</FONT></TD></TR></TABLE>>];
+   api [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/fastapi.svg"/></TD><TD ALIGN="LEFT"><B>API :8000</B><BR/><FONT POINT-SIZE="9">Native agent · SSE · metric compiler<BR/>Scoped bearer-token MCP (optional)<BR/>Both networks · uploads RW / evidence RO</FONT></TD></TR></TABLE>>];
    ont [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/modelcontextprotocol.svg"/></TD><TD ALIGN="LEFT"><B>Ontology MCP :8011</B><BR/><FONT POINT-SIZE="9">Ranking · graph · review · learning · jobs<BR/>Both networks · FastEmbed or Gemini</FONT></TD></TR></TABLE>>,fillcolor="#E7F3EF",color="#8CBBA9"];
    ingest [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/docling.svg"/></TD><TD ALIGN="LEFT"><B>Ingest worker</B><BR/><FONT POINT-SIZE="9">Docling · PyMuPDF · OCR · crops<BR/>app_net · uploads RO / evidence RW</FONT></TD></TR></TABLE>>];
    warehouse [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="5"><TR><TD><IMG SRC="assets/icons/duckdb.svg"/></TD><TD ALIGN="LEFT"><B>DuckDB worker :8012</B><BR/><FONT POINT-SIZE="9">AST guard · killable read-only SQL<BR/>exec_internal only · no egress</FONT></TD></TR></TABLE>>,fillcolor="#FFF9E4",color="#D4C178"];
    session [shape=cylinder,style=filled,fillcolor="#EAF1F1",label=<<B>Session DB</B><BR/><FONT POINT-SIZE="9">Profiles · turns · results</FONT>>];
-   knowledge [shape=cylinder,style=filled,fillcolor="#EAF1F1",label=<<B>Ontology DB</B><BR/><FONT POINT-SIZE="9">SQLite · FTS5 · vectors<BR/>Evidence metadata · feedback</FONT>>];
+   knowledge [shape=cylinder,style=filled,fillcolor="#EAF1F1",label=<<B>Ontology DB</B><BR/><FONT POINT-SIZE="9">SQLite · FTS5 · vectors<BR/>Evidence · usage · learning queue</FONT>>];
    evidence [shape=folder,style=filled,fillcolor="#EAF1F1",label=<<B>Document volumes</B><BR/><FONT POINT-SIZE="9">Original uploads · page/crop PNG<BR/>Ingest model cache</FONT>>];
    snapshot [shape=cylinder,style=filled,fillcolor="#FFF9E4",label=<<B>Immutable snapshot</B><BR/><FONT POINT-SIZE="9">DuckDB + manifest<BR/>Image-baked or read-only bind</FONT>>];
    {rank=same;api;session;}
@@ -22,13 +23,14 @@ digraph Vhin {
    api -> warehouse [dir=both,label="scoped SQL"];
    api -> session [constraint=false,label="session state"];
    api -> ingest [style=dashed,dir=none,label="shared volume mounts"];
-   ingest -> ont [dir=both,label="job / draft REST",weight=8];
+   ingest -> ont [dir=both,label="job / evidence REST",weight=8];
    ingest -> evidence [dir=both];
    ont -> knowledge [dir=both];
    ont -> warehouse [style=dashed,dir=both,label="manifest"];
    warehouse -> snapshot;
  }
- {rank=same;browser;cloud;}
+ {rank=same;browser;client;cloud;}
+ client -> api [label="MCP :8000"];
  browser -> api [dir=both,label="HTTP / SSE"];
  cloud -> api [dir=both,label="function calls"];
 }

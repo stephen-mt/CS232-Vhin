@@ -2,13 +2,15 @@
 
 ## Verified local behavior
 
-- 28 automated tests passed (rerun 2026-12-24): scoped retrieval, versions/conflicts, exact vector similarity, feedback, graph expansion, stale embedding protection, DuckDB timeout and AST controls, parameterized metrics, injected Gemini SDK-shaped function responses, geometry, session and chart validation, grounded learning/deduplication, separate text/media indexing, and certified metric provenance persistence and citation binding (injected model/services).
+- 33 automated tests passed (M4, 2026-12-24): scoped retrieval, versions/conflicts, exact vector similarity, feedback, graph expansion, stale embedding protection, DuckDB timeout and AST controls, parameterized metrics, injected Gemini SDK-shaped function responses, geometry, session and chart validation, grounded learning/deduplication, separate text/media indexing, certified metric provenance binding, learned-snippet lifecycle, source-version invalidation, bounded SQL learning, authority precedence, usage telemetry, and scoped external MCP (model calls injected where credentials are required).
 - Real FastEmbed BAAI/bge-small-en-v1.5 model: 384-dimensional vectors, toy relevant-pair cosine 0.854 vs unrelated 0.301. Eight real text/media vectors covered four active demo definitions; current revenue policy ranked first. This is a capability check, not an accuracy benchmark.
 - Real API → FastMCP → read-only DuckDB: three regional revenue totals, executed SQL and certified definition.
-- Four-process local upload → claim job → CPU Docling/PyMuPDF (two-page digital PDF, cached models, OCR off) → four draft snippets → HTTP crop PNG. Document reached ready.
+- Four-process local upload → claim job → CPU Docling/PyMuPDF (two-page digital PDF, cached models, OCR off) → four draft snippets (previous revision) → HTTP crop PNG. Document reached ready.
 - TypeScript/Vite build and static serving, CSV snapshot import/profiling, Compose YAML parsing passed.
 
-The local four-process smoke passed again with real MCP/metric/SQL/chart/session isolation, all retrieval modes with real local BGE vectors after indexing (plus explicit lexical fallback before indexing), PDF upload and Docling extraction (two pages, four elements; extended three-page visual fixture, 13 elements including one table and one chart-picture crop), and page/crop PNG. Target-host Docker build/boot and live Gemini were subsequently exercised by the operator: all five retrieval mode checks passed, live learning produced three proposals with repeat-source deduplication, and the selected agent result matched the expected rows. The run failed the certified definition citation assertion. The provenance fix has a passing local regression test; the live chat smoke must be rerun. Cloud embeddings, crop vision and scanned/OCR-only quality remain unverified. Headless Chromium tested the built UI with real local services: metric, chart, context, ontology search, benchmark switching/import, document evidence, page-separated context state and a 390px viewport without horizontal overflow. No Docker daemon or Gemini credentials were available in the development VM; live results above are from the operator’s reported target-host smoke, not an independent VM run.
+The earlier four-process smoke passed real BGE indexing, real PDF ingestion (including a table and chart crop), and page/crop PNG retrieval. The operator subsequently built and ran the earlier revision in Docker on the target host. Live Gemini chat passed the expected result and certified citation ID after the provenance fix; live manual learning returned three proposals and deduplicated repeated sources. The operator also demonstrated PDF text, table and vision-enriched chart answers with linked visual evidence, reporting processing below 20 seconds for those examples. This is a small demo, not a controlled latency or semantic-answer benchmark.
+
+For M4, the development VM ran the real API, FastMCP and DuckDB services: base smoke passed, and the lexical 50-question benchmark retained the Recall@5 values below with zero scope violations. Chromium tested the built UI against these services: analyst metric/chart, steward snippet promotion and certification, administrator evaluation, and 390px layout. The browser's document fixture was seeded with extracted evidence; real new-document ingestion, dense ranking and live Gemini on M4 still require a target-host rerun. The VM has no Docker daemon or Gemini credentials. Scanned/OCR-only quality and cloud embeddings remain unverified.
 
 ## Managed Unity Ontology comparison — 2026-12-24
 
@@ -19,22 +21,22 @@ Scope: compare public managed behavior documented by Databricks against the Vhin
 - **Missing**: no implementation in the current Vhin runtime.
 - **Adjacent**: capabilities of other Databricks platform products, not a requirement for a standalone ontology.
 
-| Capability | Managed Unity Ontology | Vhin V2 | Status |
+| Capability | Managed Unity Ontology | Vhin M4 | Status |
 |---|---|---|---|
 | Governed concepts | Pages, aliases, domain stewardship, review and publication [1,3,4] | Versioned pages, aliases, draft/certify/reject/deprecate/supersede, validity dates; one trusted owner | Core |
-| Domains / taxonomy | Nested domains, governed tags, inherited catalog/schema grouping [4] | Flat domains and explicit dataset links; no tag inheritance or delegated ownership | Partial |
-| Learned knowledge | Extracts and maintains snippets from metric views, dashboards, SQL history, Genie assets and supported BI sources [1,2,5] | PDF/image elements become draft snippets; owner-triggered native model extraction from executed SQL and explicit feedback; no continuous SQL/dashboard/notebook mining or semantic model connectors | Partial — critical |
-| Source synchronization | Learning updates as assets change; source monitoring [1,2,5] | Job progress, retry, text-hash indexing, source fingerprints and exact normalized learned-definition deduplication; no live refresh, source deletion cascade or fuzzy semantic deduplication | Missing — critical |
-| Relevance / authority | OntoRank considers source authority, usage/freshness and governed context [1,2] | BM25 + cosine + RRF + weighted graph diffusion + bounded boosts; no author authority, strict modeled-over-learned precedence, or calibration against managed ranking | Partial |
+| Domains / taxonomy | Nested domains, governed tags, inherited catalog/schema grouping [4] | Nested domains, explicit dataset links; no inherited permissions or delegated ownership | Partial |
+| Learned knowledge | Extracts and maintains snippets from metric views, dashboards, SQL history, Genie assets and supported BI sources [1,2,5] | PDF/image evidence becomes active learned snippets; opt-in asynchronous learning from executed raw SQL, explicit corrections and manual draft creation; no dashboard/notebook mining or semantic model connectors | Partial — critical |
+| Source synchronization | Learning updates as assets change; source monitoring [1,2,5] | Job progress, retry, text-hash indexing, source fingerprints, exact normalized deduplication; source revision retirement for automatically learned document snippets and snapshot invalidation for SQL; no connector polling, source deletion cascade or fuzzy deduplication | Partial |
+| Relevance / authority | OntoRank considers source authority, usage/freshness and governed context [1,2] | BM25 + cosine + RRF + weighted graph diffusion + bounded usage/feedback boosts; certified Page precedence for matching concepts in authority modes; no author authority or calibration against managed ranking | Partial |
 | Conflict handling | Authority-based resolution; agent may request clarification [1] | Same-domain/same-concept certified-page conflict list; no semantic detection across different concept keys | Partial |
 | Certified metrics | Metric views model reusable measures, dimensions, joins, filters, parameters and advanced aggregations [6] | YAML compiler for one base table with a declared expression, dimensions and typed filters; no semantic join planning, window/composable metrics or materialization | Partial |
 | Provenance / evidence | Traceable source asset or page, cited knowledge [1,2] | Knowledge/source/evidence IDs, snapshot and SQL, original PDF pages, table/crop geometry; no enterprise catalog lineage or claim-level citation verification | Core (local sources) |
-| MCP retrieve/contribute | Five named agent operations, managed user/service-principal access [7] | The same five operation names in real FastMCP; different request/response schemas, limited asset types, local trusted scope | Core (operations only) |
-| Feedback loop | Agent reports used/helpful context; surfaced usage and review suggestions [2,3,7] | Workspace feedback deduplicated per turn; positive cited IDs boost rank, correction stored or explicitly extracted into draft; no unattended source learning or autonomous gap proposals | Partial — critical |
-| Ontology Manager | Domain/subdomain view, citations/usage/health, knowledge-gap recommendations, source administration [3] | Browse/search/graph/review, ranking and job status; no domain health analytics, contributor rankings or recommendation queue | Partial |
-| Source ACLs and stewardship | Catalog-derived permissions, calling identity and delegated roles [1,3,4,7] | Scope filtering before top-K and SQL guards; no identities, role/grant sync or source-level revocation | Missing — production blocker |
+| MCP retrieve/contribute | Five named agent operations, managed user/service-principal access [7] | The five operation names in real FastMCP, optional digest-based bearer clients with fixed profile scope and write grants; different schemas and limited asset types | Core (operations only) |
+| Feedback loop | Agent reports used/helpful context; surfaced usage and review suggestions [2,3,7] | Per-turn feedback, retrieval and cited-use events; bounded citation/feedback boosts, corrections to draft, opt-in SQL learning queue; no autonomous semantic gap proposals | Partial |
+| Ontology Manager | Domain/subdomain view, citations/usage/health, knowledge-gap recommendations, source administration [3] | Dedicated steward view with hierarchy, live domain use, top cited items, learned snippets, review and source queue; no contributor rankings or semantic gap recommendations | Partial |
+| Source ACLs and stewardship | Catalog-derived permissions, calling identity and delegated roles [1,3,4,7] | Scope filtering before top-K and SQL guards; configured MCP principals only, browser workspace views are not authentication; no catalog ACL sync or source-level revocation | Missing — production blocker |
 | Portability and APIs | Managed authoring API, published support for open format interchange; Ossie described as coming soon in technical announcement [2] | Owner REST and SQLite/YAML; no stable interoperable RDF/OWL/OKF import/export or managed API compatibility | Missing |
-| Shared agents | Model-independent governed MCP; knowledge contributed back across agents [2,7] | Local profiles use shared ontology; explicit draft creation and per-session context, Gemini-only built-in chat; external clients trusted inside network | Partial |
+| Shared agents | Model-independent governed MCP; knowledge contributed back across agents [2,7] | Local profiles share ontology, per-session context and optional scoped MCP endpoint for external clients; native chat is Gemini-only | Partial |
 | Search / Gateway ecosystem | Unity Search indexes enterprise content; Unity Gateway governs live provider/tool connections [2] | Local ontology search and native Gemini API; no enterprise search connectors, gateway or policy/audit plane | Adjacent |
 
 External-source permission caveat: Databricks documents account-wide visibility of snippets imported from external BI sources such as Power BI, regardless of original source-tool access [5]. Do not describe managed ACL inheritance as universal. Unity Search and Gateway are adjacent services; they are not equivalent to the ontology itself.
@@ -45,7 +47,7 @@ External-source permission caveat: Databricks documents account-wide visibility 
 |---|---|---|
 | ontology_search | Single query, trusted scope, mode, draft/history flags, full results and breakdown | Not wire-compatible with managed retrieval protocol; no managed ranking guarantee |
 | ontology_get_asset_info | Knowledge item or approved snapshot table, profile/metric metadata | No managed notebooks, dashboards, Genie or general UC asset types |
-| ontology_list_domains | Flat list within supplied scope | No identity-derived hierarchical domain discovery/pagination contract |
+| ontology_list_domains | List within fixed client scope, with parent IDs | No managed hierarchical discovery/pagination contract |
 | ontology_create_page | Explicit draft proposal, owner certification required | No managed authoring workflow/steward grants; changes require manual review |
 | ontology_submit_feedback | Per-turn verdict/cited IDs and optional correction | Built-in agent feedback is user/API-driven, with optional correction-to-draft, not automatic native post-answer feedback |
 
@@ -53,10 +55,10 @@ The tool names are 5/5 present. This is not API compatibility, feature coverage,
 
 ### Priorities for a credible local analogue
 
-1. **Continuous learned knowledge:** selected SQL and correction-to-draft now exist; add unattended source descriptors, version refresh/invalidation, semantic duplicate suggestions and review queues if expanding beyond local scope.
-2. **Close the feedback loop:** record retrieval/citation outcomes, surfaced corrections and knowledge gaps; propose source-linked drafts for review without auto-certification.
-3. **Improve semantics and authority:** explicit measure/dimension/join/grain model; resolve versioned definitions and cross-concept conflicts; calibrate modeled precedence, relevance, authority and freshness against evaluation.
-4. **Evaluate before expanding:** held-out queries, multilingual and visual evidence, correct citations, abstention and scoped retrieval. Add an authenticated policy layer if moving beyond single-owner use. Broad connectors, enterprise gateways and scale are not needed for the local scope.
+1. **Continuous learning:** extend local source-version lifecycle to dashboard, BI and notebook connectors, explicit deletion/revocation, and semantic duplicate suggestions.
+2. **Feedback loop:** evaluate actual support for claims; surface knowledge gaps and steward recommendations, not just empty-search counts.
+3. **Semantics and authority:** extend measure/dimension/join/grain model; resolve cross-concept conflicts and calibrate relevance, authority and freshness on held-out queries.
+4. **Production access:** validate identity-derived catalog grants, source ACL revocation and audit; current browser roles are local navigation only.
 
 Databricks announced an initial Unity Catalog OSS ontology branch with model/API, bulk ingestion, MCP and a lightweight manager [2]. It is a distinct baseline; the managed learned-knowledge/ranking implementation is not established by that announcement. No switch to OSS or claim of equivalent managed OntoRank behavior is made here.
 
@@ -72,7 +74,7 @@ Databricks announced an initial Unity Catalog OSS ontology branch with model/API
 | Hybrid authority | .84 | .86 | .830 | .838 | .80 | 32.17 ms |
 | Multimodal OntoRank | 1.00 | 1.00 | .970 | .978 | .94 | 31.42 ms |
 
-Measured using the actual FastEmbed BAAI/bge-small-en-v1.5 CPU model, with warm latency including query embedding for non-keyword modes, excluding initial weights download/index. Scope violations: zero in both runs (250 searches each). Visual-only Recall@5: .30 for dense hybrid text, 1.00 for dense multimodal. Graph/authority did not improve aggregate ranking over the matching hybrid mode; the development corpus exposed oversized boosts in the initial implementation, which were corrected before this recorded run. Do not interpret the tuned synthetic results as independent generalization, image recognition quality, or managed parity.
+The BGE columns are reference measurements from the prior revision; M4 reran lexical only. The dense reference was measured using the actual FastEmbed BAAI/bge-small-en-v1.5 CPU model, with warm latency including query embedding for non-keyword modes, excluding initial weights download/index. Scope violations: zero in both runs (250 searches each). Visual-only Recall@5: .30 for dense hybrid text, 1.00 for dense multimodal. Graph/authority did not improve aggregate ranking over the matching hybrid mode; the development corpus exposed oversized boosts in the initial implementation, which were corrected before this recorded run. Do not interpret the tuned synthetic results as independent generalization, image recognition quality, or managed parity.
 
 The bundled Evaluation UI reference shows both measured runs; import the full fresh JSON to inspect per-question ranks. Reproduce: `docker compose exec ontology-mcp python evaluation/run.py --dense --output /tmp/evaluation.json`, then `docker compose cp ontology-mcp:/tmp/evaluation.json ./evaluation-run.json`. Omit --dense for lexical-only. Dense mode requires real configured embeddings and fails rather than silently falling back.
 
@@ -84,7 +86,7 @@ The bundled Evaluation UI reference shows both measured runs; import the full fr
 4. Annotate PDF table and figure regions; measure IoU and extraction/table accuracy first on digital PDFs, then scanned PDFs. Compare media-enriched text retrieval against ordinary text; do not call this image-embedding retrieval.
 5. For a head-to-head managed comparison, use the same authorized synthetic corpus and questions, identities, source refresh state and model (where configurable). Report settings, failures, tokens and latency separately. Managed service access and matched tests are not available now.
 
-Demo: boot Compose, execute net revenue by region, inspect SQL/definition, search current/historical policy across modes, upload example PDF and certify a snippet, then test agent result follow-up and disallowed SQL. Use the measured development benchmark for the demo; the independent comparisons in the further evaluation plan remain future work.
+Demo: boot Compose, execute net revenue by region, inspect SQL/definition, search current/historical policy across modes, upload example PDF, promote a learned snippet to a Page and certify the Page, then test agent result follow-up and disallowed SQL. Use the measured development benchmark for the demo; the independent comparisons in the further evaluation plan remain future work.
 
 ## Primary sources
 

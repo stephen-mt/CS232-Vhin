@@ -5,16 +5,21 @@ digraph Context {
  subgraph cluster_curate {
    label=<<B>1 · Curate shared business knowledge</B>>;labeljust=l;labelloc=t;style="rounded,filled";color="#C7DFD7";fillcolor="#F7FBF9";margin=15;
    authored [label=<<B>Owner authors pages</B><BR/><FONT POINT-SIZE="9">Definitions · aliases · assets</FONT>>];
-   agentdraft [label=<<B>Agent / source learner</B><BR/><FONT POINT-SIZE="9">Explicit draft · executed SQL · correction<BR/>Exact source quote and fingerprint</FONT>>];
+   agentdraft [label=<<B>Agent / source learner</B><BR/><FONT POINT-SIZE="9">Explicit draft · selected SQL · correction<BR/>Exact source quote and fingerprint</FONT>>];
    extracted [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4"><TR><TD><IMG SRC="assets/icons/docling.svg"/></TD><TD ALIGN="LEFT"><B>Document ingestion</B><BR/><FONT POINT-SIZE="9">Text · tables · crop summaries</FONT></TD></TR></TABLE>>];
+   learned [label=<<B>Learned snippets</B><BR/><FONT POINT-SIZE="9">Source-managed · active / stale</FONT>>,fillcolor="#E4F2F4",color="#81AEB5"];
+   auto [label=<<B>SQL observation queue</B><BR/><FONT POINT-SIZE="9">Opt-in · executed SQL · daily budget</FONT>>];
    drafts [label=<<B>Draft knowledge</B><BR/><FONT POINT-SIZE="9">Provenance · versions · evidence links</FONT>>,fillcolor="#FFF9E4",color="#D4C178"];
    review [label=<<B>Owner review</B><BR/><FONT POINT-SIZE="9">Certify / reject / supersede / deprecate</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
    store [shape=cylinder,style=filled,fillcolor="#E7F3EF",color="#8CBBA9",label=<<B>Shared ontology</B><BR/><FONT POINT-SIZE="9">Pages · snippets · typed relations<BR/>FTS5 · compatible text vectors</FONT>>];
-   {rank=same;authored;agentdraft;extracted;}
+   {rank=same;authored;agentdraft;extracted;auto;}
    {rank=same;drafts;review;store;}
    authored -> drafts;
    agentdraft -> drafts;
-   extracted -> drafts;
+   extracted -> learned;
+   auto -> learned;
+   learned -> store;
+   learned -> drafts [label="promote"];
    drafts -> review;
    review -> store [label="review status"];
  }
@@ -25,7 +30,7 @@ digraph Context {
    lexical [label=<<B>Lexical · BM25</B><BR/><FONT POINT-SIZE="9">Raw/text/media representations</FONT>>];
    dense [label=<<B>Dense · exact cosine</B><BR/><FONT POINT-SIZE="9">Optional text vectors, threshold 0.30</FONT>>];
    fusion [label=<<B>Reciprocal rank fusion</B><BR/><FONT POINT-SIZE="9">Σ 1/(60 + rank)</FONT>>];
-   authority [label=<<B>Authority modes</B><BR/><FONT POINT-SIZE="9">Rank discount · Personalized PageRank<BR/>Bounded authority boosts<BR/>Constrained neighbor expansion</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
+   authority [label=<<B>Authority modes</B><BR/><FONT POINT-SIZE="9">Rank discount · Personalized PageRank<BR/>Usage · freshness · authority<BR/>Governed concept resolution</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
    results [label=<<B>Ranked knowledge + conflicts</B><BR/><FONT POINT-SIZE="9">Scores · vector coverage · effective mode<BR/>Evidence and asset IDs</FONT>>];
    {rank=same;query;scope;}
    {rank=same;lexical;dense;}
@@ -41,14 +46,14 @@ digraph Context {
  }
  subgraph cluster_use {
    label=<<B>3 · Use context and collect feedback</B>>;labeljust=l;labelloc=t;style="rounded,filled";color="#C7DFD7";fillcolor="#F7FBF9";margin=15;
-   agent [label=<<B>Native agent loop</B><BR/><FONT POINT-SIZE="9">Inspect asset / metric / SQL / saved result</FONT>>];
+   agent [label=<<B>Native / scoped MCP agents</B><BR/><FONT POINT-SIZE="9">Inspect asset / metric / SQL / saved result</FONT>>];
    answer [label=<<B>Answer + executed artifacts</B><BR/><FONT POINT-SIZE="9">Validated citation IDs · session history</FONT>>];
-   feedback [label=<<B>User feedback</B><BR/><FONT POINT-SIZE="9">Used IDs · verdict · optional correction</FONT>>];
+   feedback [label=<<B>Usage + user feedback</B><BR/><FONT POINT-SIZE="9">Used IDs · verdict · optional correction</FONT>>];
    {rank=same;agent;answer;feedback;}
    agent -> answer;
    answer -> feedback;
  }
  store -> scope [label="eligible corpus"];
  results -> agent;
- feedback -> store [style=dashed,constraint=false,color="#9B815C",fontcolor="#7C653F",label="positive citations boost authority modes\ncorrection stored; not auto-published"];
+ feedback -> store [style=dashed,constraint=false,color="#9B815C",fontcolor="#7C653F",label="bounded usage and signed feedback\ncorrection requires review"];
 }

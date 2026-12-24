@@ -1,158 +1,177 @@
 <?xml version='1.0' encoding='utf-8'?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:ns2="http://www.serif.com/" xmlns:xlink="http://www.w3.org/1999/xlink" width="1207pt" height="739pt" viewBox="0.00 0.00 1207.00 738.62">
-<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 720.62)">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ns2="http://www.serif.com/" xmlns:xlink="http://www.w3.org/1999/xlink" width="976pt" height="884pt" viewBox="0.00 0.00 976.00 883.62">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 865.62)">
 <title>Context</title>
-<polygon fill="white" stroke="transparent" points="-18,18 -18,-720.62 1189,-720.62 1189,18 -18,18" />
+<polygon fill="white" stroke="transparent" points="-18,18 -18,-865.62 958,-865.62 958,18 -18,18" />
 <g id="clust1" class="cluster">
 <title>cluster_curate</title>
-<path fill="#f7fbf9" stroke="#c7dfd7" d="M20,-498C20,-498 728,-498 728,-498 734,-498 740,-504 740,-510 740,-510 740,-682.62 740,-682.62 740,-688.62 734,-694.62 728,-694.62 728,-694.62 20,-694.62 20,-694.62 14,-694.62 8,-688.62 8,-682.62 8,-682.62 8,-510 8,-510 8,-504 14,-498 20,-498" />
-<text text-anchor="start" x="16" y="-680.42" font-family="DejaVu Sans" font-weight="bold" font-size="14.00">1 · Curate shared business knowledge</text>
+<path fill="#f7fbf9" stroke="#c7dfd7" d="M90,-544C90,-544 920,-544 920,-544 926,-544 932,-550 932,-556 932,-556 932,-827.62 932,-827.62 932,-833.62 926,-839.62 920,-839.62 920,-839.62 90,-839.62 90,-839.62 84,-839.62 78,-833.62 78,-827.62 78,-827.62 78,-556 78,-556 78,-550 84,-544 90,-544" />
+<text text-anchor="start" x="86" y="-825.42" font-family="DejaVu Sans" font-weight="bold" font-size="14.00">1 · Curate shared business knowledge</text>
 </g>
 <g id="clust8" class="cluster">
 <title>cluster_use</title>
-<path fill="#f7fbf9" stroke="#c7dfd7" d="M439,-8C439,-8 1151,-8 1151,-8 1157,-8 1163,-14 1163,-20 1163,-20 1163,-87 1163,-87 1163,-93 1157,-99 1151,-99 1151,-99 439,-99 439,-99 433,-99 427,-93 427,-87 427,-87 427,-20 427,-20 427,-14 433,-8 439,-8" />
-<text text-anchor="start" x="435" y="-84.8" font-family="DejaVu Sans" font-weight="bold" font-size="14.00">3 · Use context and collect feedback</text>
+<path fill="#f7fbf9" stroke="#c7dfd7" d="M140,-8C140,-8 852,-8 852,-8 858,-8 864,-14 864,-20 864,-20 864,-110 864,-110 864,-116 858,-122 852,-122 852,-122 140,-122 140,-122 134,-122 128,-116 128,-110 128,-110 128,-20 128,-20 128,-14 134,-8 140,-8" />
+<text text-anchor="start" x="136" y="-107.8" font-family="DejaVu Sans" font-weight="bold" font-size="14.00">3 · Use context and collect feedback</text>
 </g>
 <g id="clust4" class="cluster">
 <title>cluster_retrieve</title>
-<path fill="#f5f8fc" stroke="#c4d5e6" d="M315,-116C315,-116 779,-116 779,-116 785,-116 791,-122 791,-128 791,-128 791,-460 791,-460 791,-466 785,-472 779,-472 779,-472 315,-472 315,-472 309,-472 303,-466 303,-460 303,-460 303,-128 303,-128 303,-122 309,-116 315,-116" />
-<text text-anchor="start" x="311" y="-457.8" font-family="DejaVu Sans" font-weight="bold" font-size="14.00">2 · Resolve context for each agent request</text>
+<path fill="#f5f8fc" stroke="#c4d5e6" d="M20,-139C20,-139 484,-139 484,-139 490,-139 496,-145 496,-151 496,-151 496,-506 496,-506 496,-512 490,-518 484,-518 484,-518 20,-518 20,-518 14,-518 8,-512 8,-506 8,-506 8,-151 8,-151 8,-145 14,-139 20,-139" />
+<text text-anchor="start" x="16" y="-503.8" font-family="DejaVu Sans" font-weight="bold" font-size="14.00">2 · Resolve context for each agent request</text>
 </g>
 
 <g id="edge1" class="edge">
 <title>authored-&gt;drafts</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M489.49,-612.56C476.57,-609.15 467,-606.62 467,-606.62 467,-606.62 253,-577.62 253,-577.62 253,-577.62 230.53,-572.25 204.21,-565.96" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="204.61,-563.61 197.44,-564.35 203.5,-568.24 204.61,-563.61" />
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M604.05,-734.55C597.8,-705.92 585.61,-650.08 578.51,-617.53" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="580.76,-616.71 576.99,-610.57 576.11,-617.72 580.76,-616.71" />
 </g>
 
 <g id="edge2" class="edge">
 <title>agentdraft-&gt;drafts</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M289.63,-608.03C254.85,-595.23 211.67,-579.33 177.85,-566.87" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="178.42,-564.55 171.21,-564.43 176.77,-569.01 178.42,-564.55" />
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M787.71,-729.9C750.41,-696.39 685,-637.62 685,-637.62 685,-637.62 653.73,-624.97 624.23,-613.04" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="624.78,-610.7 617.59,-610.35 623,-615.11 624.78,-610.7" />
 </g>
 
 <g id="edge3" class="edge">
-<title>extracted-&gt;drafts</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M122.71,-606.24C122.58,-595.31 122.43,-582.42 122.3,-571.41" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="124.68,-571.25 122.22,-564.48 119.92,-571.31 124.68,-571.25" />
-</g>
-
-<g id="edge4" class="edge">
-<title>drafts-&gt;review</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M221.38,-545.31C231.97,-545.31 245.47,-545.31 257.23,-545.31" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="257.48,-547.69 264.28,-545.31 257.48,-542.93 257.48,-547.69" />
-</g>
-
-<g id="edge5" class="edge">
-<title>review-&gt;store</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M465.51,-545.31C490.27,-545.31 516.72,-545.31 541.25,-545.31" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="541.31,-547.69 548.11,-545.31 541.31,-542.93 541.31,-547.69" />
-<text text-anchor="middle" x="507" y="-551.11" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">review status</text>
-</g>
-
-<g id="edge16" class="edge">
-<title>store-&gt;scope</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M637,-512.92C637,-490.76 637,-461.46 637,-440.9" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="639.38,-440.81 637,-434.01 634.62,-440.81 639.38,-440.81" />
-<text text-anchor="middle" x="670" y="-482.8" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">eligible corpus</text>
+<title>extracted-&gt;learned</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M256.99,-728.59C279.89,-719.98 305.48,-710.37 327.5,-702.1" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="328.39,-704.31 333.92,-699.69 326.72,-699.85 328.39,-704.31" />
 </g>
 
 <g id="edge6" class="edge">
-<title>query-&gt;scope</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M502.84,-415C513.52,-415 527.39,-415 538.93,-415" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="538.98,-417.38 545.78,-415 538.98,-412.62 538.98,-417.38" />
+<title>learned-&gt;drafts</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M421.58,-661.53C452.31,-647.49 494.97,-627.98 527.18,-613.26" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="528.28,-615.37 533.48,-610.38 526.3,-611.04 528.28,-615.37" />
+<text text-anchor="middle" x="490.5" y="-640.42" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">promote</text>
+</g>
+
+<g id="edge5" class="edge">
+<title>learned-&gt;store</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M376.3,-661.38C374.05,-654.2 372,-647.62 372,-647.62 372,-647.62 370.76,-640 369.2,-630.41" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="371.52,-629.85 368.08,-623.53 366.82,-630.62 371.52,-629.85" />
+</g>
+
+<g id="edge4" class="edge">
+<title>auto-&gt;learned</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M403.53,-734.34C400.07,-725.88 395.91,-715.69 392.18,-706.54" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="394.32,-705.49 389.54,-700.09 389.91,-707.29 394.32,-705.49" />
 </g>
 
 <g id="edge7" class="edge">
-<title>scope-&gt;lexical</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M583.71,-395.99C551.78,-385.2 511.1,-371.46 478.04,-360.29" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="478.74,-358.01 471.53,-358.09 477.21,-362.52 478.74,-358.01" />
+<title>drafts-&gt;review</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M672.38,-591.31C682.97,-591.31 696.47,-591.31 708.23,-591.31" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="708.48,-593.69 715.28,-591.31 708.48,-588.93 708.48,-593.69" />
 </g>
 
 <g id="edge8" class="edge">
-<title>scope-&gt;dense</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" stroke-dasharray="5,2" d="M635.27,-395.71C634.4,-386.48 633.32,-375.14 632.38,-365.11" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="634.72,-364.63 631.71,-358.08 629.98,-365.08 634.72,-364.63" />
-<text text-anchor="middle" x="673.5" y="-374.8" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">hybrid + indexed</text>
+<title>review-&gt;store</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M764.4,-610.33C725.74,-624.58 679.5,-641.62 679.5,-641.62 679.5,-641.62 618.5,-641.62 618.5,-641.62 618.5,-641.62 463,-623.62 463,-623.62 463,-623.62 461.26,-623.06 458.24,-622.09" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="458.73,-619.74 451.53,-619.92 457.27,-624.27 458.73,-619.74" />
+<text text-anchor="middle" x="649" y="-640.42" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">review status</text>
+</g>
+
+<g id="edge19" class="edge">
+<title>store-&gt;scope</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M363,-558.96C363,-530.79 363,-489.97 363,-463.96" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="365.38,-463.84 363,-457.04 360.62,-463.84 365.38,-463.84" />
+<text text-anchor="middle" x="396" y="-528.8" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">eligible corpus</text>
 </g>
 
 <g id="edge9" class="edge">
-<title>lexical-&gt;fusion</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M414.44,-319.63C411.69,-305.4 407.85,-285.54 404.82,-269.88" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="407.12,-269.24 403.49,-263.02 402.44,-270.15 407.12,-269.24" />
+<title>query-&gt;scope</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M228.84,-438C239.52,-438 253.39,-438 264.93,-438" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="264.98,-440.38 271.78,-438 264.98,-435.62 264.98,-440.38" />
 </g>
 
 <g id="edge10" class="edge">
-<title>dense-&gt;fusion</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M585.38,-319.96C546.94,-304.42 491.45,-281.98 451.21,-265.71" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="452.08,-263.49 444.89,-263.15 450.3,-267.91 452.08,-263.49" />
+<title>scope-&gt;lexical</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M317.99,-418.9C291.49,-408.24 257.89,-394.73 230.36,-383.66" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="231.06,-381.37 223.87,-381.04 229.29,-385.79 231.06,-381.37" />
 </g>
 
 <g id="edge11" class="edge">
-<title>fusion-&gt;authority</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M482.14,-244C508.55,-244 538.22,-244 566.24,-244" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="566.52,-246.38 573.32,-244 566.52,-241.62 566.52,-246.38" />
-<text text-anchor="middle" x="527.75" y="-249.8" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">authority mode</text>
+<title>scope-&gt;dense</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" stroke-dasharray="5,2" d="M368.19,-418.71C370.84,-409.39 374.09,-397.92 376.96,-387.82" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="379.3,-388.27 378.87,-381.08 374.72,-386.97 379.3,-388.27" />
+<text text-anchor="middle" x="413.5" y="-397.8" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">hybrid + indexed</text>
 </g>
 
 <g id="edge12" class="edge">
-<title>fusion-&gt;results</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" stroke-dasharray="5,2" d="M431.08,-224.87C452.52,-212.36 481.35,-195.55 505.25,-181.6" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="506.54,-183.61 511.22,-178.12 504.14,-179.49 506.54,-183.61" />
-<text text-anchor="middle" x="513" y="-194.8" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">other modes</text>
+<title>lexical-&gt;fusion</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M221.68,-342.96C258.3,-327.48 311.09,-305.16 349.54,-288.91" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="350.73,-290.99 356.06,-286.15 348.87,-286.61 350.73,-290.99" />
 </g>
 
 <g id="edge13" class="edge">
-<title>authority-&gt;results</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M636.13,-215.79C620.95,-205.16 603.58,-193.01 588.44,-182.41" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="589.47,-180.23 582.54,-178.28 586.74,-184.12 589.47,-180.23" />
-</g>
-
-<g id="edge17" class="edge">
-<title>results-&gt;agent</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M550,-130.87C550,-112.7 550,-87.19 550,-68.34" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="552.38,-68.01 550,-61.21 547.62,-68.01 552.38,-68.01" />
+<title>dense-&gt;fusion</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M386.96,-342.63C389.26,-328.4 392.46,-308.54 394.99,-292.88" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="397.36,-293.11 396.09,-286.02 392.66,-292.35 397.36,-293.11" />
 </g>
 
 <g id="edge14" class="edge">
-<title>agent-&gt;answer</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M658.3,-42C669.66,-42 683.15,-42 694.43,-42" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="694.67,-44.38 701.47,-42 694.67,-39.62 694.67,-44.38" />
+<title>fusion-&gt;authority</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M316.66,-267C290.28,-267 260.65,-267 232.69,-267" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="232.42,-264.62 225.62,-267 232.42,-269.38 232.42,-264.62" />
+<text text-anchor="middle" x="271.25" y="-272.8" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">authority mode</text>
 </g>
 
 <g id="edge15" class="edge">
-<title>answer-&gt;feedback</title>
-<path fill="none" stroke="#71908c" stroke-width="1.3" d="M902.61,-42C913.53,-42 927.43,-42 939.36,-42" />
-<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="939.69,-44.38 946.49,-42 939.69,-39.62 939.69,-44.38" />
+<title>fusion-&gt;results</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" stroke-dasharray="5,2" d="M368.33,-247.87C347.18,-235.36 318.74,-218.55 295.15,-204.6" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="296.33,-202.54 289.27,-201.12 293.91,-206.63 296.33,-202.54" />
+<text text-anchor="middle" x="358" y="-217.8" font-family="DejaVu Sans" font-size="9.00" fill="#50686a">other modes</text>
+</g>
+
+<g id="edge16" class="edge">
+<title>authority-&gt;results</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M163.49,-238.79C178.92,-228.16 196.56,-216.01 211.95,-205.41" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="213.69,-207.09 217.94,-201.28 210.99,-203.17 213.69,-207.09" />
+</g>
+
+<g id="edge20" class="edge">
+<title>results-&gt;agent</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M251,-153.85C251,-130.02 251,-92.61 251,-67.95" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="253.38,-67.84 251,-61.04 248.62,-67.84 253.38,-67.84" />
+</g>
+
+<g id="edge17" class="edge">
+<title>agent-&gt;answer</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M359.3,-42C370.66,-42 384.15,-42 395.43,-42" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="395.67,-44.38 402.47,-42 395.67,-39.62 395.67,-44.38" />
 </g>
 
 <g id="edge18" class="edge">
+<title>answer-&gt;feedback</title>
+<path fill="none" stroke="#71908c" stroke-width="1.3" d="M603.61,-42C614.53,-42 628.43,-42 640.36,-42" />
+<polygon fill="#71908c" stroke="#71908c" stroke-width="1.3" points="640.69,-44.38 647.49,-42 640.69,-39.62 640.69,-44.38" />
+</g>
+
+<g id="edge21" class="edge">
 <title>feedback-&gt;store</title>
-<path fill="none" stroke="#9b815c" stroke-width="1.3" stroke-dasharray="5,2" d="M1036.38,-61.16C988.6,-142.81 796,-472 796,-472 796,-472 751.43,-492.27 709.48,-511.35" />
-<polygon fill="#9b815c" stroke="#9b815c" stroke-width="1.3" points="708.25,-509.29 703.05,-514.27 710.22,-513.62 708.25,-509.29" />
-<text text-anchor="middle" x="994.5" y="-298.8" font-family="DejaVu Sans" font-size="9.00" fill="#7c653f">positive citations boost authority modes</text>
-<text text-anchor="middle" x="994.5" y="-288.8" font-family="DejaVu Sans" font-size="9.00" fill="#7c653f">correction stored; not auto-published</text>
+<path fill="none" stroke="#9b815c" stroke-width="1.3" stroke-dasharray="5,2" d="M738.62,-61.04C693.5,-147.8 501,-518 501,-518 501,-518 463.59,-537.6 427.73,-556.4" />
+<polygon fill="#9b815c" stroke="#9b815c" stroke-width="1.3" points="426.44,-554.38 421.52,-559.65 428.65,-558.6 426.44,-554.38" />
+<text text-anchor="middle" x="693.5" y="-321.8" font-family="DejaVu Sans" font-size="9.00" fill="#7c653f">bounded usage and signed feedback</text>
+<text text-anchor="middle" x="693.5" y="-311.8" font-family="DejaVu Sans" font-size="9.00" fill="#7c653f">correction requires review</text>
 </g>
 
 <g id="node1" class="node">
 <title>authored</title>
-<path fill="white" stroke="#cddad8" d="M625,-650.62C625,-650.62 491,-650.62 491,-650.62 485,-650.62 479,-644.62 479,-638.62 479,-638.62 479,-624.62 479,-624.62 479,-618.62 485,-612.62 491,-612.62 491,-612.62 625,-612.62 625,-612.62 631,-612.62 637,-618.62 637,-624.62 637,-624.62 637,-638.62 637,-638.62 637,-644.62 631,-650.62 625,-650.62" />
-<text text-anchor="start" x="492" y="-633.83" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Owner authors pages</text>
-<text text-anchor="start" x="496" y="-624.43" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Definitions · aliases · assets</text>
+<path fill="white" stroke="#cddad8" d="M675,-772.62C675,-772.62 541,-772.62 541,-772.62 535,-772.62 529,-766.62 529,-760.62 529,-760.62 529,-746.62 529,-746.62 529,-740.62 535,-734.62 541,-734.62 541,-734.62 675,-734.62 675,-734.62 681,-734.62 687,-740.62 687,-746.62 687,-746.62 687,-760.62 687,-760.62 687,-766.62 681,-772.62 675,-772.62" />
+<text text-anchor="start" x="542" y="-755.83" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Owner authors pages</text>
+<text text-anchor="start" x="546" y="-746.43" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Definitions · aliases · assets</text>
 </g>
 
 <g id="node2" class="node">
 <title>agentdraft</title>
-<path fill="white" stroke="#cddad8" d="M444.5,-655.12C444.5,-655.12 257.5,-655.12 257.5,-655.12 251.5,-655.12 245.5,-649.12 245.5,-643.12 245.5,-643.12 245.5,-620.12 245.5,-620.12 245.5,-614.12 251.5,-608.12 257.5,-608.12 257.5,-608.12 444.5,-608.12 444.5,-608.12 450.5,-608.12 456.5,-614.12 456.5,-620.12 456.5,-620.12 456.5,-643.12 456.5,-643.12 456.5,-649.12 450.5,-655.12 444.5,-655.12" />
-<text text-anchor="start" x="282.5" y="-638.33" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Agent / source learner</text>
-<text text-anchor="start" x="258.5" y="-628.93" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Explicit draft · executed SQL · correction</text>
-<text text-anchor="start" x="271" y="-619.93" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Exact source quote and fingerprint</text>
+<path fill="white" stroke="#cddad8" d="M904.5,-777.12C904.5,-777.12 721.5,-777.12 721.5,-777.12 715.5,-777.12 709.5,-771.12 709.5,-765.12 709.5,-765.12 709.5,-742.12 709.5,-742.12 709.5,-736.12 715.5,-730.12 721.5,-730.12 721.5,-730.12 904.5,-730.12 904.5,-730.12 910.5,-730.12 916.5,-736.12 916.5,-742.12 916.5,-742.12 916.5,-765.12 916.5,-765.12 916.5,-771.12 910.5,-777.12 904.5,-777.12" />
+<text text-anchor="start" x="744.5" y="-760.33" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Agent / source learner</text>
+<text text-anchor="start" x="722.5" y="-750.93" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Explicit draft · selected SQL · correction</text>
+<text text-anchor="start" x="733" y="-741.93" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Exact source quote and fingerprint</text>
 </g>
 
 <g id="node3" class="node">
 <title>extracted</title>
-<path fill="white" stroke="#cddad8" d="M211,-656.62C211,-656.62 35,-656.62 35,-656.62 29,-656.62 23,-650.62 23,-644.62 23,-644.62 23,-618.62 23,-618.62 23,-612.62 29,-606.62 35,-606.62 35,-606.62 211,-606.62 211,-606.62 217,-606.62 223,-612.62 223,-618.62 223,-618.62 223,-644.62 223,-644.62 223,-650.62 217,-656.62 211,-656.62" />
-<svg width="18px" height="20px" viewBox="0 0 1024 1024" version="1.1" xml:space="preserve" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;" x="42" y="-641.625" preserveAspectRatio="xMidYMid meet">
+<path fill="white" stroke="#cddad8" d="M281,-778.62C281,-778.62 105,-778.62 105,-778.62 99,-778.62 93,-772.62 93,-766.62 93,-766.62 93,-740.62 93,-740.62 93,-734.62 99,-728.62 105,-728.62 105,-728.62 281,-728.62 281,-728.62 287,-728.62 293,-734.62 293,-740.62 293,-740.62 293,-766.62 293,-766.62 293,-772.62 287,-778.62 281,-778.62" />
+<svg width="18px" height="20px" viewBox="0 0 1024 1024" version="1.1" xml:space="preserve" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;" x="112" y="-763.625" preserveAspectRatio="xMidYMid meet">
     <g id="Docling" transform="matrix(1.07666,0,0,1.07666,-35.9018,-84.1562)">
         <g id="Outline" transform="matrix(1,0,0,1,-0.429741,55.0879)">
             <path d="M394.709,69.09C417.34,35.077 467.97,30.178 478.031,55.609C486.35,55.043 494.726,54.701 503.158,54.589C533.157,45.238 560.496,47.419 584.65,60.732C800.941,96.66 966.069,284.814 966.069,511.232C966.069,763.284 761.435,967.918 509.383,967.918C433.692,967.918 362.277,949.464 299.385,916.808L242.3,931.993C203.092,943.242 187.715,928.369 208.575,891.871C208.935,891.24 216.518,879.37 223.997,867.677C119.604,783.975 52.698,655.355 52.698,511.232C52.698,298.778 198.086,120.013 394.709,69.09Z" style="fill:white;" />
@@ -265,104 +284,118 @@
         <linearGradient id="_Linear6" x1="0" y1="0" x2="1" y2="0" gradientUnits="userSpaceOnUse" gradientTransform="matrix(1.01113,-68.2054,68.2054,1.01113,482.996,741.463)"><stop offset="0" style="stop-color:white;stop-opacity:1" /><stop offset="1" style="stop-color:rgb(179,179,179);stop-opacity:1" /></linearGradient>
         <linearGradient id="_Linear7" x1="0" y1="0" x2="1" y2="0" gradientUnits="userSpaceOnUse" gradientTransform="matrix(-7.13599,-34.117,34.117,-7.13599,578.793,922.144)"><stop offset="0" style="stop-color:rgb(164,164,164);stop-opacity:1" /><stop offset="1" style="stop-color:rgb(106,106,106);stop-opacity:1" /></linearGradient>
     </defs>
-</svg><text text-anchor="start" x="74" y="-633.83" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Document ingestion</text>
-<text text-anchor="start" x="68" y="-624.43" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Text · tables · crop summaries</text>
+</svg><text text-anchor="start" x="144" y="-755.83" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Document ingestion</text>
+<text text-anchor="start" x="138" y="-746.43" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Text · tables · crop summaries</text>
 </g>
 
 <g id="node4" class="node">
-<title>drafts</title>
-<path fill="#fff9e4" stroke="#d4c178" d="M209,-564.31C209,-564.31 35,-564.31 35,-564.31 29,-564.31 23,-558.31 23,-552.31 23,-552.31 23,-538.31 23,-538.31 23,-532.31 29,-526.31 35,-526.31 35,-526.31 209,-526.31 209,-526.31 215,-526.31 221,-532.31 221,-538.31 221,-538.31 221,-552.31 221,-552.31 221,-558.31 215,-564.31 209,-564.31" />
-<text text-anchor="start" x="70.5" y="-547.51" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Draft knowledge</text>
-<text text-anchor="start" x="36" y="-538.11" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Provenance · versions · evidence links</text>
+<title>learned</title>
+<path fill="#e4f2f4" stroke="#81aeb5" d="M455,-699.62C455,-699.62 309,-699.62 309,-699.62 303,-699.62 297,-693.62 297,-687.62 297,-687.62 297,-673.62 297,-673.62 297,-667.62 303,-661.62 309,-661.62 309,-661.62 455,-661.62 455,-661.62 461,-661.62 467,-667.62 467,-673.62 467,-673.62 467,-687.62 467,-687.62 467,-693.62 461,-699.62 455,-699.62" />
+<text text-anchor="start" x="329" y="-682.83" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Learned snippets</text>
+<text text-anchor="start" x="310" y="-673.43" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Source-managed · active / stale</text>
 </g>
 
 <g id="node5" class="node">
-<title>review</title>
-<path fill="#e7f3ef" stroke="#8cbba9" d="M453.5,-564.31C453.5,-564.31 276.5,-564.31 276.5,-564.31 270.5,-564.31 264.5,-558.31 264.5,-552.31 264.5,-552.31 264.5,-538.31 264.5,-538.31 264.5,-532.31 270.5,-526.31 276.5,-526.31 276.5,-526.31 453.5,-526.31 453.5,-526.31 459.5,-526.31 465.5,-532.31 465.5,-538.31 465.5,-538.31 465.5,-552.31 465.5,-552.31 465.5,-558.31 459.5,-564.31 453.5,-564.31" />
-<text text-anchor="start" x="322" y="-547.51" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Owner review</text>
-<text text-anchor="start" x="277.5" y="-538.11" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Certify / reject / supersede / deprecate</text>
+<title>auto</title>
+<path fill="white" stroke="#cddad8" d="M495,-772.62C495,-772.62 327,-772.62 327,-772.62 321,-772.62 315,-766.62 315,-760.62 315,-760.62 315,-746.62 315,-746.62 315,-740.62 321,-734.62 327,-734.62 327,-734.62 495,-734.62 495,-734.62 501,-734.62 507,-740.62 507,-746.62 507,-746.62 507,-760.62 507,-760.62 507,-766.62 501,-772.62 495,-772.62" />
+<text text-anchor="start" x="339.5" y="-755.83" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">SQL observation queue</text>
+<text text-anchor="start" x="328" y="-746.43" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Opt-in · executed SQL · daily budget</text>
 </g>
 
 <g id="node6" class="node">
-<title>store</title>
-<path fill="#e7f3ef" stroke="#8cbba9" d="M725.5,-571.6C725.5,-574.82 685.83,-577.44 637,-577.44 588.17,-577.44 548.5,-574.82 548.5,-571.6 548.5,-571.6 548.5,-519.03 548.5,-519.03 548.5,-515.8 588.17,-513.19 637,-513.19 685.83,-513.19 725.5,-515.8 725.5,-519.03 725.5,-519.03 725.5,-571.6 725.5,-571.6" />
-<path fill="none" stroke="#8cbba9" d="M725.5,-571.6C725.5,-568.37 685.83,-565.76 637,-565.76 588.17,-565.76 548.5,-568.37 548.5,-571.6" />
-<text text-anchor="start" x="586" y="-552.01" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Shared ontology</text>
-<text text-anchor="start" x="561.5" y="-542.61" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Pages · snippets · typed relations</text>
-<text text-anchor="start" x="567.5" y="-533.61" font-family="DejaVu Sans" font-size="9.00" fill="#203639">FTS5 · compatible text vectors</text>
+<title>drafts</title>
+<path fill="#fff9e4" stroke="#d4c178" d="M660,-610.31C660,-610.31 486,-610.31 486,-610.31 480,-610.31 474,-604.31 474,-598.31 474,-598.31 474,-584.31 474,-584.31 474,-578.31 480,-572.31 486,-572.31 486,-572.31 660,-572.31 660,-572.31 666,-572.31 672,-578.31 672,-584.31 672,-584.31 672,-598.31 672,-598.31 672,-604.31 666,-610.31 660,-610.31" />
+<text text-anchor="start" x="521.5" y="-593.51" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Draft knowledge</text>
+<text text-anchor="start" x="487" y="-584.11" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Provenance · versions · evidence links</text>
 </g>
 
 <g id="node7" class="node">
-<title>query</title>
-<path fill="white" stroke="#cddad8" d="M490.5,-434C490.5,-434 329.5,-434 329.5,-434 323.5,-434 317.5,-428 317.5,-422 317.5,-422 317.5,-408 317.5,-408 317.5,-402 323.5,-396 329.5,-396 329.5,-396 490.5,-396 490.5,-396 496.5,-396 502.5,-402 502.5,-408 502.5,-408 502.5,-422 502.5,-422 502.5,-428 496.5,-434 490.5,-434" />
-<text text-anchor="start" x="330.5" y="-417.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Question / retrieval query</text>
-<text text-anchor="start" x="340.5" y="-407.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Agent profile + selected mode</text>
+<title>review</title>
+<path fill="#e7f3ef" stroke="#8cbba9" d="M904.5,-610.31C904.5,-610.31 727.5,-610.31 727.5,-610.31 721.5,-610.31 715.5,-604.31 715.5,-598.31 715.5,-598.31 715.5,-584.31 715.5,-584.31 715.5,-578.31 721.5,-572.31 727.5,-572.31 727.5,-572.31 904.5,-572.31 904.5,-572.31 910.5,-572.31 916.5,-578.31 916.5,-584.31 916.5,-584.31 916.5,-598.31 916.5,-598.31 916.5,-604.31 910.5,-610.31 904.5,-610.31" />
+<text text-anchor="start" x="773" y="-593.51" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Owner review</text>
+<text text-anchor="start" x="728.5" y="-584.11" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Certify / reject / supersede / deprecate</text>
 </g>
 
 <g id="node8" class="node">
-<title>scope</title>
-<path fill="white" stroke="#cddad8" d="M716,-434C716,-434 558,-434 558,-434 552,-434 546,-428 546,-422 546,-422 546,-408 546,-408 546,-402 552,-396 558,-396 558,-396 716,-396 716,-396 722,-396 728,-402 728,-408 728,-408 728,-422 728,-422 728,-428 722,-434 716,-434" />
-<text text-anchor="start" x="579" y="-417.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Eligible knowledge</text>
-<text text-anchor="start" x="559" y="-407.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Domain · dataset · status · validity</text>
+<title>store</title>
+<path fill="#e7f3ef" stroke="#8cbba9" d="M451.5,-617.6C451.5,-620.82 411.83,-623.44 363,-623.44 314.17,-623.44 274.5,-620.82 274.5,-617.6 274.5,-617.6 274.5,-565.03 274.5,-565.03 274.5,-561.8 314.17,-559.19 363,-559.19 411.83,-559.19 451.5,-561.8 451.5,-565.03 451.5,-565.03 451.5,-617.6 451.5,-617.6" />
+<path fill="none" stroke="#8cbba9" d="M451.5,-617.6C451.5,-614.37 411.83,-611.76 363,-611.76 314.17,-611.76 274.5,-614.37 274.5,-617.6" />
+<text text-anchor="start" x="312" y="-598.01" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Shared ontology</text>
+<text text-anchor="start" x="287.5" y="-588.61" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Pages · snippets · typed relations</text>
+<text text-anchor="start" x="293.5" y="-579.61" font-family="DejaVu Sans" font-size="9.00" fill="#203639">FTS5 · compatible text vectors</text>
 </g>
 
 <g id="node9" class="node">
-<title>lexical</title>
-<path fill="white" stroke="#cddad8" d="M491.5,-358C491.5,-358 344.5,-358 344.5,-358 338.5,-358 332.5,-352 332.5,-346 332.5,-346 332.5,-332 332.5,-332 332.5,-326 338.5,-320 344.5,-320 344.5,-320 491.5,-320 491.5,-320 497.5,-320 503.5,-326 503.5,-332 503.5,-332 503.5,-346 503.5,-346 503.5,-352 497.5,-358 491.5,-358" />
-<text text-anchor="start" x="373" y="-341.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Lexical · BM25</text>
-<text text-anchor="start" x="345.5" y="-331.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Raw/text/media representations</text>
+<title>query</title>
+<path fill="white" stroke="#cddad8" d="M216.5,-457C216.5,-457 55.5,-457 55.5,-457 49.5,-457 43.5,-451 43.5,-445 43.5,-445 43.5,-431 43.5,-431 43.5,-425 49.5,-419 55.5,-419 55.5,-419 216.5,-419 216.5,-419 222.5,-419 228.5,-425 228.5,-431 228.5,-431 228.5,-445 228.5,-445 228.5,-451 222.5,-457 216.5,-457" />
+<text text-anchor="start" x="56.5" y="-440.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Question / retrieval query</text>
+<text text-anchor="start" x="66.5" y="-430.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Agent profile + selected mode</text>
 </g>
 
 <g id="node10" class="node">
-<title>dense</title>
-<path fill="white" stroke="#cddad8" d="M715,-358C715,-358 545,-358 545,-358 539,-358 533,-352 533,-346 533,-346 533,-332 533,-332 533,-326 539,-320 545,-320 545,-320 715,-320 715,-320 721,-320 727,-326 727,-332 727,-332 727,-346 727,-346 727,-352 721,-358 715,-358" />
-<text text-anchor="start" x="566" y="-341.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Dense · exact cosine</text>
-<text text-anchor="start" x="546" y="-331.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Optional text vectors, threshold 0.30</text>
+<title>scope</title>
+<path fill="white" stroke="#cddad8" d="M442,-457C442,-457 284,-457 284,-457 278,-457 272,-451 272,-445 272,-445 272,-431 272,-431 272,-425 278,-419 284,-419 284,-419 442,-419 442,-419 448,-419 454,-425 454,-431 454,-431 454,-445 454,-445 454,-451 448,-457 442,-457" />
+<text text-anchor="start" x="305" y="-440.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Eligible knowledge</text>
+<text text-anchor="start" x="285" y="-430.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Domain · dataset · status · validity</text>
 </g>
 
 <g id="node11" class="node">
-<title>fusion</title>
-<path fill="white" stroke="#cddad8" d="M470,-263C470,-263 330,-263 330,-263 324,-263 318,-257 318,-251 318,-251 318,-237 318,-237 318,-231 324,-225 330,-225 330,-225 470,-225 470,-225 476,-225 482,-231 482,-237 482,-237 482,-251 482,-251 482,-257 476,-263 470,-263" />
-<text text-anchor="start" x="331" y="-246.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Reciprocal rank fusion</text>
-<text text-anchor="start" x="364" y="-236.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Σ 1/(60 + rank)</text>
+<title>lexical</title>
+<path fill="white" stroke="#cddad8" d="M252.5,-381C252.5,-381 105.5,-381 105.5,-381 99.5,-381 93.5,-375 93.5,-369 93.5,-369 93.5,-355 93.5,-355 93.5,-349 99.5,-343 105.5,-343 105.5,-343 252.5,-343 252.5,-343 258.5,-343 264.5,-349 264.5,-355 264.5,-355 264.5,-369 264.5,-369 264.5,-375 258.5,-381 252.5,-381" />
+<text text-anchor="start" x="134" y="-364.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Lexical · BM25</text>
+<text text-anchor="start" x="106.5" y="-354.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Raw/text/media representations</text>
 </g>
 
 <g id="node12" class="node">
-<title>authority</title>
-<path fill="#e7f3ef" stroke="#8cbba9" d="M764.5,-272C764.5,-272 585.5,-272 585.5,-272 579.5,-272 573.5,-266 573.5,-260 573.5,-260 573.5,-228 573.5,-228 573.5,-222 579.5,-216 585.5,-216 585.5,-216 764.5,-216 764.5,-216 770.5,-216 776.5,-222 776.5,-228 776.5,-228 776.5,-260 776.5,-260 776.5,-266 770.5,-272 764.5,-272" />
-<text text-anchor="start" x="623.5" y="-255.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Authority modes</text>
-<text text-anchor="start" x="586.5" y="-245.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Rank discount · Personalized PageRank</text>
-<text text-anchor="start" x="616" y="-236.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Bounded authority boosts</text>
-<text text-anchor="start" x="601.5" y="-227.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Constrained neighbor expansion</text>
+<title>dense</title>
+<path fill="white" stroke="#cddad8" d="M469,-381C469,-381 299,-381 299,-381 293,-381 287,-375 287,-369 287,-369 287,-355 287,-355 287,-349 293,-343 299,-343 299,-343 469,-343 469,-343 475,-343 481,-349 481,-355 481,-355 481,-369 481,-369 481,-375 475,-381 469,-381" />
+<text text-anchor="start" x="320" y="-364.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Dense · exact cosine</text>
+<text text-anchor="start" x="300" y="-354.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Optional text vectors, threshold 0.30</text>
 </g>
 
 <g id="node13" class="node">
-<title>results</title>
-<path fill="white" stroke="#cddad8" d="M645,-178C645,-178 455,-178 455,-178 449,-178 443,-172 443,-166 443,-166 443,-143 443,-143 443,-137 449,-131 455,-131 455,-131 645,-131 645,-131 651,-131 657,-137 657,-143 657,-143 657,-166 657,-166 657,-172 651,-178 645,-178" />
-<text text-anchor="start" x="457.5" y="-161.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Ranked knowledge + conflicts</text>
-<text text-anchor="start" x="456" y="-151.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Scores · vector coverage · effective mode</text>
-<text text-anchor="start" x="497" y="-142.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Evidence and asset IDs</text>
+<title>fusion</title>
+<path fill="white" stroke="#cddad8" d="M469,-286C469,-286 329,-286 329,-286 323,-286 317,-280 317,-274 317,-274 317,-260 317,-260 317,-254 323,-248 329,-248 329,-248 469,-248 469,-248 475,-248 481,-254 481,-260 481,-260 481,-274 481,-274 481,-280 475,-286 469,-286" />
+<text text-anchor="start" x="330" y="-269.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Reciprocal rank fusion</text>
+<text text-anchor="start" x="363" y="-259.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Σ 1/(60 + rank)</text>
 </g>
 
 <g id="node14" class="node">
-<title>agent</title>
-<path fill="white" stroke="#cddad8" d="M646,-61C646,-61 454,-61 454,-61 448,-61 442,-55 442,-49 442,-49 442,-35 442,-35 442,-29 448,-23 454,-23 454,-23 646,-23 646,-23 652,-23 658,-29 658,-35 658,-35 658,-49 658,-49 658,-55 652,-61 646,-61" />
-<text text-anchor="start" x="495" y="-44.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Native agent loop</text>
-<text text-anchor="start" x="455" y="-34.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Inspect asset / metric / SQL / saved result</text>
+<title>authority</title>
+<path fill="#e7f3ef" stroke="#8cbba9" d="M213.5,-295C213.5,-295 34.5,-295 34.5,-295 28.5,-295 22.5,-289 22.5,-283 22.5,-283 22.5,-251 22.5,-251 22.5,-245 28.5,-239 34.5,-239 34.5,-239 213.5,-239 213.5,-239 219.5,-239 225.5,-245 225.5,-251 225.5,-251 225.5,-283 225.5,-283 225.5,-289 219.5,-295 213.5,-295" />
+<text text-anchor="start" x="72.5" y="-278.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Authority modes</text>
+<text text-anchor="start" x="35.5" y="-268.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Rank discount · Personalized PageRank</text>
+<text text-anchor="start" x="59" y="-259.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Usage · freshness · authority</text>
+<text text-anchor="start" x="58.5" y="-250.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Governed concept resolution</text>
 </g>
 
 <g id="node15" class="node">
-<title>answer</title>
-<path fill="white" stroke="#cddad8" d="M890.5,-61C890.5,-61 713.5,-61 713.5,-61 707.5,-61 701.5,-55 701.5,-49 701.5,-49 701.5,-35 701.5,-35 701.5,-29 707.5,-23 713.5,-23 713.5,-23 890.5,-23 890.5,-23 896.5,-23 902.5,-29 902.5,-35 902.5,-35 902.5,-49 902.5,-49 902.5,-55 896.5,-61 890.5,-61" />
-<text text-anchor="start" x="714.5" y="-44.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Answer + executed artifacts</text>
-<text text-anchor="start" x="716.5" y="-34.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Validated citation IDs · session history</text>
+<title>results</title>
+<path fill="white" stroke="#cddad8" d="M346,-201C346,-201 156,-201 156,-201 150,-201 144,-195 144,-189 144,-189 144,-166 144,-166 144,-160 150,-154 156,-154 156,-154 346,-154 346,-154 352,-154 358,-160 358,-166 358,-166 358,-189 358,-189 358,-195 352,-201 346,-201" />
+<text text-anchor="start" x="158.5" y="-184.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Ranked knowledge + conflicts</text>
+<text text-anchor="start" x="157" y="-174.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Scores · vector coverage · effective mode</text>
+<text text-anchor="start" x="198" y="-165.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Evidence and asset IDs</text>
 </g>
 
 <g id="node16" class="node">
+<title>agent</title>
+<path fill="white" stroke="#cddad8" d="M347,-61C347,-61 155,-61 155,-61 149,-61 143,-55 143,-49 143,-49 143,-35 143,-35 143,-29 149,-23 155,-23 155,-23 347,-23 347,-23 353,-23 359,-29 359,-35 359,-35 359,-49 359,-49 359,-55 353,-61 347,-61" />
+<text text-anchor="start" x="164.5" y="-44.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Native / scoped MCP agents</text>
+<text text-anchor="start" x="156" y="-34.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Inspect asset / metric / SQL / saved result</text>
+</g>
+
+<g id="node17" class="node">
+<title>answer</title>
+<path fill="white" stroke="#cddad8" d="M591.5,-61C591.5,-61 414.5,-61 414.5,-61 408.5,-61 402.5,-55 402.5,-49 402.5,-49 402.5,-35 402.5,-35 402.5,-29 408.5,-23 414.5,-23 414.5,-23 591.5,-23 591.5,-23 597.5,-23 603.5,-29 603.5,-35 603.5,-35 603.5,-49 603.5,-49 603.5,-55 597.5,-61 591.5,-61" />
+<text text-anchor="start" x="415.5" y="-44.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Answer + executed artifacts</text>
+<text text-anchor="start" x="417.5" y="-34.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Validated citation IDs · session history</text>
+</g>
+
+<g id="node18" class="node">
 <title>feedback</title>
-<path fill="white" stroke="#cddad8" d="M1135.5,-61C1135.5,-61 958.5,-61 958.5,-61 952.5,-61 946.5,-55 946.5,-49 946.5,-49 946.5,-35 946.5,-35 946.5,-29 952.5,-23 958.5,-23 958.5,-23 1135.5,-23 1135.5,-23 1141.5,-23 1147.5,-29 1147.5,-35 1147.5,-35 1147.5,-49 1147.5,-49 1147.5,-55 1141.5,-61 1135.5,-61" />
-<text text-anchor="start" x="1002.5" y="-44.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">User feedback</text>
-<text text-anchor="start" x="959.5" y="-34.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Used IDs · verdict · optional correction</text>
+<path fill="white" stroke="#cddad8" d="M836.5,-61C836.5,-61 659.5,-61 659.5,-61 653.5,-61 647.5,-55 647.5,-49 647.5,-49 647.5,-35 647.5,-35 647.5,-29 653.5,-23 659.5,-23 659.5,-23 836.5,-23 836.5,-23 842.5,-23 848.5,-29 848.5,-35 848.5,-35 848.5,-49 848.5,-49 848.5,-55 842.5,-61 836.5,-61" />
+<text text-anchor="start" x="677" y="-44.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Usage + user feedback</text>
+<text text-anchor="start" x="660.5" y="-34.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Used IDs · verdict · optional correction</text>
 </g>
 </g>
 </svg>

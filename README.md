@@ -37,16 +37,24 @@ Leave unneeded model IDs blank. To use cloud embeddings instead of local vectors
 
     docker compose up -d --force-recreate api ontology-mcp ingest-worker
 
-With automatic indexing off, use **Ontology → Index embeddings**. Repeat for larger corpora until no entries remain. Search reports lexical fallback and vector coverage.
+With automatic indexing off, use **Knowledge steward → Pages & domains → Index embeddings**. Repeat for larger corpora until no entries remain. Search reports lexical fallback and vector coverage.
 
 ### Explore the workspace
 
-- **Workspace:** run Net revenue → Region, inspect executed SQL and results, create a chart or ask the configured agent.
-- **Ontology:** browse definitions, inspect ranking and typed relations, review a draft or supersede an existing version.
-- **Documents:** upload PDF, PNG or JPEG; inspect the source page, table or crop, then review extracted draft knowledge.
-- **Agents:** choose a domain, datasets, tools and retrieval mode. Conversations retain their profile and executed artifacts.
-- **Learn:** after running a query, select **Propose knowledge** to extract source-linked drafts using the configured chat model. Corrections in conversations can also become draft proposals. Review and certify them in Ontology; repeated sources are deduplicated.
-- **Evaluation:** inspect measured retrieval results, compare modes and import a fresh benchmark report.
+Choose **Workspace view** in the top bar to switch between local workflows (not accounts or security roles).
+
+- **Business analyst:** Ask Vhin for governed answers and citations, or open **Data explorer** to run Net revenue → Region, SQL, results and charts. Ask Vhin opens the details panel when an answer includes artifacts.
+- **Knowledge steward:** Overview shows live retrieval/citation usage. Documents become source-managed **Learned snippets** automatically. Promote an active snippet to a draft Page, review it in **Review queue**, and certify it. Pages & domains supports hierarchical domains, search with ranking details, and relationships.
+- **AI administrator:** create agent profiles with dataset/domain/tool scope, inspect knowledge sources and queue status, and run retrieval evaluation.
+
+To enable automatic learning from successful raw SQL (opt-in, provider quota applies), add to .env:
+
+    VHIN_AUTO_LEARN=on
+    VHIN_LEARN_DAILY_LIMIT=8
+
+Recreate api and ontology-mcp. Only single-domain profile queries are queued; result rows are never sent. Manual **Propose knowledge** and corrections still create draft Pages for review. Automatic snippets remain observations, not certified business definitions. Re-uploading different content under the same domain/filename retires old automatically learned snippets after successful ingestion; existing curated Pages are preserved.
+
+An optional bearer-token-scoped MCP endpoint lets independent local clients use the same ontology: see [Deployment](docs/deployment.md#scoped-mcp-clients). The local management UI remains single-owner; do not publish it to the internet.
 
 Generate a sample document with text, a table and a vector chart:
 
