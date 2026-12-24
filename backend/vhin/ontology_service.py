@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from .context import ContextStore, KnowledgeDraft, Scope, Mode, EdgeKind, uid, now, dump, MODAL
 from .provider import embed, model_config, embedding_model
 from .metrics import definitions
-from .learning import LearningSource, learn, existing
+from .learning import LearningSource, learn, existing, enqueue, process_one
 
 store=ContextStore(Path(os.getenv("VHIN_ONTOLOGY_DB","/tmp/vhin-v2/ontology.db")))
 warehouse=os.getenv("VHIN_WAREHOUSE_URL","http://duckdb-worker:8012")
@@ -113,16 +113,32 @@ async def lifespan(app):
     with store.connect(True) as db:
         db.execute("UPDATE documents SET status='queued',updated_at=? WHERE id IN (SELECT document_id FROM jobs WHERE status='running')",(now(),))
         db.execute("UPDATE jobs SET status='queued',stage='recovered',updated_at=? WHERE status='running'",(now(),))
+        # Interrupted model requests are not retried automatically (charged quota unknown).
+        db.execute("UPDATE learning_events SET state='failed',error='Worker interrupted',updated_at=? WHERE state='running'",(now(),))
     async def index_loop():
         while True:
             if model_config()["embedding"] and os.getenv("VHIN_AUTO_INDEX","off")=="on":
                 try: await asyncio.to_thread(reindex,5)
                 except Exception: pass # Health and explicit reindex expose provider state.
             await asyncio.sleep(90)
-    task=asyncio.create_task(index_loop())
+    async def learning_loop():
+        while True:
+            try:
+                snapshot=(await asyncio.to_thread(manifest))["snapshot_id"]
+                if model_config()["chat"] and os.getenv("VHIN_AUTO_LEARN","off")=="on":
+                    await asyncio.to_thread(process_one,store,snapshot,max(0,min(50,int(os.getenv("VHIN_LEARN_DAILY_LIMIT","8")))))
+                else:
+                    with store.connect(True) as db:
+                        db.execute("UPDATE snippet_sources SET active=0 WHERE snapshot<>'' AND snapshot<>?",(snapshot,))
+            except Exception:
+                pass # Queued status is visible; service/manifest may not yet be ready.
+            await asyncio.sleep(12)
+    tasks=[asyncio.create_task(index_loop()),asyncio.create_task(learning_loop())]
     try:
         async with mcp.session_manager.run(): yield
-    finally: task.cancel()
+    finally:
+        for task in tasks:task.cancel()
+        await asyncio.gather(*tasks,return_exceptions=True)
 
 app=FastAPI(title="Vhin ontology",lifespan=lifespan)
 app.mount("/mcp",mcp.streamable_http_app())
@@ -136,10 +152,10 @@ def health(): return {"ready":True,"embedding_configured":model_config()["embedd
 @app.get("/internal/domains")
 def domains(): return store.domains()
 class Domain(BaseModel):
-    id:str;name:str;description:str=""
+    id:str;name:str;description:str="";parent_id:str|None=None
 @app.post("/internal/domains")
 def domain(d:Domain):
-    store.domain(d.id,d.name,d.description);return {"saved":True}
+    store.domain(d.id,d.name,d.description,d.parent_id);return {"saved":True}
 @app.get("/internal/items")
 def items(status:str|None=None): return store.list_items(status)
 @app.get("/internal/items/{ident}")
@@ -150,6 +166,8 @@ def create(d:KnowledgeDraft):
 class Review(BaseModel):
     action:str;title:str|None=None;body:str|None=None
     assets:list[str]|None=None;synonyms:list[str]|None=None
+@app.post("/internal/items/{ident}/promote")
+def promote(ident:str): return store.promote(ident)
 @app.post("/internal/items/{ident}/review")
 def review(ident:str,q:Review):
     check_assets(q.assets);return store.review(ident,**q.model_dump())
@@ -160,6 +178,7 @@ def edge(q:Relation):
     store.edge(q.source,q.target,q.kind,q.certify);return {"saved":True}
 @app.post("/internal/learn")
 def learn_source(q:LearningSource):
+    if q.automatic:raise ValueError("Use the automatic learning queue")
     check_assets(q.assets)
     if q.domain_id not in {d["id"] for d in store.domains()}:raise ValueError("Unknown domain")
     prior=existing(store,q)
@@ -168,6 +187,22 @@ def learn_source(q:LearningSource):
     try:return learn(store,q)
     except ValueError:raise
     except Exception as exc:raise HTTPException(502,"Knowledge extraction failed. Check model, quota and structured-output support.") from exc
+
+@app.post("/internal/observe")
+def observe(q:LearningSource):
+    if os.getenv("VHIN_AUTO_LEARN","off")!="on":return {"queued":False,"reason":"disabled"}
+    check_assets(q.assets)
+    if not q.assets or q.domain_id not in {d["id"] for d in store.domains()}:raise ValueError("Unknown source scope")
+    return enqueue(store,q)
+
+@app.get("/internal/learning-events")
+def learning_events():
+    with store.connect() as db:
+        rows=[dict(r) for r in db.execute("SELECT fingerprint,state,attempts,created_at,updated_at,error,proposal_count,payload FROM learning_events ORDER BY created_at DESC LIMIT 100")]
+    for r in rows:
+        source=LearningSource.model_validate_json(r.pop("payload"))
+        r.update(domain_id=source.domain_id,source_ref=source.source_ref,assets=source.assets,snapshot=source.snapshot)
+    return {"enabled":os.getenv("VHIN_AUTO_LEARN","off")=="on","daily_limit":int(os.getenv("VHIN_LEARN_DAILY_LIMIT","8")),"events":rows}
 
 @app.get("/internal/graph")
 def graph():
@@ -237,6 +272,11 @@ def complete(job:str,q:dict):
         if not d: raise KeyError(job)
         pages=int(q["pages"]); entries=q["evidence"]
         if not 1<=pages<=60 or not 1<=len(entries)<=1500: raise ValueError("Invalid ingestion size")
+        source_key="document:"+d["domain_id"]+":"+d["filename"]
+        # A replacement becomes current only after successful extraction.
+        # Out-of-order completions cannot retire a newer ready version.
+        newer=db.execute("SELECT 1 FROM documents WHERE domain_id=? AND filename=? AND status='ready' AND (created_at>? OR (created_at=? AND id>?))",(d["domain_id"],d["filename"],d["created_at"],d["created_at"],d["id"])).fetchone()
+        if not newer:db.execute("UPDATE snippet_sources SET active=0 WHERE source_key=?",(source_key,))
         for e in entries:
             box=e["bbox"]
             if len(box)!=4 or not (0<=box[0]<box[2]<=1 and 0<=box[1]<box[3]<=1) or not 1<=e["page_num"]<=pages: raise ValueError("Invalid evidence geometry")
@@ -246,7 +286,7 @@ def complete(job:str,q:dict):
             if body or e.get("table_markdown") or e.get("summary"):
                 # Keep enriched evidence separate: raw/text retrieval must not index vision summaries.
                 body=body or f'Extracted {e["element_type"]} on page {e["page_num"]}.'
-                store._create(db,KnowledgeDraft(domain_id=d["domain_id"],title=f'{d["filename"]} · p.{e["page_num"]} · {e["element_type"]}'[:200],concept_key="evidence-"+e["id"],body=body,kind="snippet",source_kind="extracted",source_ref=d["filename"],source_version=d["sha256"][:12],evidence_ids=[e["id"]]))
+                store._learned(db,KnowledgeDraft(domain_id=d["domain_id"],title=f'{d["filename"]} · p.{e["page_num"]} · {e["element_type"]}'[:200],concept_key="evidence-"+e["id"],body=body,kind="snippet",source_kind="extracted",source_ref=d["filename"],source_version=d["sha256"],evidence_ids=[e["id"]]),source_key,d["sha256"],active=not bool(newer))
         db.execute("UPDATE documents SET status='ready',pages=?,error=NULL,updated_at=? WHERE id=?",(pages,now(),d["id"]))
         db.execute("UPDATE jobs SET status='done',progress=100,stage='ready',updated_at=? WHERE id=?",(now(),job))
     return {"saved":True}

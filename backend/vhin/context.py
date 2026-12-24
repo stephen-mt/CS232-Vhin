@@ -133,6 +133,27 @@ CREATE TABLE IF NOT EXISTS items(
  UNIQUE(domain_id,concept_key,version)
 );
 CREATE INDEX IF NOT EXISTS item_scope ON items(domain_id,status,concept_key);
+-- Additive migration: legacy items retain their review status. Automatically
+-- learned snippets have a separate lifecycle, never masquerade as certified.
+CREATE TABLE IF NOT EXISTS snippet_sources(
+ item_id TEXT PRIMARY KEY REFERENCES items(id), source_key TEXT NOT NULL,
+ source_version TEXT NOT NULL, active INTEGER NOT NULL CHECK(active IN (0,1)),
+ snapshot TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS snippet_source_key ON snippet_sources(source_key,active);
+CREATE VIEW IF NOT EXISTS knowledge_items AS
+ SELECT i.*, CASE WHEN s.item_id IS NULL THEN i.status WHEN s.active=1 THEN 'learned' ELSE 'stale' END AS effective_status,
+ s.source_key AS observed_source_key, s.snapshot AS observed_snapshot
+ FROM items i LEFT JOIN snippet_sources s ON s.item_id=i.id;
+CREATE TABLE IF NOT EXISTS domain_parents(
+ domain_id TEXT PRIMARY KEY REFERENCES domains(id), parent_id TEXT NOT NULL REFERENCES domains(id),
+ CHECK(domain_id<>parent_id)
+);
+CREATE TABLE IF NOT EXISTS learning_events(
+ fingerprint TEXT PRIMARY KEY, payload TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('queued','running','done','failed')),
+ attempts INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ error TEXT, proposal_count INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS edges(
  id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES items(id),
  target_id TEXT NOT NULL REFERENCES items(id), kind TEXT NOT NULL,
@@ -216,22 +237,34 @@ class ContextStore:
         finally:
             db.close()
 
-    def domain(self, ident, name, description=""):
+    def domain(self, ident, name, description="", parent_id=None):
         if not ID.fullmatch(ident) or not name.strip():
             raise ValueError("Invalid domain")
         with self.connect(True) as db:
             db.execute("INSERT INTO domains VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description",
                        (ident, name[:200], description[:2000]))
+            # A domain hierarchy is organizational, never an implicit grant.
+            if parent_id:
+                if not db.execute("SELECT 1 FROM domains WHERE id=?", (parent_id,)).fetchone():
+                    raise ValueError("Unknown parent domain")
+                current=parent_id
+                while current:
+                    if current==ident: raise ValueError("Domain hierarchy cannot contain a cycle")
+                    row=db.execute("SELECT parent_id FROM domain_parents WHERE domain_id=?", (current,)).fetchone()
+                    current=row[0] if row else None
+                db.execute("INSERT INTO domain_parents VALUES(?,?) ON CONFLICT(domain_id) DO UPDATE SET parent_id=excluded.parent_id",(ident,parent_id))
+            else: db.execute("DELETE FROM domain_parents WHERE domain_id=?", (ident,))
 
     def domains(self):
         with self.connect() as db:
-            return [dict(r) for r in db.execute("SELECT * FROM domains ORDER BY name")]
+            return [dict(r) for r in db.execute("SELECT d.*,p.parent_id FROM domains d LEFT JOIN domain_parents p ON d.id=p.domain_id ORDER BY d.name")]
 
     @staticmethod
     def _item(row):
         result = dict(row)
         result["assets"] = json.loads(result["assets"])
         result["synonyms"] = json.loads(result["synonyms"])
+        if "effective_status" in result: result["status"]=result.pop("effective_status")
         return result
 
     def _document_text(self, db, item):
@@ -273,6 +306,27 @@ class ContextStore:
         self._index(db,ident)
         return ident
 
+    def _learned(self, db, draft: KnowledgeDraft, source_key, source_version, active=True, snapshot=""):
+        if draft.kind!="snippet" or draft.source_kind!="extracted":
+            raise ValueError("Learned knowledge must be a source-derived snippet")
+        ident=self._create(db,draft)
+        db.execute("INSERT INTO snippet_sources VALUES(?,?,?,?,?,?)",(ident,source_key,source_version,int(active),snapshot,now()))
+        return ident
+
+    def promote(self, ident):
+        # Copy evidence, not authority. The source snippet remains immutable.
+        with self.connect(True) as db:
+            row=db.execute("SELECT * FROM knowledge_items WHERE id=?",(ident,)).fetchone()
+            if not row or row["effective_status"]!="learned": raise ValueError("Only active learned snippets can be promoted")
+            item=self._item(row)
+            existing=db.execute("SELECT id FROM items WHERE kind='page' AND status IN ('draft','certified') AND source_ref=?",(f"snippet:{ident}",)).fetchone()
+            if existing: new=existing[0]
+            else:
+                ev=[r[0] for r in db.execute("SELECT evidence_id FROM item_evidence WHERE item_id=?",(ident,))]
+                new=self._create(db,KnowledgeDraft(domain_id=item["domain_id"],title=item["title"],body=item["body"],concept_key=item["concept_key"],assets=item["assets"],synonyms=item["synonyms"],evidence_ids=ev,source_ref=f"snippet:{ident}",source_version=item["source_version"]))
+                db.execute("INSERT INTO edges VALUES(?,?,?,'supported_by','draft')",(uid(),new,ident))
+        return self.get(new)
+
     def create(self, draft: KnowledgeDraft):
         with self.connect(True) as db:
             ident = self._create(db,draft)
@@ -285,6 +339,8 @@ class ContextStore:
             row = db.execute("SELECT * FROM items WHERE id=?", (ident,)).fetchone()
             if not row:
                 raise KeyError(ident)
+            if db.execute("SELECT 1 FROM snippet_sources WHERE item_id=?",(ident,)).fetchone():
+                raise ValueError("Learned snippets are source-managed; promote to a Page instead")
             state = row["status"]
             if action == "deprecate" and state != "certified" or action in {"certify","reject"} and state != "draft":
                 raise ValueError("Invalid review transition")
@@ -305,11 +361,13 @@ class ContextStore:
                 db.execute("UPDATE items SET status='deprecated' WHERE id=?", (row["supersedes_id"],))
                 db.execute("INSERT INTO edges VALUES(?,?,?,'supersedes','certified')",(uid(),ident,row["supersedes_id"]))
             db.execute("UPDATE items SET status=?,reviewed_at=? WHERE id=?",({"certify":"certified","deprecate":"deprecated","reject":"rejected"}[action],now(),ident))
+            if action=="certify":
+                db.execute("UPDATE edges SET status='certified' WHERE source_id=? AND kind='supported_by' AND status='draft' AND target_id IN (SELECT item_id FROM snippet_sources WHERE active=1)",(ident,))
         return self.get(ident)
 
     @staticmethod
     def visible(item, scope: Scope | None, include_drafts=False, include_deprecated=False, as_of=None):
-        if item["status"]=="rejected" or item["status"]=="draft" and not include_drafts or item["status"]=="deprecated" and not include_deprecated:
+        if item["status"]=="rejected" or item["status"]=="draft" and not include_drafts or item["status"] in {"deprecated","stale"} and not include_deprecated:
             return False
         if scope is not None and (item["domain_id"] not in scope.domains or not set(item["assets"]).issubset(scope.datasets)):
             return False
@@ -323,7 +381,7 @@ class ContextStore:
 
     def get(self, ident, scope: Scope | None=None, include_drafts=True, include_deprecated=True):
         with self.connect() as db:
-            row=db.execute("SELECT * FROM items WHERE id=?",(ident,)).fetchone()
+            row=db.execute("SELECT * FROM knowledge_items WHERE id=?",(ident,)).fetchone()
             if not row: raise KeyError(ident)
             item=self._item(row)
             if scope is not None and not self.visible(item,scope,include_drafts,include_deprecated):
@@ -334,14 +392,14 @@ class ContextStore:
             item["edges"]=[]
             for e in db.execute("SELECT * FROM edges WHERE (source_id=? OR target_id=?) AND status='certified'",(ident,ident)):
                 other=e["target_id"] if e["source_id"]==ident else e["source_id"]
-                related=db.execute("SELECT * FROM items WHERE id=?",(other,)).fetchone()
+                related=db.execute("SELECT * FROM knowledge_items WHERE id=?",(other,)).fetchone()
                 if related and self.visible(self._item(related),scope,include_drafts,include_deprecated):
                     item["edges"].append(dict(e))
             return item
 
     def list_items(self, status=None):
         with self.connect() as db:
-            return [self._item(r) for r in db.execute("SELECT * FROM items WHERE (? IS NULL OR status=?) ORDER BY created_at DESC",(status,status))]
+            return [self._item(r) for r in db.execute("SELECT * FROM knowledge_items WHERE (? IS NULL OR effective_status=?) ORDER BY created_at DESC",(status,status))]
 
     def edge(self, source, target, kind: EdgeKind, certify=False):
         if kind not in {"defined_by","computed_from","joins_to","supersedes","supported_by","related_to"}:
@@ -366,7 +424,7 @@ class ContextStore:
         if variant not in {"text","media"}: raise ValueError("Invalid embedding variant")
         with self.connect() as db:
             pending=[]
-            for row in db.execute("SELECT * FROM items WHERE status IN ('certified','draft') ORDER BY created_at"):
+            for row in db.execute("SELECT * FROM knowledge_items WHERE effective_status IN ('certified','draft','learned') ORDER BY created_at"):
                 text=self._document_text(db,row)[variant]
                 digest=hashlib.sha256(text.encode()).hexdigest()
                 entry=db.execute("SELECT text_hash FROM embeddings WHERE item_id=? AND variant=? AND model=?",(row["id"],variant,model)).fetchone()
@@ -398,7 +456,7 @@ class ContextStore:
         match=(" AND " if variant=="raw" else " OR ").join('"'+t.replace('"','""')+'"' for t in terms)
         with self.connect() as db:
             eligible={}
-            for row in db.execute("SELECT * FROM items WHERE status<>'rejected'"):
+            for row in db.execute("SELECT * FROM knowledge_items WHERE effective_status<>'rejected'"):
                 item=self._item(row)
                 if self.visible(item,scope,include_drafts,include_deprecated,as_of): eligible[item["id"]]=item
             lexical=[(r["item_id"],float(r["score"])) for r in db.execute(f"SELECT item_id,bm25({fts}) AS score FROM {fts} WHERE {fts} MATCH ? ORDER BY score,item_id",(match,)) if r["item_id"] in eligible][:max(40,top_k*5)]
@@ -453,7 +511,7 @@ class ContextStore:
                 relevance=(0.4*ranks[ident]/peak+0.6/math.sqrt(direct_position[ident])) if ident in direct else 0.32*graph_rank.get(ident,0)/gpeak
                 # Bounded, inspectable boosts; certification never makes an
                 # unrelated document a candidate. Use provenance date, not last edit.
-                status={"certified":0.18,"draft":-0.12,"deprecated":-0.25}[item["status"]]
+                status={"certified":0.18,"learned":0.0,"draft":-0.12,"deprecated":-0.25,"stale":-0.35}[item["status"]]
                 source={"modeled":0.07,"extracted":0.025,"feedback":0.0}[item["source_kind"]]
                 usage=min(0.05,math.log1p(used.get(ident,0))*0.015)
                 assets=0.025 if item["assets"] else 0.0

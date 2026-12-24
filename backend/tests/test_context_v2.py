@@ -77,9 +77,9 @@ def test_media_enrichment_is_not_in_text_baseline(store, monkeypatch):
         "page_width":100,"page_height":100,"page_image_path":"doc/page.png",
         "raw_text":"Figure one","summary":"scarlet tamper seal","vision_enriched":True,
     }]})
-    item=store.list_items("draft")[0]
+    item=store.list_items("learned")[0]
     assert "scarlet" not in item["body"]
-    store.review(item["id"],"certify")
+    with pytest.raises(ValueError): store.review(item["id"],"certify")
     scope=Scope(domains=["finance"])
     assert store.search("scarlet",scope,"hybrid_text")["results"]==[]
     assert store.search("scarlet",scope,"multimodal_hybrid")["results"][0]["id"]==item["id"]

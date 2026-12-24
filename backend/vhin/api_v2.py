@@ -5,6 +5,7 @@ import csv
 import hashlib
 import io
 import json
+import logging
 import os
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
@@ -75,7 +76,15 @@ async def run_sql(s,p,sql,params=None,metric_provenance=None):
     r=await request("POST",WH,"/execute",{"sql":sql,"allowed":p["datasets"],"params":params or []})
     if "error" in r:raise ValueError(r["error"])
     if metric_provenance is not None:r["metric_provenance"]=metric_provenance
-    return state.save_result(s,r)
+    saved=state.save_result(s,r)
+    # Only real executed raw SQL, with unambiguous domain attribution.
+    if metric_provenance is None and os.getenv("VHIN_AUTO_LEARN","off")=="on" and len(p["domains"])==1 and r.get("tables") and set(r["tables"]).issubset(p["datasets"]):
+        try:
+            source=LearningSource(kind="sql",domain_id=p["domains"][0],assets=r["tables"],source_ref=f"session:{s}/result:{saved['id']}",snapshot=r["snapshot_id"],text=r["sql"],automatic=True)
+            await request("POST",ONT,"/internal/observe",source.model_dump(),timeout=3)
+        except Exception:
+            logging.getLogger(__name__).warning("SQL observation could not be queued")
+    return saved
 async def run_metric(s,p,q):
     m=definitions().get(q.metric_id)
     if not m:raise ValueError("Unknown metric")
@@ -286,6 +295,10 @@ async def knowledge():return await request("GET",ONT,"/internal/items")
 async def knowledge_item(ident:str):return await request("GET",ONT,"/internal/items/"+ident)
 @app.post("/api/knowledge")
 async def create_knowledge(q:dict):return await request("POST",ONT,"/internal/items",q)
+@app.post("/api/knowledge/{ident}/promote")
+async def promote(ident:str):return await request("POST",ONT,f"/internal/items/{ident}/promote",{})
+@app.get("/api/learning-events")
+async def learning_events():return await request("GET",ONT,"/internal/learning-events")
 @app.post("/api/knowledge/{ident}/review")
 async def review(ident:str,q:dict):return await request("POST",ONT,f"/internal/items/{ident}/review",q)
 @app.get("/api/graph")
