@@ -414,6 +414,7 @@ class ContextStore:
             if variant=="raw":
                 ranked=[x[0] for x in lexical]
             direct=set(ranked)
+            direct_position={ident:i for i,ident in enumerate(ranked,1)}
             graph_rank={};adjacency={}
             if mode in AUTHORITY and ranks:
                 graph_rank,adjacency=personalized_rank(eligible,
@@ -436,7 +437,10 @@ class ContextStore:
             scores={}
             for ident in ranked:
                 item=eligible[ident]
-                relevance=ranks[ident]/peak if ident in direct else 0.32*graph_rank.get(ident,0)/gpeak
+                # RRF with k=60 compresses nearby ranks; normalizing by the peak alone
+                # lets small authority bonuses overturn even strong lexical ordering.
+                # Blend rank discount with RRF strength before bounded reranking.
+                relevance=(0.4*ranks[ident]/peak+0.6/math.sqrt(direct_position[ident])) if ident in direct else 0.32*graph_rank.get(ident,0)/gpeak
                 # Bounded, inspectable boosts; certification never makes an
                 # unrelated document a candidate. Use provenance date, not last edit.
                 status={"certified":0.18,"draft":-0.12,"deprecated":-0.25}[item["status"]]

@@ -225,8 +225,10 @@ def complete(job:str,q:dict):
             if len(box)!=4 or not (0<=box[0]<box[2]<=1 and 0<=box[1]<box[3]<=1) or not 1<=e["page_num"]<=pages: raise ValueError("Invalid evidence geometry")
             db.execute("""INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (e["id"],d["id"],e["page_num"],e["element_type"],dump(box),e["page_width"],e["page_height"],e["page_image_path"],e.get("crop_image_path"),e["raw_text"],e.get("table_html"),e.get("table_markdown"),e.get("summary"),int(e.get("vision_enriched",False))))
-            body="\n".join(filter(None,[e["raw_text"],e.get("table_markdown"),e.get("summary")]))[:16000]
-            if body.strip():
+            body=e["raw_text"][:16000].strip()
+            if body or e.get("table_markdown") or e.get("summary"):
+                # Keep enriched evidence separate: raw/text retrieval must not index vision summaries.
+                body=body or f'Extracted {e["element_type"]} on page {e["page_num"]}.'
                 store._create(db,KnowledgeDraft(domain_id=d["domain_id"],title=f'{d["filename"]} · p.{e["page_num"]} · {e["element_type"]}'[:200],concept_key="evidence-"+e["id"],body=body,kind="snippet",source_kind="extracted",source_ref=d["filename"],source_version=d["sha256"][:12],evidence_ids=[e["id"]]))
         db.execute("UPDATE documents SET status='ready',pages=?,error=NULL,updated_at=? WHERE id=?",(pages,now(),d["id"]))
         db.execute("UPDATE jobs SET status='done',progress=100,stage='ready',updated_at=? WHERE id=?",(now(),job))

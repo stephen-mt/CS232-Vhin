@@ -1,0 +1,334 @@
+{
+  "description": "Synthetic retail operations corpus. Relevance labels are author-annotated and fixed; table/crop strings are human annotations of synthetic elements, not measured OCR/vision outputs.",
+  "items": [
+    {
+      "id": "revenue",
+      "title": "Recognized net revenue",
+      "body": "Recognize net_amount only for completed orders. Refunds and cancellations are excluded. Monetary values use VND.",
+      "aliases": [
+        "net sales",
+        "doanh thu thuần"
+      ],
+      "queries": [
+        "Which transactions count toward recognized net revenue?",
+        "doanh thu thuần có tính đơn hủy không?"
+      ]
+    },
+    {
+      "id": "margin",
+      "title": "Gross contribution",
+      "body": "Gross margin is the absolute sum of net_amount minus cost for completed transactions, not a ratio.",
+      "aliases": [
+        "gross profit",
+        "lợi nhuận gộp"
+      ],
+      "queries": [
+        "How is gross contribution calculated?",
+        "lợi nhuận gộp là tỷ lệ hay số tiền?"
+      ]
+    },
+    {
+      "id": "grain",
+      "title": "Sales record grain",
+      "body": "The sales dataset contains exactly one row per order. order_id is the transaction identifier.",
+      "aliases": [
+        "row granularity",
+        "mỗi đơn hàng"
+      ],
+      "queries": [
+        "sales record grain",
+        "What is the row granularity of sales?"
+      ]
+    },
+    {
+      "id": "orders",
+      "title": "Completed order volume",
+      "body": "Count distinct order_id for completed transactions. Never count the number of line items.",
+      "aliases": [
+        "order count",
+        "số đơn hàng"
+      ],
+      "queries": [
+        "How should successful purchase volume be counted?",
+        "số đơn hàng hoàn tất đếm bằng gì?"
+      ]
+    },
+    {
+      "id": "return-policy",
+      "title": "Unopened return eligibility",
+      "body": "Unopened items may be returned within the applicable channel window; original order identifier required.",
+      "aliases": [
+        "return conditions"
+      ],
+      "queries": [
+        "Can unopened merchandise be returned?",
+        "What proof must a purchaser present for a return?"
+      ]
+    },
+    {
+      "id": "refund",
+      "title": "Refund settlement",
+      "body": "Refunds are issued to the original payment method after inspection, not as store credit.",
+      "aliases": [
+        "reimbursement"
+      ],
+      "queries": [
+        "refund settlement",
+        "Can refunds be paid in store credit?"
+      ]
+    },
+    {
+      "id": "dispatch",
+      "title": "Dispatch cutoff",
+      "body": "Warehouse orders accepted before 14:00 local time dispatch on the same business day.",
+      "aliases": [
+        "shipping deadline"
+      ],
+      "queries": [
+        "dispatch cutoff",
+        "What happens to a warehouse order received before two PM?"
+      ]
+    },
+    {
+      "id": "stock",
+      "title": "Sellable inventory",
+      "body": "Available-to-promise units equal on-hand stock minus reservations and damaged units.",
+      "aliases": [
+        "ATP",
+        "tồn kho khả dụng"
+      ],
+      "queries": [
+        "How many goods can still be promised to buyers?",
+        "tồn kho khả dụng loại trừ những gì?"
+      ]
+    },
+    {
+      "id": "tax",
+      "title": "VAT reporting",
+      "body": "VAT is excluded from net_amount and reported separately using the invoice tax ledger.",
+      "aliases": [
+        "value added tax",
+        "thuế VAT"
+      ],
+      "queries": [
+        "VAT reporting",
+        "thuế VAT được báo cáo ở đâu?"
+      ]
+    },
+    {
+      "id": "timezone",
+      "title": "Reporting calendar",
+      "body": "Business days are assigned using Asia/Ho_Chi_Minh time. order_date is local calendar date.",
+      "aliases": [
+        "timezone"
+      ],
+      "queries": [
+        "reporting calendar",
+        "Is order_date UTC or local calendar time?"
+      ]
+    },
+    {
+      "id": "channel",
+      "title": "Sales channel mapping",
+      "body": "Web and mobile purchases are Online; counter purchases are Store. Pickup route does not alter channel.",
+      "aliases": [
+        "channel classification"
+      ],
+      "queries": [
+        "Do mobile app orders belong to Online or Store?",
+        "Does pickup change the sales channel?"
+      ]
+    },
+    {
+      "id": "discount",
+      "title": "Promotion accounting",
+      "body": "A coupon reduces net_amount at checkout. Loyalty points redeemed are treated as a discount, not cash tender.",
+      "aliases": [
+        "voucher"
+      ],
+      "queries": [
+        "How are redeemed loyalty points accounted for?",
+        "Does a voucher reduce recognized price at checkout?"
+      ]
+    },
+    {
+      "id": "returns-table",
+      "title": "Channel service level matrix",
+      "body": "Channel Return window Online 30 days Store 14 days",
+      "media": {
+        "table": "| Channel | Return window |\n| Online | 30 days |\n| Store | 14 days |"
+      },
+      "queries": [
+        "How many days do store shoppers have to return goods?",
+        "Online return window versus Store return window"
+      ],
+      "category": "table"
+    },
+    {
+      "id": "delivery-table",
+      "title": "Regional shipping matrix",
+      "body": "Region Standard Express North 4 2 Central 3 1 South 2 1",
+      "media": {
+        "table": "| Region | Standard days | Express days |\n| North | 4 | 2 |\n| Central | 3 | 1 |\n| South | 2 | 1 |"
+      },
+      "queries": [
+        "regional shipping matrix",
+        "Compare standard shipping days across three regions"
+      ],
+      "category": "table"
+    },
+    {
+      "id": "fee-table",
+      "title": "Payment processing schedule",
+      "body": "Tender Fee Card 2.0 percent Transfer 0.5 percent Cash 0 percent",
+      "media": {
+        "table": "| Tender | Processing fee |\n| Card | 2.0% |\n| Transfer | 0.5% |\n| Cash | 0% |"
+      },
+      "queries": [
+        "What processing fee applies to bank transfer?",
+        "Which tender is free of processing fees?"
+      ],
+      "category": "table"
+    },
+    {
+      "id": "packaging",
+      "title": "Packaging inspection diagram",
+      "body": "Figure 4. Packaging inspection.",
+      "media": {
+        "summary": "The illustration highlights a torn red tamper seal at the upper right of a sealed carton. Damaged security seals require quarantine."
+      },
+      "queries": [
+        "What should happen if the red tamper seal is torn?",
+        "Which upper corner shows the damaged security seal?"
+      ],
+      "category": "visual"
+    },
+    {
+      "id": "handover",
+      "title": "Courier handover flowchart",
+      "body": "Figure 5. Courier handover.",
+      "media": {
+        "summary": "Flowchart: scan parcel barcode, capture carrier signature, then move parcel from staging to dispatch. Missing signature loops to the supervisor."
+      },
+      "queries": [
+        "What step follows scanning the parcel barcode?",
+        "Where does a missing carrier signature go?"
+      ],
+      "category": "visual"
+    },
+    {
+      "id": "safety",
+      "title": "Cold storage temperature gauge",
+      "body": "Figure 6. Refrigeration control panel.",
+      "media": {
+        "summary": "The gauge needle is in the orange warning zone at 9 degrees Celsius, above the marked safe band of 2 to 8 degrees."
+      },
+      "queries": [
+        "What temperature is the gauge showing?",
+        "Which zone marks refrigeration above eight degrees?"
+      ],
+      "category": "visual"
+    },
+    {
+      "id": "kpi-chart",
+      "title": "Monthly service performance chart",
+      "body": "Figure 7. Fulfillment performance.",
+      "media": {
+        "summary": "A bar chart shows on-time delivery in January 92%, February 96%, March 89%; February is the highest bar."
+      },
+      "queries": [
+        "Which month has the highest on-time delivery rate?",
+        "What percentage did March on-time delivery reach?"
+      ],
+      "category": "visual"
+    },
+    {
+      "id": "damage",
+      "title": "Fragile label reference",
+      "body": "Figure 8. Carton labels.",
+      "media": {
+        "summary": "A broken wineglass pictogram indicates fragile cargo; two vertical arrows indicate keep upright. Neither is a hazardous chemical label."
+      },
+      "queries": [
+        "What does the broken wineglass symbol mean?",
+        "Which pictogram means keep upright?"
+      ],
+      "category": "visual"
+    },
+    {
+      "id": "margin-source",
+      "title": "Cost allocation standard",
+      "body": "cost includes purchase acquisition and inbound freight; outbound delivery expenses are excluded.",
+      "queries": [
+        "Does acquisition cost include inbound freight?",
+        "What cost basis supports gross contribution?"
+      ],
+      "category": "relationship"
+    },
+    {
+      "id": "revenue-source",
+      "title": "Settlement eligibility dictionary",
+      "body": "A completed status requires captured payment and final acceptance. A cancelled status has no accepted settlement.",
+      "queries": [
+        "When is a status considered completed?",
+        "Which settlement eligibility definition supports recognized net revenue?"
+      ],
+      "category": "relationship"
+    },
+    {
+      "id": "region-map",
+      "title": "Territory ownership register",
+      "body": "North covers Hanoi, Central covers Da Nang, South covers Ho Chi Minh City. Region follows delivery destination.",
+      "queries": [
+        "Where does Da Nang belong?",
+        "Which territory mapping supports regional shipping?"
+      ],
+      "category": "relationship"
+    },
+    {
+      "id": "privacy",
+      "title": "Customer data retention",
+      "body": "Exported personal identifiers must be removed after seven days; aggregated analytics may be retained.",
+      "queries": [
+        "customer data retention",
+        "Can aggregated analytics be retained after removing personal information?"
+      ]
+    },
+    {
+      "id": "quality",
+      "title": "Data reconciliation",
+      "body": "Compare daily captured payments with accepted orders; differences enter the reconciliation queue before reporting close.",
+      "queries": [
+        "data reconciliation",
+        "What check is performed before reporting close?"
+      ]
+    }
+  ],
+  "edges": [
+    [
+      "margin",
+      "margin-source",
+      "computed_from"
+    ],
+    [
+      "revenue",
+      "revenue-source",
+      "defined_by"
+    ],
+    [
+      "orders",
+      "grain",
+      "defined_by"
+    ],
+    [
+      "delivery-table",
+      "region-map",
+      "defined_by"
+    ],
+    [
+      "returns-table",
+      "return-policy",
+      "supported_by"
+    ]
+  ]
+}

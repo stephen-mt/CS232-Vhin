@@ -24,6 +24,7 @@ USER vhin
 CMD ["uvicorn","vhin.warehouse:app","--host","0.0.0.0","--port","8012"]
 
 FROM base AS ontology
+COPY evaluation evaluation
 RUN uv sync --locked --no-dev --no-install-project --extra local-embedding
 USER vhin
 CMD ["uvicorn","vhin.ontology_service:app","--host","0.0.0.0","--port","8011"]

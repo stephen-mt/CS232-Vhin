@@ -85,6 +85,9 @@ def extract(job):
             if not isinstance(obj,(TableItem,PictureItem,TextItem)):continue
             kind=obj.label.value
             raw=getattr(obj,"text","") or ""
+            if isinstance(obj,TableItem):
+                # Text baseline gets cell text without the table structure.
+                raw=" ".join(cell.text for cell in obj.data.table_cells if cell.text)
             md=obj.export_to_markdown(doc=doc)[:14000] if isinstance(obj,TableItem) else None
             html=obj.export_to_html(doc=doc)[:40000] if isinstance(obj,TableItem) else None
             prov=obj.prov or []
