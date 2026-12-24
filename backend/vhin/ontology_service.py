@@ -69,6 +69,7 @@ def ontology_search(query:str,scope:Scope,mode:Mode="multimodal_ontorank",top_k:
         except Exception: warning="Embedding provider unavailable; lexical fallback."
     result=store.search(query,scope,mode,top_k,vector,model,include_drafts,include_deprecated,as_of)
     if warning: result["warning"]=warning
+    result["search_id"]=store.record_search(query,scope,result)
     return result|{"embedding_model":model}
 
 @mcp.tool()
@@ -95,8 +96,9 @@ def ontology_create_page(draft:KnowledgeDraft,scope:Scope)->dict:
     return store.create(draft)
 
 @mcp.tool()
-def ontology_submit_feedback(session_id:str,turn_id:str,verdict:str,used_ids:list[str],correction:str="",scope:Scope=Scope())->dict:
+def ontology_submit_feedback(session_id:str,turn_id:str,verdict:str,used_ids:list[str],correction:str="",scope:Scope=Scope(),search_ids:list[str]|None=None)->dict:
     """Record one feedback verdict per turn, without automatically publishing knowledge."""
+    if verdict=="used":return store.record_usage(session_id,turn_id,scope,search_ids or [],used_ids)
     # A cited definition may have been superseded while a user read the answer.
     # Keep feedback, but never boost a retired or now-inaccessible definition.
     valid=[]
@@ -195,6 +197,11 @@ def observe(q:LearningSource):
     if not q.assets or q.domain_id not in {d["id"] for d in store.domains()}:raise ValueError("Unknown source scope")
     return enqueue(store,q)
 
+@app.post("/internal/usage")
+def usage(q:dict):
+    return store.record_usage(q["session_id"],q["turn_id"],Scope(**q["scope"]),q.get("search_ids",[]),q.get("used_ids",[]))
+@app.get("/internal/overview")
+def overview(): return store.usage_overview()
 @app.get("/internal/learning-events")
 def learning_events():
     with store.connect() as db:

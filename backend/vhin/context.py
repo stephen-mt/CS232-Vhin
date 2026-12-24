@@ -200,6 +200,16 @@ CREATE TABLE IF NOT EXISTS learned_proposals(
  fingerprint TEXT NOT NULL REFERENCES learned_sources(fingerprint),
  item_id TEXT PRIMARY KEY REFERENCES items(id), quote TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS retrieval_runs(
+ id TEXT PRIMARY KEY, scope TEXT NOT NULL, mode TEXT NOT NULL, effective_mode TEXT NOT NULL,
+ query_hash TEXT NOT NULL, returned_ids TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS turn_usage(
+ session_id TEXT NOT NULL, turn_id TEXT NOT NULL, scope TEXT NOT NULL,
+ search_ids TEXT NOT NULL, used_ids TEXT NOT NULL, created_at TEXT NOT NULL,
+ PRIMARY KEY(session_id,turn_id)
+);
+CREATE INDEX IF NOT EXISTS usage_time ON turn_usage(created_at);
 CREATE TABLE IF NOT EXISTS column_profiles(
  snapshot_id TEXT NOT NULL, table_name TEXT NOT NULL, column_name TEXT NOT NULL,
  profile TEXT NOT NULL, PRIMARY KEY(snapshot_id,table_name,column_name)
@@ -420,6 +430,53 @@ class ContextStore:
               correction=excluded.correction,created_at=excluded.created_at""",
               (uid(),session_id,turn_id,verdict,dump(sorted(set(used_ids))),correction,now()))
 
+    def record_search(self, query, scope, result):
+        ident=uid()
+        with self.connect(True) as db:
+            db.execute("INSERT INTO retrieval_runs VALUES(?,?,?,?,?,?,?)",(ident,dump(scope.model_dump()),result["mode"],result["effective_mode"],
+                hashlib.sha256(query.encode()).hexdigest(),dump([r["id"] for r in result["results"]]),now()))
+        return ident
+
+    def record_usage(self, session_id, turn_id, scope, search_ids, used_ids):
+        # Record valid *current* knowledge only, and bind reported searches to
+        # this scope. This is application telemetry, not proof of answer truth.
+        if not session_id or not turn_id or len(session_id)>200 or len(turn_id)>200 or len(search_ids)>20 or len(used_ids)>100:
+            raise ValueError("Invalid usage report")
+        with self.connect(True) as db:
+            current=[]
+            for ident in sorted(set(used_ids)):
+                row=db.execute("SELECT * FROM knowledge_items WHERE id=?",(ident,)).fetchone()
+                if row and self.visible(self._item(row),scope):current.append(ident)
+            searches=[]
+            for ident in sorted(set(search_ids)):
+                row=db.execute("SELECT scope FROM retrieval_runs WHERE id=?",(ident,)).fetchone()
+                if row:
+                    other=Scope.model_validate_json(row["scope"])
+                    if set(other.domains)==set(scope.domains) and set(other.datasets)==set(scope.datasets):searches.append(ident)
+            db.execute("INSERT OR IGNORE INTO turn_usage VALUES(?,?,?,?,?,?)",(session_id,turn_id,dump(scope.model_dump()),dump(searches),dump(current),now()))
+        return {"saved":True,"used_ids":current}
+
+    def usage_overview(self):
+        # Owner-only operations view; raw question text is deliberately not retained.
+        with self.connect() as db:
+            searches=[dict(r) for r in db.execute("SELECT * FROM retrieval_runs ORDER BY created_at DESC LIMIT 10000")]
+            turns=[dict(r) for r in db.execute("SELECT * FROM turn_usage ORDER BY created_at DESC LIMIT 10000")]
+            items={r["id"]:self._item(r) for r in db.execute("SELECT * FROM knowledge_items")}
+            counts={}
+            for r in turns:
+                for ident in set(json.loads(r["used_ids"])):counts[ident]=counts.get(ident,0)+1
+            top=[{"id":i,"title":items[i]["title"],"domain_id":items[i]["domain_id"],"status":items[i]["status"],"cited_turns":n} for i,n in sorted(counts.items(),key=lambda pair:(-pair[1],pair[0]))[:20] if i in items]
+            domain_rows=[]
+            for domain in db.execute("SELECT id,name FROM domains ORDER BY name"):
+                ident=domain["id"]
+                queried=sum(ident in json.loads(r["scope"])["domains"] for r in searches)
+                retrieved=sum(any(items.get(i,{}).get("domain_id")==ident for i in json.loads(r["returned_ids"])) for r in searches)
+                cited=sum(any(items.get(i,{}).get("domain_id")==ident for i in json.loads(r["used_ids"])) for r in turns)
+                domain_rows.append({"id":ident,"name":domain["name"],"searches":queried,"retrieved_searches":retrieved,"cited_turns":cited})
+            return {"searches":len(searches),"empty_searches":sum(not json.loads(r["returned_ids"]) for r in searches),
+                "reported_turns":len(turns),"cited_turns":sum(bool(json.loads(r["used_ids"])) for r in turns),
+                "top_knowledge":top,"domains":domain_rows,"window_limit":10000}
+
     def embedding_texts(self, variant, model, limit=100):
         if variant not in {"text","media"}: raise ValueError("Invalid embedding variant")
         with self.connect() as db:
@@ -496,10 +553,14 @@ class ContextStore:
                     ranked.append(ident);details[ident]={};ranks[ident]=0.0
             # Authorship and usage are only reranking signals; no unrelated node
             # is introduced by authority alone. Positive feedback is de-duplicated.
-            used={}
-            for row in db.execute("SELECT used_ids FROM feedback WHERE verdict='up'"):
+            used={};negative={};citers={}
+            for row in db.execute("SELECT verdict,used_ids FROM feedback WHERE created_at>=date('now','-30 days')"):
+                target=used if row["verdict"]=="up" else negative
                 for ident in set(json.loads(row["used_ids"])):
-                    used[ident]=used.get(ident,0)+1
+                    target[ident]=target.get(ident,0)+1
+            for row in db.execute("SELECT session_id,used_ids FROM turn_usage WHERE created_at>=date('now','-30 days') ORDER BY created_at DESC LIMIT 10000"):
+                for ident in set(json.loads(row["used_ids"])):
+                    if ident in eligible:citers.setdefault(ident,set()).add(row["session_id"])
             peak=max(ranks.values(),default=1)
             gpeak=max(graph_rank.values(),default=1)
             scores={}
@@ -513,7 +574,7 @@ class ContextStore:
                 # unrelated document a candidate. Use provenance date, not last edit.
                 status={"certified":0.18,"learned":0.0,"draft":-0.12,"deprecated":-0.25,"stale":-0.35}[item["status"]]
                 source={"modeled":0.07,"extracted":0.025,"feedback":0.0}[item["source_kind"]]
-                usage=min(0.05,math.log1p(used.get(ident,0))*0.015)
+                usage=max(-0.04,min(0.05,0.012*math.log1p(used.get(ident,0))+0.008*math.log1p(len(citers.get(ident,())))-0.018*math.log1p(negative.get(ident,0))))
                 assets=0.025 if item["assets"] else 0.0
                 graph=0.08*graph_rank.get(ident,0)/gpeak
                 recency=0.0
@@ -526,9 +587,28 @@ class ContextStore:
                 details[ident]={"bm25_score":details[ident].get("bm25_score"),"vector_score":details[ident].get("vector_score"),
                     "rrf_score":ranks[ident],"normalized_relevance":relevance,"personalized_graph_score":graph_rank.get(ident,0),"graph_expansion":int(ident not in direct),"status_boost":status if mode in AUTHORITY else 0,
                     "source_kind_boost":source if mode in AUTHORITY else 0,"asset_link_boost":assets if mode in AUTHORITY else 0,
+                    "citation_sessions":len(citers.get(ident,())),"positive_feedback":used.get(ident,0),"negative_feedback":negative.get(ident,0),
                     "usage_boost":usage if mode in AUTHORITY else 0,"graph_boost":graph if mode in AUTHORITY else 0,
                     "recency_score":recency if mode in AUTHORITY else 0,"final_ontorank_score":score}
-            if mode in AUTHORITY: ranked.sort(key=lambda ident:(ident not in direct,-scores[ident],ident))
+            resolutions=[]
+            if mode in AUTHORITY:
+                ranked.sort(key=lambda ident:(ident not in direct,-scores[ident],ident))
+                # For a matched learned concept, surface the current governed
+                # page ahead of the observation. Exact domain/concept identity
+                # is the contract; semantic conflict detection is not claimed.
+                for ident in list(ranked):
+                    item=eligible[ident]
+                    if item["status"]!="learned" or ident not in direct:continue
+                    governed=[i for i,v in eligible.items() if v["domain_id"]==item["domain_id"] and v["concept_key"]==item["concept_key"] and v["kind"]=="page" and v["status"]=="certified"]
+                    if not governed:continue
+                    for approved in sorted(governed):
+                        if approved not in ranked:
+                            ranked.insert(ranked.index(ident),approved)
+                            details[approved]={"authority_resolution":1,"final_ontorank_score":None}
+                        elif ranked.index(approved)>ranked.index(ident):
+                            ranked.remove(approved);ranked.insert(ranked.index(ident),approved)
+                        details[approved]["authority_resolution"]=1
+                    resolutions.append({"concept_key":item["concept_key"],"domain_id":item["domain_id"],"learned_id":ident,"governed_ids":sorted(governed)})
             # Preserve conflict visibility for certified definitions of one
             # concept within one domain; never silently choose by popularity.
             concepts={(eligible[i]["domain_id"],eligible[i]["concept_key"]) for i in ranked[:top_k]}
@@ -544,4 +624,4 @@ class ContextStore:
                 results.append(item)
             unavailable=variant!="raw" and coverage==0
             return {"results":results,"mode":mode,"effective_mode":("lexical_"+variant+("_authority" if mode in AUTHORITY else "") if unavailable else mode),
-                    "vector_unavailable":unavailable,"vector_coverage":coverage,"eligible_items":len(eligible),"conflicts":conflicts}
+                    "vector_unavailable":unavailable,"vector_coverage":coverage,"eligible_items":len(eligible),"conflicts":conflicts,"resolutions":resolutions}

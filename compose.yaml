@@ -20,6 +20,7 @@ services:
     ports: ["127.0.0.1:8000:8000"]
     environment:
       <<: *provider
+      VHIN_MCP_CLIENTS_JSON: "${VHIN_MCP_CLIENTS_JSON:-}"
       VHIN_SESSIONS_DB: /data/sessions/sessions.db
       VHIN_UPLOADS: /data/uploads
       VHIN_EVIDENCE: /data/evidence

@@ -65,3 +65,26 @@ def test_domain_hierarchy_not_permission_inheritance(tmp_path):
     p=store.create(KnowledgeDraft(domain_id="finance",title="margin",body="finance margin",concept_key="margin"))
     store.review(p["id"],"certify")
     assert not store.search("margin",Scope(domains=["retail"]))["results"]
+
+
+def test_authority_resolution_and_real_usage(tmp_path):
+    store=ContextStore(tmp_path/"ontology.db")
+    store.domain("retail","Retail")
+    scope=Scope(domains=["retail"],datasets=["sales"])
+    with store.connect(True) as db:
+        observed=store._learned(db,KnowledgeDraft(domain_id="retail",title="Old observed turnover",concept_key="revenue",body="turnover includes refunds",kind="snippet",source_kind="extracted",assets=["sales"]),"sql:a","a")
+    approved=store.create(KnowledgeDraft(domain_id="retail",title="Approved revenue",concept_key="revenue",body="Completed transactions only",assets=["sales"]))
+    store.review(approved["id"],"certify")
+    baseline=store.search("turnover",scope,"hybrid_text")
+    assert [i["id"] for i in baseline["results"]]==[observed]
+    ranked=store.search("turnover",scope,"multimodal_ontorank")
+    assert ranked["results"][0]["id"]==approved["id"]
+    assert ranked["resolutions"][0]["learned_id"]==observed
+    search=store.record_search("turnover",scope,ranked)
+    assert store.record_usage("session","turn",scope,[search],[approved["id"],"fake"])["used_ids"]==[approved["id"]]
+    store.record_usage("session","turn",scope,[search],[observed])
+    metrics=store.usage_overview()
+    assert metrics["searches"]==metrics["cited_turns"]==1
+    assert metrics["top_knowledge"][0]["id"]==approved["id"]
+    assert store.search("Approved revenue",scope)["results"][0]["score_breakdown"]["citation_sessions"]==1
+    assert not store.record_usage("other","turn",Scope(domains=["retail"]),[search],[approved["id"]])["used_ids"]

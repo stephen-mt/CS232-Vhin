@@ -1,6 +1,7 @@
 """Public local workspace API. The internal services do not publish ports."""
 from __future__ import annotations
 import asyncio
+from contextlib import asynccontextmanager
 import csv
 import hashlib
 import io
@@ -22,6 +23,7 @@ from .charts import ChartRequest,chart
 from .agent import run_agent
 from .provider import model_config
 from .learning import LearningSource
+from .gateway import create_gateway, RequireClient
 
 ONT=os.getenv("VHIN_ONTOLOGY_URL","http://ontology-mcp:8011")
 WH=os.getenv("VHIN_WAREHOUSE_URL","http://duckdb-worker:8012")
@@ -29,7 +31,10 @@ state=Workspace(os.getenv("VHIN_SESSIONS_DB","/tmp/vhin-v2/sessions.db"))
 uploads=Path(os.getenv("VHIN_UPLOADS","/tmp/vhin-v2/uploads"))
 evidence_root=Path(os.getenv("VHIN_EVIDENCE","/tmp/vhin-v2/evidence"))
 uploads.mkdir(parents=True,exist_ok=True)
-app=FastAPI(title="Vhin")
+@asynccontextmanager
+async def lifespan(app):
+    async with scoped_mcp.session_manager.run():yield
+app=FastAPI(title="Vhin",lifespan=lifespan)
 @app.exception_handler(ValueError)
 async def invalid(req,exc):return JSONResponse({"detail":str(exc)},status_code=400)
 @app.exception_handler(KeyError)
@@ -63,6 +68,9 @@ async def _mcp_call(name,args):
                 return value["result"] if list(value)==["result"] else value
             if len(res.content)==1:return json.loads(res.content[0].text)
             return [json.loads(item.text) for item in res.content]
+
+scoped_mcp=create_gateway(mcp_call,lambda ident:state.profile(ident))
+app.mount("/ontology/mcp",RequireClient(scoped_mcp.streamable_http_app()))
 
 def scope(p):return {"domains":p["domains"],"datasets":p["datasets"]}
 def profile_for(s):return state.profile(state.session(s)["profile_id"])
@@ -168,7 +176,7 @@ async def message(s:str,q:Message):
     p=profile_for(s)
     if not model_config()["chat"]:raise HTTPException(503,"Configure GEMINI_API_KEY and GEMINI_MODEL in .env, then recreate the API container. Manual data and knowledge tools still work.")
     history=[t for t in state.session(s)["turns"] if t["status"]=="done" and t.get("answer")]
-    turn=state.start(s,q.question);events=asyncio.Queue(maxsize=60);retrieved={};evidence={};results={};trace=[]
+    turn=state.start(s,q.question);events=asyncio.Queue(maxsize=60);retrieved={};evidence={};results={};trace=[];search_ids=[]
     async def emit(kind,data):
         trace.append({"type":kind,**data});await events.put((kind,data))
     def register(item):
@@ -211,6 +219,7 @@ async def message(s:str,q:Message):
             value=await mcp_call(name,params)
             if name=="ontology_search":
                 for item in value["results"]:register(item)
+                if value.get("search_id"):search_ids.append(value["search_id"])
                 return value|{"results":[model_item(i) for i in value["results"]]}
             if isinstance(value,dict) and "body" in value:register(value);return model_item(value)
             return value
@@ -226,7 +235,15 @@ async def message(s:str,q:Message):
     async def work():
         try:
             data=await asyncio.wait_for(run_agent(p,history,q.question,dispatch,emit,artifacts=state.results(s)[:6]),timeout=180)
-            state.finish(turn,"done",data);await events.put(("final",{"turn_id":turn,**data}))
+            # Record the actual cited knowledge, including evidence-only
+            # citations (document answers frequently cite an evidence ID).
+            used={i["id"] for i in data.get("knowledge",[])}
+            chosen=set(data.get("evidence_ids",[]))
+            used.update(i["id"] for i in retrieved.values() if chosen.intersection(e["id"] for e in i.get("evidence",[])))
+            state.finish(turn,"done",data)
+            try:await request("POST",ONT,"/internal/usage",{"session_id":s,"turn_id":turn,"scope":scope(p),"search_ids":search_ids[:20],"used_ids":sorted(used)[:100]},timeout=3)
+            except Exception:logging.getLogger(__name__).warning("Ontology usage telemetry unavailable")
+            await events.put(("final",{"turn_id":turn,**data}))
         except asyncio.CancelledError:
             state.finish(turn,"failed",{"error":"Turn cancelled","trace":trace});raise
         except Exception as exc:
@@ -256,7 +273,7 @@ async def feedback(s:str,t:str,q:dict):
     p=profile_for(s);turn=next((x for x in state.session(s)["turns"] if x["id"]==t and x["status"]=="done"),None)
     if not turn:raise KeyError(t)
     # Only actual cited certified IDs; retired IDs are not fed back as authority.
-    ids=[i["id"] for i in turn.get("knowledge",[]) if i["status"]=="certified"]
+    ids=[i["id"] for i in turn.get("knowledge",[]) if i["status"] in {"certified","learned"}]
     return await mcp_call("ontology_submit_feedback",{"session_id":s,"turn_id":t,"verdict":q["verdict"],"used_ids":ids,"correction":q.get("correction",""),"scope":scope(p)})
 
 class LearnRequest(BaseModel):
@@ -297,6 +314,8 @@ async def knowledge_item(ident:str):return await request("GET",ONT,"/internal/it
 async def create_knowledge(q:dict):return await request("POST",ONT,"/internal/items",q)
 @app.post("/api/knowledge/{ident}/promote")
 async def promote(ident:str):return await request("POST",ONT,f"/internal/items/{ident}/promote",{})
+@app.get("/api/ontology-overview")
+async def overview():return await request("GET",ONT,"/internal/overview")
 @app.get("/api/learning-events")
 async def learning_events():return await request("GET",ONT,"/internal/learning-events")
 @app.post("/api/knowledge/{ident}/review")
