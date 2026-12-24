@@ -104,3 +104,5 @@ signals are deliberately bounded and only applied to retrieval candidates.
 The graph signal in this checkpoint is local evidence connectivity, not a
 reproduction of Databricks OntoRank. Cloud embeddings and agent integration
 remain separate acceptance checks.
+
+- V2 data plane: 17 targeted tests passed; spawned read-only queries, allowlist rejection, timeout, deterministic metric compiler and ontology service startup verified. Cloud embedding still untested.
