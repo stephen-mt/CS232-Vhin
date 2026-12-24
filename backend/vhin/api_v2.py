@@ -20,6 +20,7 @@ from .metrics import definitions,compile_metric,MetricQuery
 from .charts import ChartRequest,chart
 from .agent import run_agent
 from .provider import model_config
+from .learning import LearningSource
 
 ONT=os.getenv("VHIN_ONTOLOGY_URL","http://ontology-mcp:8011")
 WH=os.getenv("VHIN_WAREHOUSE_URL","http://duckdb-worker:8012")
@@ -206,7 +207,9 @@ async def message(s:str,q:Message):
             error=str(exc)[:500] if isinstance(exc,(ValueError,RuntimeError)) else "Agent/provider request failed. Check API key, model and quota."
             state.finish(turn,"failed",{"error":error,"trace":trace});await events.put(("error",{"turn_id":turn,"error":error}))
         finally:
-            await events.put(("end",{}))
+            # A disconnected SSE reader cannot drain a full queue. Avoid blocking cancellation.
+            if not asyncio.current_task().cancelling():
+                await events.put(("end",{}))
     async def stream():
         task=asyncio.create_task(work())
         try:
@@ -228,6 +231,31 @@ async def feedback(s:str,t:str,q:dict):
     # Only actual cited certified IDs; retired IDs are not fed back as authority.
     ids=[i["id"] for i in turn.get("knowledge",[]) if i["status"]=="certified"]
     return await mcp_call("ontology_submit_feedback",{"session_id":s,"turn_id":t,"verdict":q["verdict"],"used_ids":ids,"correction":q.get("correction",""),"scope":scope(p)})
+
+class LearnRequest(BaseModel):
+    domain_id:str
+    result_id:str|None=None
+    turn_id:str|None=None
+    correction:str=Field(default="",max_length=4000)
+
+@app.post("/api/sessions/{s}/learn")
+async def learn(s:str,q:LearnRequest):
+    p=profile_for(s)
+    if "ontology_create_page" not in p["tools"] or q.domain_id not in p["domains"]:
+        raise ValueError("Knowledge proposal not enabled for this domain")
+    if bool(q.result_id)==bool(q.turn_id):raise ValueError("Select one executed result or corrected turn")
+    if q.result_id:
+        r=state.result(s,q.result_id)
+        assets=sorted(set(r.get("tables",[])))
+        if not assets or not set(assets).issubset(p["datasets"]):raise ValueError("No scoped dataset in this query")
+        source=LearningSource(kind="sql",domain_id=q.domain_id,assets=assets,source_ref=f"session:{s}/result:{r['id']}",snapshot=r["snapshot_id"],text=r["sql"])
+    else:
+        t=next((t for t in state.session(s)["turns"] if t["id"]==q.turn_id and t["status"]=="done"),None)
+        if not t:raise KeyError(q.turn_id)
+        if not q.correction.strip():raise ValueError("Enter an explicit correction")
+        await feedback(s,t["id"],{"verdict":"down","correction":q.correction})
+        source=LearningSource(kind="feedback",domain_id=q.domain_id,assets=p["datasets"],source_ref=f"session:{s}/turn:{t['id']}",text=q.correction.strip())
+    return await request("POST",ONT,"/internal/learn",source.model_dump(),timeout=65)
 
 # Owner-only local management surface (not multi-tenant access control).
 @app.get("/api/domains")

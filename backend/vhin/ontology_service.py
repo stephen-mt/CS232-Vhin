@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from .context import ContextStore, KnowledgeDraft, Scope, Mode, EdgeKind, uid, now, dump, MODAL
 from .provider import embed, model_config, embedding_model
 from .metrics import definitions
+from .learning import LearningSource, learn, existing
 
 store=ContextStore(Path(os.getenv("VHIN_ONTOLOGY_DB","/tmp/vhin-v2/ontology.db")))
 warehouse=os.getenv("VHIN_WAREHOUSE_URL","http://duckdb-worker:8012")
@@ -96,8 +97,13 @@ def ontology_create_page(draft:KnowledgeDraft,scope:Scope)->dict:
 @mcp.tool()
 def ontology_submit_feedback(session_id:str,turn_id:str,verdict:str,used_ids:list[str],correction:str="",scope:Scope=Scope())->dict:
     """Record one feedback verdict per turn, without automatically publishing knowledge."""
-    for ident in used_ids: store.get(ident,scope,False,False)
-    store.feedback(session_id,turn_id,verdict,used_ids,correction)
+    # A cited definition may have been superseded while a user read the answer.
+    # Keep feedback, but never boost a retired or now-inaccessible definition.
+    valid=[]
+    for ident in used_ids:
+        try: store.get(ident,scope,False,False);valid.append(ident)
+        except KeyError:continue
+    store.feedback(session_id,turn_id,verdict,valid,correction)
     return {"saved":True}
 
 @asynccontextmanager
@@ -152,6 +158,17 @@ class Relation(BaseModel):
 @app.post("/internal/edges")
 def edge(q:Relation):
     store.edge(q.source,q.target,q.kind,q.certify);return {"saved":True}
+@app.post("/internal/learn")
+def learn_source(q:LearningSource):
+    check_assets(q.assets)
+    if q.domain_id not in {d["id"] for d in store.domains()}:raise ValueError("Unknown domain")
+    prior=existing(store,q)
+    if prior is not None:return prior
+    if not model_config()["chat"]:raise HTTPException(503,"Configure a chat model to extract knowledge")
+    try:return learn(store,q)
+    except ValueError:raise
+    except Exception as exc:raise HTTPException(502,"Knowledge extraction failed. Check model, quota and structured-output support.") from exc
+
 @app.get("/internal/graph")
 def graph():
     with store.connect() as db:

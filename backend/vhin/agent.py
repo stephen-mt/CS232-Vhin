@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 from google.genai import types
+from fastapi import HTTPException
 from .provider import client
 
 def declaration(name,description,properties,required=()):
@@ -61,6 +62,7 @@ async def run_agent(profile,history,question,dispatch,emit,generate=None,max_ste
                     result=await dispatch(name,args)
                     if name=="finish_analysis":return result
                 except (ValueError,KeyError) as exc: result={"error":str(exc)[:400]}
+                except HTTPException as exc: result={"error":str(exc.detail)[:400]}
             result=compact(result)
             await emit("tool_result",{"name":name,"ok":"error" not in result if isinstance(result,dict) else True})
             parts.append(types.Part(function_response=types.FunctionResponse(name=name,id=call.id,response={"result":result})))

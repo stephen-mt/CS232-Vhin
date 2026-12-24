@@ -171,6 +171,14 @@ CREATE TABLE IF NOT EXISTS feedback(
  verdict TEXT NOT NULL CHECK(verdict IN ('up','down')), used_ids TEXT NOT NULL,
  correction TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(session_id,turn_id)
 );
+CREATE TABLE IF NOT EXISTS learned_sources(
+ fingerprint TEXT PRIMARY KEY, kind TEXT NOT NULL, domain_id TEXT NOT NULL REFERENCES domains(id),
+ assets TEXT NOT NULL, source_ref TEXT NOT NULL, snapshot TEXT NOT NULL, source_text TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS learned_proposals(
+ fingerprint TEXT NOT NULL REFERENCES learned_sources(fingerprint),
+ item_id TEXT PRIMARY KEY REFERENCES items(id), quote TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS column_profiles(
  snapshot_id TEXT NOT NULL, table_name TEXT NOT NULL, column_name TEXT NOT NULL,
  profile TEXT NOT NULL, PRIMARY KEY(snapshot_id,table_name,column_name)
@@ -321,6 +329,8 @@ class ContextStore:
             if scope is not None and not self.visible(item,scope,include_drafts,include_deprecated):
                 raise KeyError(ident)
             item["evidence"]=self._evidence(db,ident)
+            learned=db.execute("SELECT s.kind,s.source_ref,s.snapshot,s.source_text,s.fingerprint,p.quote FROM learned_sources s JOIN learned_proposals p USING(fingerprint) WHERE p.item_id=?",(ident,)).fetchone()
+            if learned:item["learning_source"]=dict(learned)
             item["edges"]=[]
             for e in db.execute("SELECT * FROM edges WHERE (source_id=? OR target_id=?) AND status='certified'",(ident,ident)):
                 other=e["target_id"] if e["source_id"]==ident else e["source_id"]
