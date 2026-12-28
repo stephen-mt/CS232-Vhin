@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "dataset": "MMLongBench-Doc",
+  "source_repo": "https://github.com/mayubo2333/MMLongBench-Doc",
+  "source_commit": "d73f0dc0be7e0a2ff6a403d5fe65fcd96461f384",
+  "samples_sha256": "4ffadad60b18cd7ede864155f3e8a366fe4deec2189b3d0a25691b7df4b839e8",
+  "selection": "Purposive, frozen before extraction/ranking: four relatively small whole PDFs (17–21 pages) selected using upstream evidence-source labels to cover text, table, chart, figure and layout. All records with nonempty evidence pages in these documents, including multi-page and noisy labels. No answer labels enter the index. Not a representative full-benchmark score.",
+  "page_convention": "One-based PDF page numbers, checked against page extrema and identifiable source text in these documents. Keep upstream labels unchanged even when wording appears inconsistent.",
+  "documents": [
+    {
+      "filename": "e79deb02a0c0e87511080836c5d4347b.pdf",
+      "sha256": "ca33492fafca0831b1a248f5ce5e8015cbe1f858100e8ebce55c7224f32a175e",
+      "pages": 17
+    },
+    {
+      "filename": "afe620b9beac86c1027b96d31d396407.pdf",
+      "sha256": "a7b0ae685a743a0acedd57477fd20e3ad0a09e15ec73203b83ea531facb4e5d9",
+      "pages": 20
+    },
+    {
+      "filename": "PG_2020.03.09_US-Germany_FINAL.pdf",
+      "sha256": "538faebdf5ff106946523de5cf66c2a55dfd5f5cf1fa77558bf8bfad88ba4a86",
+      "pages": 21
+    },
+    {
+      "filename": "GPL-Graduate-Studies-Professional-Learning-Brochure-Jul-2021.pdf",
+      "sha256": "83424ce04cc38c567e121a1f6827e370a878917a8d8b5b7743e05f1c49042f5b",
+      "pages": 17
+    }
+  ],
+  "question_indices": [
+    118,
+    119,
+    120,
+    121,
+    122,
+    123,
+    328,
+    330,
+    331,
+    332,
+    333,
+    334,
+    335,
+    364,
+    366,
+    368,
+    370,
+    371,
+    372,
+    373,
+    375,
+    377,
+    378,
+    379,
+    380,
+    383,
+    385,
+    386,
+    387,
+    389,
+    390,
+    391,
+    393,
+    396,
+    397,
+    398,
+    399
+  ],
+  "question_count": 37,
+  "license": "Upstream dataset CC BY-NC 4.0, research use. PDFs are downloaded locally, not redistributed.",
+  "conditions": {
+    "A": "Raw extracted text",
+    "B": "Raw + table Markdown",
+    "C": "Raw + visual summary",
+    "D": "Raw + table Markdown + visual summary"
+  },
+  "ranking": "Same Vhin multimodal_hybrid search and scope for A–D. Same stable candidate IDs and titles. D vs multimodal_ontorank separately; genuine relation/authority signals only."
+}
