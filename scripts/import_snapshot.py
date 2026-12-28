@@ -1,12 +1,11 @@
 """Create a fresh immutable snapshot from trusted CSV or Parquet tables."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 from datetime import datetime,timezone
 import re
 import duckdb
-from seed_demo import profile
+from seed_demo import profile,logical_snapshot_id
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("directory",type=Path);p.add_argument("tables",nargs="+",help="name=/path/to/file.csv or .parquet");a=p.parse_args()
@@ -21,9 +20,9 @@ def main():
             fn={".csv":"read_csv_auto",".parquet":"read_parquet"}.get(path.suffix.lower())
             if not fn or not path.is_file():raise ValueError("Expected local CSV or Parquet")
             conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM {fn}(?)',[str(path)])
-        tables=profile(conn)
+        tables=profile(conn);snapshot_id=logical_snapshot_id(conn,tables)
     except Exception:
         conn.close();target.unlink(missing_ok=True);raise
     conn.close()
-    (a.directory/"manifest.json").write_text(json.dumps({"snapshot_id":hashlib.sha256(target.read_bytes()).hexdigest()[:24],"last_updated_at":datetime.now(timezone.utc).isoformat(),"tables":tables},indent=2))
+    (a.directory/"manifest.json").write_text(json.dumps({"snapshot_id":snapshot_id,"last_updated_at":datetime.now(timezone.utc).isoformat(),"tables":tables},indent=2))
 if __name__=="__main__":main()

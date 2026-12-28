@@ -25,6 +25,21 @@ def profile(conn):
         tables[name]={"name":name,"row_count":n,"columns":cols}
     return tables
 
+def logical_snapshot_id(conn, tables):
+    """Fingerprint logical values and schema, independent of storage layout."""
+    digest=hashlib.sha256(b"vhin-logical-snapshot-v1\n")
+    def add(value):
+        digest.update(json.dumps(value,ensure_ascii=False,default=str,separators=(",",":")).encode())
+        digest.update(b"\n")
+    for name in sorted(tables):
+        t='"'+name.replace('"','""')+'"'
+        add([name,conn.execute(f"DESCRIBE {t}").fetchall()])
+        rows=conn.execute(f"SELECT * FROM {t} ORDER BY ALL")
+        while batch:=rows.fetchmany(2048):
+            for row in batch:add(row)
+        add(["end",name])
+    return "logical-v1-"+digest.hexdigest()[:32]
+
 def insert_rows(conn, table, rows):
     # Bulk load avoids tens of thousands of INSERT round trips in image builds.
     with tempfile.NamedTemporaryFile(mode="w",newline="",suffix=".csv") as f:
@@ -81,8 +96,8 @@ def seed(path):
     conn.execute("CREATE TABLE supplier_terms(product_id INTEGER PRIMARY KEY, supplier VARCHAR, rebate_bps INTEGER, contract_tier VARCHAR)")
     insert_rows(conn,"supplier_terms",[(p[0],f"Supplier-{1+p[0]%17:02d}",r.randrange(100,750),r.choice(["Standard","Priority"])) for p in products])
     conn.execute("COMMIT")
-    tables=profile(conn);conn.close()
-    manifest={"demo_version":"commerce-2026-v1","snapshot_id":hashlib.sha256(db.read_bytes()).hexdigest()[:24],"last_updated_at":datetime.now(timezone.utc).isoformat(),"tables":tables}
+    tables=profile(conn);snapshot_id=logical_snapshot_id(conn,tables);conn.close()
+    manifest={"demo_version":"commerce-2026-v1","snapshot_id":snapshot_id,"last_updated_at":datetime.now(timezone.utc).isoformat(),"tables":tables}
     (path/"manifest.json").write_text(json.dumps(manifest,indent=2))
     return manifest
 
