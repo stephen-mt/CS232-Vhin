@@ -231,6 +231,19 @@ Use `--download-only --input-dir data/multimedia/input` to acquire and verify in
 
 Run with `--lexical` only if intentionally measuring lexical-only retrieval. It is never an automatic dense fallback. If no vision summaries are produced, C, D and D + OntoRank are reported **not run**, not zero or simulated. If some visual regions were enriched, they are retained alongside unenriched regions; inspect vision coverage before interpreting the result. The production worker attempts at most 12 visual crops per document. Use a new work directory for every extraction run; `--reuse-extraction` permits reranking existing, hash-checked extraction outputs without another provider call. Model installation may be slow on CPU. The local inference path disables ONNX and Hugging Face telemetry; if network telemetry remains a concern, apply your own outbound egress controls during local recognition.
 
+Alternatively, use the isolated evaluation image (Docker, fish shell):
+
+```fish
+mkdir -p data/multimedia
+docker build --target multimedia-eval -t vhin-multimedia-eval .
+docker run --rm --user (id -u):(id -g) --env-file .env \
+  -v "$PWD/data/multimedia:/work" vhin-multimedia-eval \
+  --download --input-dir /work/input --work-dir /work/run-01 \
+  --output /work/result.json
+```
+
+The optional target is not part of `docker compose up`. For a text/table-only run add `--no-vision`. The input, extracted artifacts and caches remain in the bind mount. No secrets are baked into the image. On this VM the Docker target has not been built because Docker is unavailable.
+
 Open Vhin as **AI administrator → Evaluation → Multimedia → Import run**, choose `data/multimedia/result.json`. The UI shows only measured values, extraction/region diagnostics and all per-question ranking failures. It leaves unmeasured conditions blank.
 
 **Status:** manifest and runner are implemented. The reference VM could install BGE and RapidOCR, but its security control interrupted Docling during initialization because of an unverified outbound telemetry connection. No complete multimedia extraction or ranking score was produced here. Do not use the protocol or the prior synthetic demo as evidence of an ablation gain. The frozen TAT-QA results still apply to external *parsed* retrieval only.
