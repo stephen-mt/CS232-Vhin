@@ -178,3 +178,17 @@ Ran the frozen first 20 question UIDs against an isolated ontology, actual API, 
 | Content match AND all mapped gold evidence cited | 5 |
 
 12 HTTP 429 responses were observed in provider logs; they are retained as failures. The strict automatic score rejects multi-number explanatory answers, including correct calculations, so it is **not** an accuracy estimate. The separately labeled, non-blinded qualitative review found six answers matching the gold content (including a correct answer without citations). Two returned answers used unrelated reports: financial questions without a company identifier are genuinely ambiguous when searching a global corpus. Five matched both content and mapped source; this does not prove all claims of the prose were entailed. See [all 20 raw results and tool traces](../evaluation/tatqa_agent_pilot.json). No system tuning, prompt changes, or gold feedback followed this run. Provider quota and global document ambiguity are demonstrated failure modes, not hidden behind a smoke-test PASS.
+
+### Dense retrieval — same frozen 481 questions
+
+After verifying that the downloaded full-source Git blob exactly matches the pinned SHA and that its selected records equal the earlier lexical input, ran the same untouched retrieval stack with actual FastEmbed `BAAI/bge-small-en-v1.5` (384 dimensions). Text and media embeddings were both built with real model weights; no lexical-only substitution occurred.
+
+| Mode | Recall@5 | MRR@5 | nDCG@5 | All evidence@5 | Zero hit@5 | p95 latency (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| keyword_strict | 0.42% | 0.31% | 0.34% | 0.42% | 99.58% | 58.14 |
+| hybrid_text | 82.02% | 63.72% | 68.31% | 81.91% | 17.88% | 122.08 |
+| multimodal_hybrid | 83.26% | 65.23% | 69.73% | 83.16% | 16.63% | 121.77 |
+| hybrid_authority | 82.02% | 63.72% | 68.31% | 81.91% | 17.88% | 137.18 |
+| multimodal_ontorank | 83.26% | 65.23% | 69.73% | 83.16% | 16.63% | 140.81 |
+
+Final mode Recall@5: table 81.34%, table+text 78.29%, text 92.92%. Of 481 questions, 400 had all mapped evidence in top five, 80 had no evidence hit, and one had only partial evidence. Incomplete ranks retained in [the dense report](../evaluation/tatqa_dense_result.json). Dense media improved Recall@5 by 3.95 percentage points over its lexical counterpart; table structure plus dense improved by 1.24 points versus dense text. These are observed within this fixed corpus, not statistical significance or claims about the managed product. The live Gemini pilot above was lexical, not dense; combining these results does not establish a dense live-agent answer score.
