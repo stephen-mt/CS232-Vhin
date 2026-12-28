@@ -44,6 +44,12 @@ def vision(path):
     return (res.text or "")[:4000] or None
 
 def extract(job):
+    # Local recognition must not send usage telemetry. Explicitly configured
+    # vision is the only supported external document processing call.
+    os.environ["HF_HUB_DISABLE_TELEMETRY"]="1"
+    os.environ["DO_NOT_TRACK"]="1"
+    import onnxruntime
+    onnxruntime.disable_telemetry_events()
     import pymupdf
     from docling.datamodel.base_models import InputFormat
     from docling.datamodel.pipeline_options import PdfPipelineOptions,AcceleratorOptions,AcceleratorDevice

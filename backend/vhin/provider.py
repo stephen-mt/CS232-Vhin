@@ -17,6 +17,10 @@ def model_config():
 
 @lru_cache(maxsize=1)
 def local_embedder(model):
+    os.environ["HF_HUB_DISABLE_TELEMETRY"]="1"
+    os.environ["DO_NOT_TRACK"]="1"
+    import onnxruntime
+    onnxruntime.disable_telemetry_events()
     from fastembed import TextEmbedding
     return TextEmbedding(model_name=model,cache_dir=os.getenv("VHIN_EMBEDDING_CACHE","/tmp/vhin-embeddings"),threads=2)
 

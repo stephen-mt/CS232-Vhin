@@ -1,0 +1,135 @@
+{
+  "description": "Six manually inspected approximate reference regions, annotated on source-page renders before reading extraction results. Diagnostic only; not official MMLongBench-Doc box labels. Axis/cell token checks measure literal preservation, not semantic reasoning; exact row co-occurrence checks apply to structured Markdown only.",
+  "probes": [
+    {
+      "id": "chart-east-west",
+      "document": "PG_2020.03.09_US-Germany_FINAL.pdf",
+      "page": 15,
+      "element_type": "picture",
+      "bbox": [
+        0.51256,
+        0.51456,
+        0.88945,
+        0.8301
+      ],
+      "labels": [
+        "West",
+        "East",
+        "Russia",
+        "29%",
+        "43%",
+        "38"
+      ],
+      "table_rows": []
+    },
+    {
+      "id": "chart-age",
+      "document": "PG_2020.03.09_US-Germany_FINAL.pdf",
+      "page": 15,
+      "element_type": "picture",
+      "bbox": [
+        0.51256,
+        0.11553,
+        0.88945,
+        0.49612
+      ],
+      "labels": [
+        "China",
+        "Germany",
+        "18-29",
+        "58%",
+        "32%"
+      ],
+      "table_rows": []
+    },
+    {
+      "id": "program-table",
+      "document": "GPL-Graduate-Studies-Professional-Learning-Brochure-Jul-2021.pdf",
+      "page": 11,
+      "element_type": "table",
+      "bbox": [
+        0.58478,
+        0.16021,
+        0.91476,
+        0.43152
+      ],
+      "labels": [
+        "Programme",
+        "Full-Time",
+        "7 months",
+        "17 weeks",
+        "2 weeks"
+      ],
+      "table_rows": [
+        [
+          "Leaders in Education Programme",
+          "7 months"
+        ],
+        [
+          "Management and Leadership in Schools Programme",
+          "17 weeks"
+        ],
+        [
+          "Building Educational Bridges: Innovation for School Leaders",
+          "2 weeks"
+        ]
+      ]
+    },
+    {
+      "id": "program-figure",
+      "document": "GPL-Graduate-Studies-Professional-Learning-Brochure-Jul-2021.pdf",
+      "page": 11,
+      "element_type": "picture",
+      "bbox": [
+        0.0,
+        0.4522,
+        1.0,
+        1.0
+      ],
+      "labels": [],
+      "table_rows": []
+    },
+    {
+      "id": "cover-text",
+      "document": "e79deb02a0c0e87511080836c5d4347b.pdf",
+      "page": 1,
+      "element_type": "text",
+      "bbox": [
+        0.50503,
+        0.70874,
+        0.62186,
+        0.72816
+      ],
+      "labels": [
+        "Rick Scott"
+      ],
+      "table_rows": []
+    },
+    {
+      "id": "swot-table",
+      "document": "e79deb02a0c0e87511080836c5d4347b.pdf",
+      "page": 13,
+      "element_type": "table",
+      "bbox": [
+        0.11809,
+        0.15631,
+        0.87563,
+        0.89612
+      ],
+      "labels": [
+        "Strengths",
+        "Weaknesses",
+        "Customer service",
+        "Technology"
+      ],
+      "table_rows": [
+        [
+          "Customer service"
+        ],
+        [
+          "Technology"
+        ]
+      ]
+    }
+  ]
+}

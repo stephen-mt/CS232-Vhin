@@ -1,0 +1,42 @@
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evaluation"))
+from multimedia import populate, score_pages
+from vhin.context import ContextStore
+
+
+def test_page_recall_uses_doc_id_and_deduplicates():
+    question = {"document": "one.pdf", "pages": [1, 2]}
+    ranked = [{"document": "two.pdf", "page": 2}, {"document": "one.pdf", "page": 1},
+              {"document": "one.pdf", "page": 1}]
+    result = score_pages(ranked, question)
+    assert result["page_recall_at_5"] == .5
+    assert result["page_mrr_at_5"] == .5
+    assert result["missing_pages"] == [2]
+
+
+def test_representation_ablation_keeps_candidates_fixed(tmp_path):
+    doc = {"filename": "one.pdf", "sha256": "a"*64}
+    base = {"page_num": 1, "bbox": [0.1, 0.1, 0.9, 0.9], "page_width": 10, "page_height": 10,
+            "page_image_path": "page.png", "crop_image_path": "crop.png"}
+    docs = [(doc, "doc-1", [
+        base | {"stable_id": "table-1", "element_type": "table", "raw_text": "actual cells",
+                "table_markdown": "| unique_table |", "table_html": "<table></table>", "summary": "unique_vision"},
+        base | {"stable_id": "picture-1", "element_type": "picture", "raw_text": "", "summary": "only_image"}
+    ], {})]
+    seen = {}
+    for condition in "ABCD":
+        store = ContextStore(tmp_path / f"{condition}.db")
+        ids = populate(store, docs, condition)
+        assert set(ids) == {"table-1", "picture-1"}
+        with store.connect() as db:
+            media = {r["item_id"]: r["content"] for r in db.execute("SELECT * FROM fts_media")}
+            raw = {r["item_id"]: r["content"] for r in db.execute("SELECT * FROM fts_raw")}
+        if seen:
+            assert raw == seen
+        else:
+            seen = raw
+        assert ("unique_table" in media["table-1"]) == (condition in "BD")
+        assert ("unique_vision" in media["table-1"]) == (condition in "CD")
+        assert ("only_image" in media["picture-1"]) == (condition in "CD")
