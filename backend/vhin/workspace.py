@@ -65,9 +65,20 @@ class Workspace:
     def finish(self,t,status,data):
         with self.db(True) as db:db.execute("UPDATE turns SET status=?,data=? WHERE id=? AND status='running'",(status,dump(data),t))
     def save_result(self,s,result):
-        r={"id":uid(),**result}
+        r={**result,"id":uid()}
         with self.db(True) as db:db.execute("INSERT INTO results VALUES(?,?,?,?)",(r["id"],s,dump(r),now()))
         return r
+    def discuss_result(self,source,result_id):
+        """Create a new conversation with only the explicitly selected artifact."""
+        with self.db(True) as db:
+            session=db.execute("SELECT profile_id FROM sessions WHERE id=?",(source,)).fetchone()
+            row=db.execute("SELECT data FROM results WHERE id=? AND session_id=?",(result_id,source)).fetchone()
+            if not session or not row:raise KeyError(result_id)
+            target=uid();copy=json.loads(row["data"]);copy["id"]=uid()
+            copy["copied_from"]={"session_id":source,"result_id":result_id}
+            db.execute("INSERT INTO sessions VALUES(?,?,?,?)",(target,session["profile_id"],"Discuss query result",now()))
+            db.execute("INSERT INTO results VALUES(?,?,?,?)",(copy["id"],target,dump(copy),now()))
+        return {"session_id":target,"result_id":copy["id"]}
     def result(self,s,r):
         with self.db() as db:
             row=db.execute("SELECT data FROM results WHERE id=? AND session_id=?",(r,s)).fetchone()

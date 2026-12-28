@@ -72,22 +72,47 @@ def ontology_search(query:str,scope:Scope,mode:Mode="multimodal_ontorank",top_k:
     result["search_id"]=store.record_search(query,scope,result)
     return result|{"embedding_model":model}
 
+def metric_definition(metric, scope):
+    # The original Page is a stable reference to concept identity, not the
+    # execution version. Only current, scoped, contract-compatible Pages run.
+    if metric["base_table"] not in scope.datasets or metric["status"]!="certified":
+        raise ValueError("Metric outside scope")
+    anchor=store.get(metric["ontology_page_id"])
+    if anchor["domain_id"] not in scope.domains or not set(anchor["assets"]).issubset(scope.datasets):
+        raise KeyError("Metric outside scope")
+    peers=[i for i in store.list_items("certified")
+           if i["domain_id"]==anchor["domain_id"] and i["concept_key"]==anchor["concept_key"]
+           and i["kind"]=="page" and store.visible(i,scope)]
+    if len(peers)!=1:
+        raise ValueError("Metric has conflicting certified definitions" if peers else "No active certified Page for metric concept")
+    item=store.get(peers[0]["id"],scope,False,False)
+    if metric["base_table"] not in item["assets"]:
+        raise ValueError("Current Page no longer links the metric dataset")
+    validate_definition(metric,item)
+    return item
+
 @mcp.tool()
 def ontology_get_asset_info(asset_name_or_id:str,scope:Scope,include_drafts:bool=False,include_deprecated:bool=False)->dict:
     """Get a scoped ontology item, its relations/evidence, or an approved dataset schema, value profiles and certified metrics."""
+    if asset_name_or_id.startswith("metric:"):
+        metric=definitions().get(asset_name_or_id[7:])
+        if not metric:raise KeyError(asset_name_or_id)
+        return metric_definition(metric,scope)
     if asset_name_or_id in scope.datasets:
         m=manifest();table=m["tables"].get(asset_name_or_id)
         if not table: raise KeyError(asset_name_or_id)
         items=[i for i in store.list_items("certified") if asset_name_or_id in i["assets"] and store.visible(i,scope)]
-        ids={i["id"] for i in items}
-        metrics=[]
+        metrics=[];blocked=[]
         for d in definitions().values():
-            if d["base_table"]!=asset_name_or_id or d["ontology_page_id"] not in ids or d["status"]!="certified":continue
+            if d["base_table"]!=asset_name_or_id or d["status"]!="certified":continue
             try:
-                validate_definition(d,store.get(d["ontology_page_id"],scope,False,False))
-            except (KeyError,ValueError):continue
-            metrics.append(d)
-        return {"table":table,"snapshot_id":m["snapshot_id"],"last_updated_at":m["last_updated_at"],"knowledge":[{"id":i["id"],"title":i["title"]} for i in items],"metrics":metrics}
+                item=metric_definition(d,scope)
+            except KeyError:continue # anchor outside scope
+            except ValueError as exc:
+                blocked.append({"id":d["id"],"name":d["name"],"reason":str(exc)})
+                continue
+            metrics.append(d|{"active_page_id":item["id"]})
+        return {"table":table,"snapshot_id":m["snapshot_id"],"last_updated_at":m["last_updated_at"],"knowledge":[{"id":i["id"],"title":i["title"]} for i in items],"metrics":metrics,"blocked_metrics":blocked}
     return store.get(asset_name_or_id,scope,include_drafts,include_deprecated)
 
 @mcp.tool()
@@ -246,7 +271,7 @@ def search(q:dict): return ontology_search(q["query"],Scope(**q["scope"]),q.get(
 @app.get("/internal/documents")
 def documents():
     with store.connect() as db:
-        return [dict(r) for r in db.execute("SELECT d.*,j.id job_id,j.stage,j.progress,j.status job_status FROM documents d JOIN jobs j ON d.id=j.document_id ORDER BY d.created_at DESC")]
+        return [dict(r)|{"processing":json.loads(r["summary"]) if r["summary"] else None} for r in db.execute("SELECT d.*,j.id job_id,j.stage,j.progress,j.status job_status,p.summary FROM documents d JOIN jobs j ON d.id=j.document_id LEFT JOIN document_processing p ON p.document_id=d.id ORDER BY d.created_at DESC")]
 class Document(BaseModel):
     id:str; filename:str;sha256:str;mime:str;domain_id:str
 @app.post("/internal/documents")
@@ -291,10 +316,17 @@ def complete(job:str,q:dict):
         pages=int(q["pages"]); entries=q["evidence"]
         if not 1<=pages<=60 or not 1<=len(entries)<=1500: raise ValueError("Invalid ingestion size")
         source_key="document:"+d["domain_id"]+":"+d["filename"]
+        summary=q.get("processing") or {"quality":"unknown","elements":len(entries)}
+        if summary.get("quality") not in {"complete","partial","unknown"}:raise ValueError("Invalid extraction quality")
+        prior_complete=db.execute("""SELECT 1 FROM documents old JOIN document_processing p ON p.document_id=old.id
+            WHERE old.domain_id=? AND old.filename=? AND old.status='ready' AND old.id<>? AND json_extract(p.summary,'$.quality')='complete' LIMIT 1""",(d["domain_id"],d["filename"],d["id"])).fetchone()
+        hold_previous=summary["quality"]=="partial" and bool(prior_complete)
+        summary["held_previous_version"]=hold_previous
+        db.execute("INSERT INTO document_processing VALUES(?,?) ON CONFLICT(document_id) DO UPDATE SET summary=excluded.summary",(d["id"],dump(summary)))
         # A replacement becomes current only after successful extraction.
         # Out-of-order completions cannot retire a newer ready version.
-        newer=db.execute("SELECT 1 FROM documents WHERE domain_id=? AND filename=? AND status='ready' AND (created_at>? OR (created_at=? AND id>?))",(d["domain_id"],d["filename"],d["created_at"],d["created_at"],d["id"])).fetchone()
-        if not newer:db.execute("UPDATE snippet_sources SET active=0 WHERE source_key=?",(source_key,))
+        newer=db.execute("SELECT 1 FROM documents WHERE domain_id=? AND filename=? AND status='ready' AND id NOT IN (SELECT document_id FROM document_processing WHERE json_extract(summary,'$.held_previous_version')=1) AND (created_at>? OR (created_at=? AND id>?))",(d["domain_id"],d["filename"],d["created_at"],d["created_at"],d["id"])).fetchone()
+        if not newer and not hold_previous:db.execute("UPDATE snippet_sources SET active=0 WHERE source_key=?",(source_key,))
         for e in entries:
             box=e["bbox"]
             if len(box)!=4 or not (0<=box[0]<box[2]<=1 and 0<=box[1]<box[3]<=1) or not 1<=e["page_num"]<=pages: raise ValueError("Invalid evidence geometry")
@@ -304,7 +336,7 @@ def complete(job:str,q:dict):
             if body or e.get("table_markdown") or e.get("summary"):
                 # Keep enriched evidence separate: raw/text retrieval must not index vision summaries.
                 body=body or f'Extracted {e["element_type"]} on page {e["page_num"]}.'
-                store._learned(db,KnowledgeDraft(domain_id=d["domain_id"],title=f'{d["filename"]} · p.{e["page_num"]} · {e["element_type"]}'[:200],concept_key="evidence-"+e["id"],body=body,kind="snippet",source_kind="extracted",source_ref=d["filename"],source_version=d["sha256"],evidence_ids=[e["id"]]),source_key,d["sha256"],active=not bool(newer))
+                store._learned(db,KnowledgeDraft(domain_id=d["domain_id"],title=f'{d["filename"]} · p.{e["page_num"]} · {e["element_type"]}'[:200],concept_key="evidence-"+e["id"],body=body,kind="snippet",source_kind="extracted",source_ref=d["filename"],source_version=d["sha256"],evidence_ids=[e["id"]]),source_key,d["sha256"],active=not bool(newer) and not hold_previous)
         db.execute("UPDATE documents SET status='ready',pages=?,error=NULL,updated_at=? WHERE id=?",(pages,now(),d["id"]))
         db.execute("UPDATE jobs SET status='done',progress=100,stage='ready',updated_at=? WHERE id=?",(now(),job))
     return {"saved":True}

@@ -47,6 +47,10 @@ def normalize(text: str) -> str:
     return " ".join([*(w.casefold() for w in words), *(w.casefold() for w in re.findall(r"[^\W]+", split))])
 
 
+def canonical_concept(value: str) -> str:
+    """Normalize identifier spelling without inferring semantic equivalence."""
+    return re.sub(r"[^\w]+|_+","-",unicodedata.normalize("NFKC",value).casefold()).strip("-")
+
 def tokens(text: str) -> list[str]:
     return list(dict.fromkeys(normalize(text).split()))[:32]
 
@@ -101,6 +105,13 @@ class KnowledgeDraft(BaseModel):
     supersedes_id: str | None = None
     valid_from: str | None = None
     valid_to: str | None = None
+
+    @field_validator("concept_key")
+    @classmethod
+    def concept_identity(cls,value):
+        value=canonical_concept(value)
+        if not value or len(value)>160:raise ValueError("Invalid concept key")
+        return value
 
     @field_validator("assets")
     @classmethod
@@ -165,6 +176,9 @@ CREATE TABLE IF NOT EXISTS documents(
  mime TEXT NOT NULL, domain_id TEXT NOT NULL REFERENCES domains(id),
  status TEXT NOT NULL, pages INTEGER NOT NULL DEFAULT 0, error TEXT,
  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS document_processing(
+ document_id TEXT PRIMARY KEY REFERENCES documents(id), summary TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS jobs(
  id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id),
@@ -232,6 +246,7 @@ class ContextStore:
     def connect(self, write=False):
         db = sqlite3.connect(self.path, timeout=8)
         db.row_factory = sqlite3.Row
+        db.create_function("canonical_concept",1,canonical_concept,deterministic=True)
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=8000")
         try:
@@ -274,6 +289,7 @@ class ContextStore:
         result = dict(row)
         result["assets"] = json.loads(result["assets"])
         result["synonyms"] = json.loads(result["synonyms"])
+        result["concept_key"]=canonical_concept(result["concept_key"])
         if "effective_status" in result: result["status"]=result.pop("effective_status")
         return result
 
@@ -299,12 +315,12 @@ class ContextStore:
             raise ValueError("Validity end must follow start")
         if draft.supersedes_id:
             prior = db.execute("SELECT * FROM items WHERE id=?", (draft.supersedes_id,)).fetchone()
-            if not prior or prior["domain_id"] != draft.domain_id or prior["concept_key"] != draft.concept_key:
+            if not prior or prior["domain_id"] != draft.domain_id or canonical_concept(prior["concept_key"]) != draft.concept_key:
                 raise ValueError("A version must supersede the same domain and concept")
         if db.execute("SELECT COUNT(*) FROM items").fetchone()[0] >= MAX_ITEMS:
             raise ValueError("Local context corpus limit reached")
         ident = ident or uid()
-        version = db.execute("SELECT COALESCE(MAX(version),0)+1 FROM items WHERE domain_id=? AND concept_key=?",
+        version = db.execute("SELECT COALESCE(MAX(version),0)+1 FROM items WHERE domain_id=? AND canonical_concept(concept_key)=?",
                              (draft.domain_id,draft.concept_key)).fetchone()[0]
         db.execute("""INSERT INTO items(id,domain_id,kind,concept_key,title,body,source_kind,status,synonyms,assets,source_ref,source_version,version,supersedes_id,valid_from,valid_to,created_at)
                       VALUES(?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?,?)""",
@@ -335,7 +351,7 @@ class ContextStore:
             if existing:
                 new=existing[0]
                 old=db.execute("SELECT concept_key,supersedes_id FROM items WHERE id=?",(new,)).fetchone()
-                if concept_key is not None and old["concept_key"]!=concept_key or supersedes_id is not None and old["supersedes_id"]!=supersedes_id:
+                if concept_key is not None and canonical_concept(old["concept_key"])!=canonical_concept(concept_key) or supersedes_id is not None and old["supersedes_id"]!=supersedes_id:
                     raise ValueError("A Page has already been promoted from this snippet")
             else:
                 ev=[r[0] for r in db.execute("SELECT evidence_id FROM item_evidence WHERE item_id=?",(ident,))]
@@ -370,21 +386,26 @@ class ContextStore:
                         db.execute(f"UPDATE items SET {field}=? WHERE id=?", (value,ident))
                 self._index(db,ident)
                 db.execute("DELETE FROM embeddings WHERE item_id=?", (ident,))
-            if action=="certify" and row["supersedes_id"]:
-                prior = db.execute("SELECT status FROM items WHERE id=?", (row["supersedes_id"],)).fetchone()
-                if not prior or prior["status"]!="certified":
-                    raise ValueError("Superseded item must still be certified")
-                # A scheduled replacement must not remove the current policy early.
-                if row["valid_from"]:
-                    today=datetime.now(timezone.utc).date().isoformat()
-                    prior_row=db.execute("SELECT valid_from,valid_to FROM items WHERE id=?",(row["supersedes_id"],)).fetchone()
-                    if prior_row["valid_from"] and prior_row["valid_from"]>=row["valid_from"]:
-                        raise ValueError("Replacement must follow the previous validity start")
-                    end=min(prior_row["valid_to"],row["valid_from"]) if prior_row["valid_to"] else row["valid_from"]
-                    db.execute("UPDATE items SET valid_to=?,status=? WHERE id=?",(end,"certified" if row["valid_from"]>today else "deprecated",row["supersedes_id"]))
-                else:
-                    db.execute("UPDATE items SET status='deprecated' WHERE id=?", (row["supersedes_id"],))
-                db.execute("INSERT INTO edges VALUES(?,?,?,'supersedes','certified')",(uid(),ident,row["supersedes_id"]))
+            today=datetime.now(timezone.utc).date().isoformat()
+            if action=="certify":
+                effective=row["valid_from"] or today
+                if row["valid_to"] and effective>=row["valid_to"]:
+                    raise ValueError("Certification requires a nonempty validity interval")
+                db.execute("UPDATE items SET valid_from=? WHERE id=?",(effective,ident))
+                if row["supersedes_id"]:
+                    prior=db.execute("SELECT * FROM items WHERE id=?",(row["supersedes_id"],)).fetchone()
+                    if not prior or prior["status"]!="certified":
+                        raise ValueError("Superseded item must still be certified")
+                    prior_start=prior["valid_from"] or (prior["reviewed_at"] or prior["created_at"])[:10]
+                    if effective<prior_start:
+                        raise ValueError("Replacement cannot precede the previous validity start")
+                    end=min(prior["valid_to"],effective) if prior["valid_to"] else effective
+                    db.execute("UPDATE items SET valid_from=?,valid_to=?,status=? WHERE id=?",(prior_start,end,"certified" if effective>today else "deprecated",row["supersedes_id"]))
+                    db.execute("INSERT INTO edges VALUES(?,?,?,'supersedes','certified')",(uid(),ident,row["supersedes_id"]))
+            elif action=="deprecate":
+                start=row["valid_from"] or (row["reviewed_at"] or row["created_at"])[:10]
+                end=min(row["valid_to"],today) if row["valid_to"] else today
+                db.execute("UPDATE items SET valid_from=?,valid_to=? WHERE id=?",(start,end,ident))
             db.execute("UPDATE items SET status=?,reviewed_at=? WHERE id=?",({"certify":"certified","deprecate":"deprecated","reject":"rejected"}[action],now(),ident))
             if action=="certify":
                 db.execute("UPDATE edges SET status='certified' WHERE source_id=? AND kind='supported_by' AND status='draft' AND target_id IN (SELECT item_id FROM snippet_sources WHERE active=1)",(ident,))
@@ -392,12 +413,30 @@ class ContextStore:
 
     @staticmethod
     def visible(item, scope: Scope | None, include_drafts=False, include_deprecated=False, as_of=None):
-        if item["status"]=="rejected" or item["status"]=="draft" and not include_drafts or item["status"] in {"deprecated","stale"} and not include_deprecated:
-            return False
+        status=item["status"]
+        if status=="rejected" or status=="draft" and not include_drafts:return False
         if scope is not None and (item["domain_id"] not in scope.domains or not set(item["assets"]).issubset(scope.datasets)):
             return False
-        date = as_of or datetime.now(timezone.utc).date().isoformat()
-        return (not item["valid_from"] or item["valid_from"] <= date) and (not item["valid_to"] or date < item["valid_to"])
+        date=as_of or datetime.now(timezone.utc).date().isoformat()
+        if as_of:
+            # A dated retired Page was active during its recorded interval.
+            # Undated legacy deprecations cannot be reconstructed historically.
+            if status=="stale" or status=="deprecated" and not item["valid_to"]:return False
+            start=item["valid_from"] or (item.get("reviewed_at") or item["created_at"])[:10]
+            return start<=date and (not item["valid_to"] or date<item["valid_to"])
+        if status in {"deprecated","stale"}:return include_deprecated
+        if item["valid_from"] and item["valid_from"]>date:return False
+        if item["valid_to"] and date>=item["valid_to"]:return include_deprecated
+        return True
+
+    @staticmethod
+    def source_stale(db,ident):
+        # A curated Page remains certified; surface invalidated supporting
+        # observations instead of silently treating its evidence as current.
+        return bool(db.execute("""SELECT 1 FROM edges e JOIN snippet_sources s ON s.item_id=e.target_id
+                    WHERE e.source_id=? AND e.kind='supported_by' AND e.status='certified' AND s.active=0
+                    UNION SELECT 1 FROM item_evidence a JOIN item_evidence b USING(evidence_id)
+                    JOIN snippet_sources s ON b.item_id=s.item_id WHERE a.item_id=? AND s.active=0 LIMIT 1""",(ident,ident)).fetchone())
 
     def _evidence(self, db, ident):
         return [dict(r) | {"bbox":json.loads(r["bbox"]), "vision_enriched": bool(r["vision_enriched"])}
@@ -411,10 +450,11 @@ class ContextStore:
             item=self._item(row)
             if scope is not None and not self.visible(item,scope,include_drafts,include_deprecated):
                 raise KeyError(ident)
-            peers=[self._item(r) for r in db.execute("SELECT * FROM knowledge_items WHERE domain_id=? AND concept_key=? AND kind='page' AND effective_status='certified' ORDER BY id",(item["domain_id"],item["concept_key"]))]
+            peers=[self._item(r) for r in db.execute("SELECT * FROM knowledge_items WHERE domain_id=? AND canonical_concept(concept_key)=? AND kind='page' AND effective_status='certified' ORDER BY id",(item["domain_id"],item["concept_key"]))]
             active=[p["id"] for p in peers if self.visible(p,scope)]
             item["conflicts"]=[{"domain_id":item["domain_id"],"concept_key":item["concept_key"],"item_ids":active}] if len(active)>1 else []
             item["evidence"]=self._evidence(db,ident)
+            item["source_stale"]=self.source_stale(db,ident)
             learned=db.execute("SELECT s.kind,s.source_ref,s.snapshot,s.source_text,s.fingerprint,p.quote FROM learned_sources s JOIN learned_proposals p USING(fingerprint) WHERE p.item_id=?",(ident,)).fetchone()
             if learned:item["learning_source"]=dict(learned)
             item["edges"]=[]
@@ -538,7 +578,12 @@ class ContextStore:
             eligible={}
             for row in db.execute("SELECT * FROM knowledge_items WHERE effective_status<>'rejected'"):
                 item=self._item(row)
-                if self.visible(item,scope,include_drafts,include_deprecated,as_of): eligible[item["id"]]=item
+                if self.visible(item,scope,include_drafts,include_deprecated,as_of):
+                    if as_of and item["status"]=="deprecated" and item["valid_to"]:
+                        item["current_status"]="deprecated";item["status"]="certified"
+                    elif not as_of and item["status"]=="certified" and item["valid_to"] and item["valid_to"]<=datetime.now(timezone.utc).date().isoformat():
+                        item["current_status"]="certified";item["status"]="deprecated"
+                    eligible[item["id"]]=item
             # FTS5 BM25 depends on corpus-wide document lengths and term
             # frequency. Filtering results after BM25 lets hidden domains
             # influence even visible ranks. Use a connection-local scoped FTS
@@ -626,10 +671,18 @@ class ContextStore:
                 # rather than making the Page wait behind unrelated certified
                 # hits. Keep the observed snippet as provenance, not authority.
                 inherited=set()
+                # A steward's explicit certified supported_by mapping carries
+                # canonical concept identity without mutating the source snippet.
+                mapped={}
+                for e in db.execute("SELECT source_id,target_id FROM edges WHERE status='certified' AND kind='supported_by'"):
+                    page=eligible.get(e["source_id"]);snippet=eligible.get(e["target_id"])
+                    if page and snippet and page["kind"]=="page" and page["status"]=="certified" and page["domain_id"]==snippet["domain_id"]:
+                        mapped.setdefault(snippet["id"],set()).add(page["concept_key"])
                 for ident in list(ranked):
                     item=eligible[ident]
                     if item["status"]!="learned" or ident not in direct:continue
-                    governed=[i for i,v in eligible.items() if v["domain_id"]==item["domain_id"] and v["concept_key"]==item["concept_key"] and v["kind"]=="page" and v["status"]=="certified"]
+                    concepts={item["concept_key"]}|mapped.get(ident,set())
+                    governed=[i for i,v in eligible.items() if v["domain_id"]==item["domain_id"] and v["concept_key"] in concepts and v["kind"]=="page" and v["status"]=="certified"]
                     if not governed:continue
                     inherited_relevance=details[ident]["normalized_relevance"]
                     for approved in sorted(governed):
@@ -661,6 +714,7 @@ class ContextStore:
             for ident in ranked[:top_k]:
                 item=dict(eligible[ident])
                 item["evidence"]=self._evidence(db,ident)
+                item["source_stale"]=self.source_stale(db,ident)
                 item["score_breakdown"]=details[ident]
                 results.append(item)
             unavailable=variant!="raw" and coverage==0

@@ -79,13 +79,14 @@ def scope(p):return {"domains":p["domains"],"datasets":p["datasets"]}
 def profile_for(s):return state.profile(state.session(s)["profile_id"])
 
 def model_item(item):
-    v={k:item[k] for k in ("id","title","domain_id","kind","status","concept_key","version","body","assets","score_breakdown","edges","source_ref","source_version","source_kind","conflicts","valid_from","valid_to") if k in item}
+    v={k:item[k] for k in ("id","title","domain_id","kind","status","concept_key","version","body","assets","score_breakdown","edges","source_ref","source_version","source_kind","conflicts","valid_from","valid_to","source_stale","current_status") if k in item}
     v["body"]=v.get("body","")[:4500]
     v["evidence"]=[{k:e.get(k) for k in ("id","filename","page_num","element_type","bbox","summary","table_markdown","vision_enriched")} | {"table_markdown":(e.get("table_markdown") or "")[:2000],"summary":(e.get("summary") or "")[:1200]} for e in item.get("evidence",[])[:6]]
     return v
 async def run_sql(s,p,sql,params=None,metric_provenance=None):
     r=await request("POST",WH,"/execute",{"sql":sql,"allowed":p["datasets"],"params":params or []})
     if "error" in r:raise ValueError(r["error"])
+    r["sql_params"]=params or []
     if metric_provenance is not None:r["metric_provenance"]=metric_provenance
     saved=state.save_result(s,r)
     # Only real executed raw SQL, with unambiguous domain attribution.
@@ -99,12 +100,12 @@ async def run_sql(s,p,sql,params=None,metric_provenance=None):
 async def run_metric(s,p,q):
     m=definitions().get(q.metric_id)
     if not m:raise ValueError("Unknown metric")
-    item=await mcp_call("ontology_get_asset_info",{"asset_name_or_id":m["ontology_page_id"],"scope":scope(p)})
+    item=await mcp_call("ontology_get_asset_info",{"asset_name_or_id":"metric:"+m["id"],"scope":scope(p)})
     validate_definition(m,item)
     sql,params=compile_metric(m,q,p["datasets"])
     # Bind the exact definition actually checked by the metric compiler to
     # the saved result, not a model-selected or subsequently retrieved page.
-    provenance={"metric_id":q.metric_id,"definition_at_execution":model_item(item)}
+    provenance={"metric_id":q.metric_id,"definition_at_execution":item,"metric_contract":m,"query":q.model_dump()}
     r=await run_sql(s,p,sql,params,metric_provenance=provenance)
     return r,item
 
@@ -145,13 +146,10 @@ async def manual_sql(s:str,q:dict):
 async def metric_list(s:str):
     p=profile_for(s);listing=[]
     if "execute_metric" not in p["tools"]:return listing
-    for m in definitions().values():
-        if m["base_table"] not in p["datasets"] or m["status"]!="certified":continue
-        try:
-            item=await mcp_call("ontology_get_asset_info",{"asset_name_or_id":m["ontology_page_id"],"scope":scope(p)})
-            validate_definition(m,item)
-            listing.append(m)
-        except ValueError:pass
+    for table in sorted({m["base_table"] for m in definitions().values()} & set(p["datasets"])):
+        info=await mcp_call("ontology_get_asset_info",{"asset_name_or_id":table,"scope":scope(p)})
+        listing.extend(m|{"available":True} for m in info["metrics"])
+        listing.extend(m|{"available":False} for m in info.get("blocked_metrics",[]))
     return listing
 @app.post("/api/sessions/{s}/metric")
 async def manual_metric(s:str,q:MetricQuery):
@@ -163,6 +161,8 @@ def result_list(s:str):
     state.session(s);return state.results(s)
 @app.get("/api/sessions/{s}/results/{r}")
 def result(s:str,r:str):return state.result(s,r)
+@app.post("/api/sessions/{s}/results/{r}/discuss")
+def discuss_result(s:str,r:str):return state.discuss_result(s,r)
 @app.get("/api/sessions/{s}/results/{r}/csv")
 def export(s:str,r:str):
     data=state.result(s,r);buf=io.StringIO();writer=csv.writer(buf)
@@ -192,8 +192,8 @@ async def message(s:str,q:Message):
         provenance=r.get("metric_provenance")
         if provenance:register(provenance["definition_at_execution"])
         preview={k:r[k] for k in ("id","columns","row_count","truncated","sanity_warnings","snapshot_id","sql")}
-        preview.update(rows=r["rows"][:15],preview_only=len(r["rows"])>15)
-        if provenance:preview["metric_provenance"]=provenance
+        preview.update(rows=r["rows"][:15],preview_only=len(r["rows"])>15,sql_params=r.get("sql_params",[]))
+        if provenance:preview["metric_provenance"]=provenance|{"definition_at_execution":model_item(provenance["definition_at_execution"])}
         return preview
     async def dispatch(name,args):
         if name=="finish_analysis":
@@ -210,10 +210,22 @@ async def message(s:str,q:Message):
                 definition=provenance["definition_at_execution"]
                 if definition["id"] not in ids:ids.append(definition["id"])
                 retrieved[definition["id"]]=definition
+            answer_kind=args.get("answer_kind")
+            if answer_kind not in {"data_analysis","knowledge_answer","clarification","conversation","unsupported",None}:
+                raise ValueError("Invalid answer kind")
+            if answer_kind=="data_analysis" and not r:
+                raise ValueError("Data analysis requires an executed or inspected result")
+            if answer_kind=="knowledge_answer" and not (ids or ev):
+                raise ValueError("Knowledge answer requires a retrieved source citation")
+            # Legacy/provider plain text and conversational output are not
+            # verified. Artifacts prove execution/retrieval, not entailment.
+            grounding_status=("executed_result" if r else "cited_sources" if ids or ev else "unverified")
             spec=None
             if r and args.get("chart_kind"):
                 spec=chart(results[r],ChartRequest(result_id=r,kind=args["chart_kind"],x=args.get("x"),y=args.get("y")))
-            return {"answer":answer,"knowledge":[retrieved[i] for i in ids],"evidence_ids":ev,"result_id":r,"chart":spec,"retrieved_ids":list(retrieved),"trace":trace,"unstructured":bool(args.get("unstructured"))}
+            cited_ids=set(ids)
+            cited_ids.update(i["id"] for i in retrieved.values() if set(ev).intersection(e["id"] for e in i.get("evidence",[])))
+            return {"answer":answer,"knowledge":[retrieved[i] for i in ids],"evidence_ids":ev,"cited_knowledge_ids":sorted(cited_ids),"result_id":r,"chart":spec,"retrieved_ids":list(retrieved),"trace":trace,"unstructured":bool(args.get("unstructured")) or grounding_status=="unverified","grounding_status":grounding_status,"answer_kind":answer_kind or "unspecified"}
         if name=="ontology_create_page":
             return await mcp_call(name,{"draft":args,"scope":scope(p)})
         if name=="inspect_result":
@@ -280,7 +292,7 @@ async def feedback(s:str,t:str,q:dict):
     p=profile_for(s);turn=next((x for x in state.session(s)["turns"] if x["id"]==t and x["status"]=="done"),None)
     if not turn:raise KeyError(t)
     # Only actual cited certified IDs; retired IDs are not fed back as authority.
-    ids=[i["id"] for i in turn.get("knowledge",[]) if i["status"] in {"certified","learned"}]
+    ids=turn.get("cited_knowledge_ids",[i["id"] for i in turn.get("knowledge",[]) if i["status"] in {"certified","learned"}])
     return await mcp_call("ontology_submit_feedback",{"session_id":s,"turn_id":t,"verdict":q["verdict"],"used_ids":ids,"correction":q.get("correction",""),"scope":scope(p)})
 
 class LearnRequest(BaseModel):
@@ -299,7 +311,7 @@ async def learn(s:str,q:LearnRequest):
         r=state.result(s,q.result_id)
         assets=sorted(set(r.get("tables",[])))
         if not assets or not set(assets).issubset(p["datasets"]):raise ValueError("No scoped dataset in this query")
-        source=LearningSource(kind="sql",domain_id=q.domain_id,assets=assets,source_ref=f"session:{s}/result:{r['id']}",snapshot=r["snapshot_id"],text=r["sql"])
+        source=LearningSource(kind="sql",domain_id=q.domain_id,assets=assets,source_ref=f"session:{s}/result:{r['id']}",snapshot=r["snapshot_id"],text=r["sql"]+("\nBound parameters: "+json.dumps(r["sql_params"],ensure_ascii=False) if r.get("sql_params") else ""))
     else:
         t=next((t for t in state.session(s)["turns"] if t["id"]==q.turn_id and t["status"]=="done"),None)
         if not t:raise KeyError(q.turn_id)

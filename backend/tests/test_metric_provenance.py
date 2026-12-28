@@ -14,7 +14,7 @@ async def test_metric_provenance_persisted_and_attached_to_selected_result(tmp_p
     monkeypatch.setattr(api_v2,"model_config",lambda:{"chat":True})
     page={"id":"retail-revenue-v2","title":"Certified revenue","status":"certified","body":'Net revenue is sum of net_amount for completed sales only. Refunded and cancelled orders are excluded. Amounts are VND. Filter by order_date, group by region, channel or category. Certified metric: net_revenue.',"version":2}
     async def ontology(name,args):
-        assert name=="ontology_get_asset_info" and args["asset_name_or_id"]==page["id"]
+        assert name=="ontology_get_asset_info" and args["asset_name_or_id"]=="metric:net_revenue"
         return page
     async def warehouse(method,base,path,data,timeout=25):
         assert path=="/execute" and data["allowed"]==["sales"]
@@ -96,3 +96,65 @@ def test_asset_discovery_only_advertises_executable_metric_contract(tmp_path, mo
     draft=store.create(KnowledgeDraft(domain_id="retail",concept_key="net-revenue",title="Conflicting policy",body="Include refunds.",assets=["sales"]))
     store.review(draft["id"],"certify")
     assert "net_revenue" not in advertised()
+
+
+def test_semantically_identical_replacement_resolves_current_page(tmp_path, monkeypatch):
+    from vhin import ontology_service as svc
+    from vhin.context import ContextStore,KnowledgeDraft,Scope
+    store=ContextStore(tmp_path/"ontology.db")
+    monkeypatch.setattr(svc,"store",store)
+    svc.seed()
+    scope=Scope(domains=["retail"],datasets=["sales"])
+    old=store.get("retail-revenue-v2")
+    def replace(prior,body):
+        p=store.create(KnowledgeDraft(domain_id="retail",concept_key=old["concept_key"],title="Reviewed revenue",assets=["sales"],body=body,supersedes_id=prior))
+        return store.review(p["id"],"certify")
+    new=replace(old["id"],old["body"])
+    assert svc.ontology_get_asset_info("metric:net_revenue",scope)["id"]==new["id"]
+    replace(new["id"],"Different definition")
+    with pytest.raises(ValueError,match="metric contract"):
+        svc.ontology_get_asset_info("metric:net_revenue",scope)
+
+
+@pytest.mark.asyncio
+async def test_grounding_requirements_and_bound_parameters(tmp_path,monkeypatch):
+    state=Workspace(tmp_path/"sessions.db")
+    monkeypatch.setattr(api_v2,"state",state)
+    monkeypatch.setattr(api_v2,"model_config",lambda:{"chat":True})
+    s=state.new_session("retail")["id"]
+    async def agent(profile,history,question,dispatch,emit,artifacts=None):
+        with pytest.raises(ValueError,match="requires an executed"):
+            await dispatch("finish_analysis",{"answer":"Invented amount","answer_kind":"data_analysis"})
+        with pytest.raises(ValueError,match="requires a retrieved"):
+            await dispatch("finish_analysis",{"answer":"Invented policy","answer_kind":"knowledge_answer"})
+        return await dispatch("finish_analysis",{"answer":"Insufficient evidence","answer_kind":"unsupported"})
+    async def request(method,base,path,data=None,timeout=25):
+        if path=="/execute":return {"sql":data["sql"],"rows":[[1]],"columns":["n"],"row_count":1,"snapshot_id":"test"}
+        return {"saved":True}
+    monkeypatch.setattr(api_v2,"run_agent",agent)
+    monkeypatch.setattr(api_v2,"request",request)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api_v2.app),base_url="http://test") as c:
+        assert (await c.post(f"/api/sessions/{s}/messages",json={"question":"What is total revenue?"})).status_code==200
+    t=state.session(s)["turns"][0]
+    assert t["status"]=="done" and t["grounding_status"]=="unverified" and t["unstructured"]
+    r=await api_v2.run_sql(s,state.profile("retail"),"SELECT * FROM sales WHERE status=?",["completed"])
+    assert state.result(s,r["id"])["sql_params"]==["completed"]
+
+
+def test_discuss_result_copies_single_artifact_and_scope(tmp_path):
+    from vhin.workspace import Workspace
+    workspace=Workspace(tmp_path/"sessions.db")
+    source=workspace.new_session("retail")["id"]
+    unrelated=workspace.new_session("retail")["id"]
+    first=workspace.save_result(source,{"rows":[[123]],"snapshot_id":"old","sql_params":["North"],"sql":"select ?"})
+    workspace.save_result(source,{"rows":[[456]]})
+    with pytest.raises(KeyError):workspace.discuss_result(unrelated,first["id"])
+    copied=workspace.discuss_result(source,first["id"])
+    dest=copied["session_id"]
+    assert workspace.session(dest)["profile_id"]=="retail"
+    assert len(workspace.results(dest))==1
+    item=workspace.result(dest,copied["result_id"])
+    assert item["id"]!=first["id"]
+    assert item["sql_params"]==["North"] and item["snapshot_id"]=="old"
+    assert item["copied_from"]=={"session_id":source,"result_id":first["id"]}
+    with pytest.raises(KeyError):workspace.result(dest,first["id"])

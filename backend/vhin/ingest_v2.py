@@ -80,7 +80,8 @@ def extract(job):
         converter=DocumentConverter(format_options={InputFormat.PDF:PdfFormatOption(pipeline_options=opts),InputFormat.IMAGE:ImageFormatOption(pipeline_options=opts)})
         result=converter.convert(local,max_num_pages=60,max_file_size=20*1024*1024,raises_on_error=False)
         if result.status.value not in ("success","partial_success"):raise ValueError("Docling conversion: "+result.status.value)
-        doc=result.document;entries=[];vision_count=0
+        doc=result.document;entries=[];vision_count=0;visual_count=0;skipped={};vision_enabled=model_config()["vision"]
+        def skip(reason):skipped[reason]=skipped.get(reason,0)+1
         for obj,_ in doc.iterate_items():
             if not isinstance(obj,(TableItem,PictureItem,TextItem)):continue
             kind=obj.label.value
@@ -92,19 +93,20 @@ def extract(job):
             html=obj.export_to_html(doc=doc)[:40000] if isinstance(obj,TableItem) else None
             prov=obj.prov or []
             # Do not attribute cross-page text or tables to the wrong page.
-            if len({p.page_no for p in prov})!=1:continue
+            if len({p.page_no for p in prov})!=1:skip("missing_or_cross_page_provenance");continue
             for p in prov[:1]:
                 n=p.page_no
-                if n not in raster or n not in doc.pages:continue
+                if n not in raster or n not in doc.pages:skip("missing_page");continue
                 name,w,h=raster[n];size=doc.pages[n].size;box=p.bbox
-                if abs((size.width/size.height)/(w/h)-1)>.04:continue
+                if abs((size.width/size.height)/(w/h)-1)>.04:skip("geometry_mismatch");continue
                 try:bbox=normalized_bbox((box.l,box.t,box.r,box.b),size.width,size.height,box.coord_origin.value)
-                except ValueError:continue
+                except ValueError:skip("invalid_bbox");continue
                 eid=uid();crop=None;summary=None
                 if isinstance(obj,(TableItem,PictureItem)):
                     crop=f"{ident}/crops/{eid}.png"
                     with Image.open(EVIDENCE/name) as im:im.crop(crop_bounds(bbox,w,h)).save(EVIDENCE/crop)
-                    if vision_count<12 and model_config()["vision"]:
+                    visual_count+=1
+                    if vision_count<12 and vision_enabled:
                         vision_count+=1
                         try:summary=vision(EVIDENCE/crop)
                         except Exception as exc:
@@ -113,7 +115,12 @@ def extract(job):
                 entries.append({"id":eid,"page_num":n,"element_type":kind,"bbox":bbox,"page_width":w,"page_height":h,"page_image_path":name,"crop_image_path":crop,"raw_text":raw[:12000],"table_markdown":md,"table_html":html,"summary":summary,"vision_enriched":bool(summary)})
                 if len(entries)>=1500:raise ValueError("Document exceeds 1500 evidence elements")
         if not entries:raise ValueError("No evidence with reliable page coordinates")
-        return {"pages":len(raster),"evidence":entries}
+        enriched=sum(e["vision_enriched"] for e in entries)
+        partial=result.status.value!="success" or bool(skipped) or (vision_enabled and enriched<visual_count)
+        return {"pages":len(raster),"evidence":entries,"processing":{"quality":"partial" if partial else "complete",
+            "conversion_status":result.status.value,"pages_with_evidence":len({e["page_num"] for e in entries}),
+            "elements":len(entries),"skipped":skipped,"visual_elements":visual_count,"vision_enabled":vision_enabled,
+            "vision_attempted":vision_count,"vision_enriched":enriched}}
     finally:local.unlink(missing_ok=True)
 
 def main():

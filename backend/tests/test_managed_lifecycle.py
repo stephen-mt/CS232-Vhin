@@ -124,3 +124,38 @@ def test_future_supersession_keeps_current_policy(tmp_path):
     assert [i["id"] for i in store.search("return window")["results"]]==[first["id"]]
     assert [i["id"] for i in store.search("return window",as_of=day)["results"]]==[new["id"]]
     assert not store.search("return window",as_of=day)["conflicts"]
+
+
+def test_dated_history_and_canonical_concept(tmp_path):
+    from datetime import date, timedelta
+    store=ContextStore(tmp_path/"ontology.db")
+    store.domain("retail","Retail")
+    old_date=(date.today()-timedelta(days=10)).isoformat()
+    first=store.create(KnowledgeDraft(domain_id="retail",title="Net revenue",concept_key="NET_Revenue",body="Old definition",valid_from=old_date))
+    store.review(first["id"],"certify")
+    new=store.create(KnowledgeDraft(domain_id="retail",title="Net revenue",concept_key="net revenue",body="Current definition",supersedes_id=first["id"]))
+    store.review(new["id"],"certify")
+    assert store.get(new["id"])["concept_key"]=="net-revenue"
+    historical=store.search("net revenue",Scope(domains=["retail"]),as_of=old_date)["results"]
+    assert [x["id"] for x in historical]==[first["id"]]
+    assert historical[0]["current_status"]=="deprecated"
+    assert [x["id"] for x in store.search("net revenue")["results"]]==[new["id"]]
+
+
+def test_partial_upload_preserves_complete_source(tmp_path,monkeypatch):
+    from vhin import ontology_service as svc
+    store=ContextStore(tmp_path/"ontology.db")
+    store.domain("retail","Retail")
+    monkeypatch.setattr(svc,"store",store)
+    def ingest(ident,quality,body):
+        svc.register(svc.Document(id=ident,filename="policy.pdf",sha256=ident,mime="application/pdf",domain_id="retail"))
+        job=svc.claim()
+        svc.complete(job["job_id"],{"pages":1,"processing":{"quality":quality},"evidence":[{
+            "id":ident+"-ev","page_num":1,"element_type":"text","bbox":[0,0,.5,.5],
+            "page_width":100,"page_height":100,"page_image_path":ident+"/page.png","raw_text":body}]})
+    ingest("original","complete","original return policy")
+    ingest("partial","partial","partial return policy")
+    assert [i["source_version"] for i in store.list_items("learned")]==["original"]
+    assert next(d for d in svc.documents() if d["id"]=="partial")["processing"]["held_previous_version"]
+    ingest("replacement","complete","replacement return policy")
+    assert [i["source_version"] for i in store.list_items("learned")]==["replacement"]
