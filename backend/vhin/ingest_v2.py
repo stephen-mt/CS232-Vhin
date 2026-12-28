@@ -107,7 +107,9 @@ def extract(job):
                     if vision_count<12 and model_config()["vision"]:
                         vision_count+=1
                         try:summary=vision(EVIDENCE/crop)
-                        except Exception:pass # preserve original extraction; enrichment is optional
+                        except Exception as exc:
+                            # Keep raw extraction usable; never log provider secrets or document text.
+                            print(f"Vision enrichment skipped ({type(exc).__name__})",flush=True)
                 entries.append({"id":eid,"page_num":n,"element_type":kind,"bbox":bbox,"page_width":w,"page_height":h,"page_image_path":name,"crop_image_path":crop,"raw_text":raw[:12000],"table_markdown":md,"table_html":html,"summary":summary,"vision_enriched":bool(summary)})
                 if len(entries)>=1500:raise ValueError("Document exceeds 1500 evidence elements")
         if not entries:raise ValueError("No evidence with reliable page coordinates")

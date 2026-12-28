@@ -95,6 +95,10 @@ The BGE columns are reference measurements from the prior revision; the commerce
 
 The bundled Evaluation UI reference shows both measured runs; import the full fresh JSON to inspect per-question ranks. Reproduce: `docker compose exec ontology-mcp python evaluation/run.py --dense --output /tmp/evaluation.json`, then `docker compose cp ontology-mcp:/tmp/evaluation.json ./evaluation-run.json`. Omit --dense for lexical-only. Dense mode requires real configured embeddings and fails rather than silently falling back.
 
+## Release verification — 2026-12-28
+
+The final service-level release check used a fresh synthetic snapshot and real HTTP/MCP and DuckDB services, without a cloud model or dense provider. Commerce validation passed 8/8 checks, including authority resolution, conflicts, graph expansion, scoped query denial and join-grain correctness. The 50-question benchmark was rerun across all five modes (250 searches): zero scope violations, Recall@5 of 0.16 / 0.84 / 1.00 / 0.84 / 1.00 respectively, matching the previous lexical run. Median retrieval latency was 3.7–4.4 ms in this environment. Dense reference results above remain prior measurements. These checks do not validate a live model, fresh vision enrichment or production authorization.
+
 ## Further evaluation (not measured)
 
 1. Run all five retrieval modes on an independent, larger pre-labelled corpus/query set. Record Recall@k, MRR, nDCG@k, p50/p95 latency, vector coverage and relevance errors; pair English and Vietnamese questions without changing labels.

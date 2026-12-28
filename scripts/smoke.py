@@ -43,23 +43,44 @@ def main():
     call(f"/sessions/{other}/results/{result['id']}",expected=404)
     call(f"/sessions/{s}/sql",{"sql":"DELETE FROM sales"},expected=400)
     print("PASS real MCP, certified metric, DuckDB query, chart, session isolation, SQL guard",flush=True)
+    def search(mode):
+        return call("/search",{"query":"net revenue","scope":{"domains":["retail"],"datasets":["sales"]},"mode":mode})
     if a.index:
         assert health["providers"]["embedding"],"Configure embeddings to run indexing smoke"
-        indexed=call("/reindex",{},timeout=200)
-        assert indexed.get("available") or indexed.get("busy")
-        print("PASS reindex request",flush=True)
+        # Reindex is batched and can be busy with the background indexer.
+        # Check actual scoped coverage, not just successful request acceptance.
+        deadline=time.monotonic()+600
+        exhausted=False
+        while True:
+            checks=[search(mode) for mode in ("hybrid_text","multimodal_hybrid")]
+            if all(not r["vector_unavailable"] and r["vector_coverage"]==r["eligible_items"] for r in checks):
+                break
+            if time.monotonic()>=deadline:
+                raise RuntimeError("Retail embedding coverage incomplete after 600s. Check ontology-mcp logs and provider quota.")
+            if exhausted:
+                raise RuntimeError("No pending embeddings but retail coverage is incomplete. Check configured model and provider.")
+            indexed=call("/reindex",{},timeout=200)
+            assert indexed.get("available") or indexed.get("busy"),indexed
+            if indexed.get("busy"):time.sleep(5)
+            else:exhausted=not indexed.get("indexed")
+        print("PASS embeddings: complete retail text and media coverage",flush=True)
     modes=("keyword_strict","hybrid_text","multimodal_hybrid","hybrid_authority","multimodal_ontorank")
     for mode in modes:
-        ranked=call("/search",{"query":"net revenue","scope":{"domains":["retail"],"datasets":["sales"]},"mode":mode})
+        ranked=search(mode)
         assert "retail-revenue-v2" in [r["id"] for r in ranked["results"]]
         assert "retail-revenue-v1" not in [r["id"] for r in ranked["results"]]
-        if a.index and mode!="keyword_strict":assert not ranked["vector_unavailable"],"Index or provider not ready"
-        print(f"PASS retrieval {mode} -> {ranked['effective_mode']}",flush=True)
+        if mode!="keyword_strict":
+            if a.index:assert not ranked["vector_unavailable"] and ranked["vector_coverage"]==ranked["eligible_items"],"Index or provider not ready"
+            coverage=f" ({ranked['vector_coverage']}/{ranked['eligible_items']} vectors)"
+        else:coverage=""
+        print(f"PASS retrieval {mode} -> {ranked['effective_mode']}{coverage}",flush=True)
     if a.document:
         boundary=uuid.uuid4().hex
         data=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"domain_id\"\r\n\r\nretail\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"demo-policy.pdf\"\r\nContent-Type: application/pdf\r\n\r\n".encode()+a.document.read_bytes()+f"\r\n--{boundary}--\r\n".encode())
         req=request.Request(base+"/documents",data=data,headers={"Content-Type":f"multipart/form-data; boundary={boundary}"})
-        with opener.open(req,timeout=60) as r:doc=json.load(r)["id"]
+        with opener.open(req,timeout=60) as r:upload=json.load(r)
+        doc=upload["id"]
+        if upload["duplicate"]:print("Document already exists; checking stored evidence, not a new ingestion.",flush=True)
         start=time.monotonic()
         while time.monotonic()-start<420:
             d=next(d for d in call("/documents") if d["id"]==doc)
@@ -72,17 +93,27 @@ def main():
         with opener.open(base+f"/evidence/{sample['id']}/image/page",timeout=20) as r:assert r.read(8)==b"\x89PNG\r\n\x1a\n"
         if sample.get("crop_image_path"):
             with opener.open(base+f"/evidence/{sample['id']}/image/crop",timeout=20) as r:assert r.read(8)==b"\x89PNG\r\n\x1a\n"
-        print(f"PASS real document extraction: {d['pages']} pages, {len(elements)} evidence elements",flush=True)
+        print(f"PASS {'stored' if upload['duplicate'] else 'real document extraction'}: {d['pages']} pages, {len(elements)} evidence elements",flush=True)
+        crops=[e for e in elements if e.get("crop_image_path")]
+        enriched=[e for e in crops if e.get("vision_enriched")]
+        if health["providers"]["vision"] and crops:
+            assert enriched,("Configured vision produced no enriched crop. "+("This upload reused stored evidence; upload a different PDF after configuring vision." if upload["duplicate"] else "Check ingest-worker logs, model and quota."))
+            print(f"PASS {'stored vision' if upload['duplicate'] else 'vision enrichment'}: {len(enriched)}/{len(crops)} crops",flush=True)
+            if any(e.get("element_type")=="picture" for e in crops) and not any(e.get("element_type")=="picture" for e in enriched):
+                print("NOTE: no picture crop was vision-enriched; chart understanding was not verified.",flush=True)
+        else:
+            print("SKIP vision: "+("no eligible crops extracted" if not crops else "provider not configured"),flush=True)
     if a.learn:
         assert health["providers"]["chat"],"Configure Gemini to run live learner"
         source=call(f"/sessions/{s}/sql",{"sql":"SELECT region, SUM(net_amount) AS recognized_net_sales FROM sales WHERE status = 'completed' GROUP BY region"})
         payload={"domain_id":"retail","result_id":source["id"]}
         learned=call(f"/sessions/{s}/learn",payload)
+        assert learned["items"],"No grounded draft was produced (or an empty source was deduplicated)."
         for item in learned["items"]:
             assert item["status"]=="draft" or learned["duplicate"]
             assert item["learning_source"]["quote"] in item["learning_source"]["source_text"]
         assert call(f"/sessions/{s}/learn",payload)["duplicate"]
-        print(f"PASS live learner, {len(learned['items'])} proposal(s), repeat source deduplicated",flush=True)
+        print(f"PASS {'stored learner proposals' if learned['duplicate'] else 'live learner'}, {len(learned['items'])} proposal(s), repeat source deduplicated",flush=True)
     if a.chat:
         assert health["providers"]["chat"],"Configure Gemini to run live agent"
         req=request.Request(base+f"/sessions/{s}/messages",data=json.dumps({"question":"Run the certified net revenue metric grouped by region. Return the actual figures and cite the current certified definition."}).encode(),headers={"Content-Type":"application/json"})

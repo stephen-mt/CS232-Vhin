@@ -13,6 +13,7 @@ Requires Docker Engine and Docker Compose v2. The first build downloads dependen
     cp .env.example .env
     docker compose up --build -d --remove-orphans
     docker compose ps
+    curl http://127.0.0.1:8000/api/health
 
 Open **http://127.0.0.1:8000**. The bundled synthetic commerce snapshot has 24,000 orders, seven relational datasets, certified metrics, governed Pages and deliberately conflicting source observations. Catalog, retrieval, manual SQL, charts and Context lab work without a model API key.
 
@@ -33,11 +34,11 @@ For chat, obtain a key from [Google AI Studio](https://aistudio.google.com/apike
     GEMINI_EMBEDDING_MODEL=your-embedding-model-id
     GEMINI_VISION_MODEL=your-vision-model-id
 
-Leave unneeded model IDs blank. To use cloud embeddings instead of local vectors, set `EMBEDDING_PROVIDER=gemini`. Do not commit .env or send sensitive data to cloud models. Recreate services after changing configuration:
+For multimodal document enrichment, configure both the chat model and `GEMINI_VISION_MODEL` with a vision-capable model ID. Leave `GEMINI_EMBEDDING_MODEL` blank if using local CPU embeddings. To use cloud embeddings instead of local vectors, set `EMBEDDING_PROVIDER=gemini`. Do not commit .env or send sensitive data to cloud models. Recreate services after changing configuration:
 
     docker compose up -d --force-recreate api ontology-mcp ingest-worker
 
-With automatic indexing off, use **Knowledge steward → Knowledge → Overview → Reindex embeddings**. Repeat for larger corpora until no entries remain. Search reports lexical fallback and vector coverage.
+With automatic indexing off, use **Knowledge steward → Knowledge → Overview → Reindex embeddings**. Repeat for larger corpora until no entries remain. Search reports lexical fallback and vector coverage. The health endpoint reports configured providers, not a guarantee that the key, model or quota is valid; the smoke options below exercise actual requests.
 
 ### Explore the workspace
 
@@ -71,9 +72,20 @@ Recreate api and ontology-mcp. Only single-domain profile queries are queued; re
 
 An optional bearer-token-scoped MCP endpoint lets independent local clients use the same ontology: see [Deployment](docs/deployment.md#scoped-mcp-clients). The local management UI remains single-owner; do not publish it to the internet.
 
+### Multimodal demo
+
 Generate a sample document with text, a table and a vector chart:
 
     python3 scripts/generate_demo_pdf.py data/retail-policy.pdf --visual
+
+1. Switch to **Knowledge steward → Documents**, choose Retail, upload the PDF, and wait for **Ready**. Initial extraction can take a few minutes.
+2. Inspect evidence on pages 1–3, including the table, chart crop and source coordinates. A vision-enriched crop contains a model-generated description; without vision configured, only extraction and text/table retrieval are available.
+3. Switch to **Business analyst → Ask Vhin**, choose **Retail analyst**, and ask:
+   - "Compare online and in-store return windows using the service-level table. Cite the page."
+   - "Which month has the highest on-time delivery rate in the Acme fulfillment chart? Cite the visual evidence."
+4. Open the returned evidence to check the original page and bounding box. In **Context lab**, compare hybrid text and multimodal OntoRank. Image crops are converted to text descriptions for retrieval; this is not a joint image/text embedding model.
+
+Identical file content is deduplicated. If you enable vision after uploading a document, upload a different document or a new content revision to exercise enrichment; re-uploading the same bytes returns the existing evidence.
 
 ### Validate the demo and reproduce the evaluation
 
@@ -85,7 +97,7 @@ The smoke check uses the public local API and real DuckDB/MCP services. It creat
 
 Import the commerce report into **Evaluation → Commerce validation → Import run**. It creates scoped sessions and executes eight real API checks (no chat model required); configured search embeddings may consume provider quota.
 
-Add `--index` to test real configured embeddings. With a configured Gemini model, add `--chat` to validate a real tool-using model turn, or `--learn` to test live draft extraction. These options send source data to your model and may consume quota.
+Add `--index` to test complete text/media vector coverage for the Retail scope (waits for batched indexing). With a configured Gemini model, add `--chat` to validate a real tool-using model turn, or `--learn` to test live draft extraction. When vision is configured, `--document` checks for actual enriched crops and reports skipped or reused evidence. These options can consume quota; a passing lexical smoke alone does not validate dense retrieval or live AI.
 
 Run the 50-question retrieval benchmark inside the ontology container (isolated synthetic corpus, no workspace data changes):
 
