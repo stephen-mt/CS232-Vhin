@@ -98,6 +98,8 @@ export function KnowledgeCard({
       </div>
       {showTitle && <h4>{item.title}</h4>}
       <p>{item.body}</p>
+      {item.source_stale && <p className="notice">Supporting evidence has been superseded. Review the source before relying on this definition.</p>}
+      {item.current_status && <small>Current status: {item.current_status}</small>}
       {item.conflicts?.length > 0 && (
         <div className="lab-alert">
           <div>

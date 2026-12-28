@@ -192,7 +192,10 @@ function Result({
       {tab === 'table' ? (
         <ResultTable result={result} />
       ) : tab === 'sql' ? (
-        <pre className="sql-code">{result.sql}</pre>
+        <div>
+          <pre className="sql-code">{result.sql}</pre>
+          {result.sql_params?.length > 0 && <><small>Bound parameters (in order)</small><pre className="sql-code">{JSON.stringify(result.sql_params, null, 2)}</pre></>}
+        </div>
       ) : (
         <div className="chart-panel">
           {editable && (
@@ -337,6 +340,7 @@ type Detail = {
   sid: string
   result?: Row
   asExecuted?: boolean
+  asCited?: boolean
 }
 export function Analyst({
   page,
@@ -349,6 +353,7 @@ export function Analyst({
   refreshSessions,
   setChatBusy,
   onExplore,
+  onWorkspace,
   onAgents,
 }: {
   page: Page
@@ -361,6 +366,7 @@ export function Analyst({
   refreshSessions: () => Promise<void>
   setChatBusy: (v: boolean) => void
   onExplore: () => void
+  onWorkspace: () => void
   onAgents: () => void
 }) {
   const [session, setSession] = useState<Row | null>(null),
@@ -544,7 +550,7 @@ export function Analyst({
                 <h2>What would you like to know?</h2>
                 <p>Ask about your data or business definitions.</p>
                 <div className="suggestions">
-                  {suggestions(profile.id).map((q, i) => (
+                  {(session?.title === 'Discuss query result' ? ['Explain the saved query result.', ...suggestions(profile.id)] : suggestions(profile.id)).map((q, i) => (
                     <button
                       key={q}
                       disabled={!health.providers?.chat}
@@ -605,6 +611,7 @@ export function Analyst({
                                     kind: 'knowledge',
                                     id: i.id,
                                     item: i,
+                                    asCited: true,
                                     sid: session.id,
                                   })
                                 }
@@ -631,9 +638,9 @@ export function Analyst({
                           </div>
                         </div>
                       )}
-                      {t.unstructured && (
+                      {(t.unstructured || t.grounding_status === 'unverified' || (!t.result_id && !t.knowledge?.length && !t.evidence_ids?.length)) && (
                         <small>
-                          Unverified response · no attached citations
+                          Unverified response · no attached result or citations
                         </small>
                       )}
                       {t.answer && (
@@ -778,6 +785,12 @@ export function Analyst({
           sid={querySession}
           ensureSession={ensureQuerySession}
           onDetail={setDetail}
+          onDiscuss={async (sid, rid) => {
+            const r = await api('/sessions/' + sid + '/results/' + rid + '/discuss', {})
+            setSessionId(r.session_id)
+            await refreshSessions()
+            onWorkspace()
+          }}
         />
       </div>
       {detail && (
@@ -819,9 +832,9 @@ function DetailPanel({
     [message, setMessage] = useState('')
   const a = useAction()
   useEffect(() => {
-    if (detail.kind === 'knowledge' && detail.id && !detail.asExecuted)
+    if (detail.kind === 'knowledge' && detail.id && !detail.asExecuted && !detail.asCited)
       a.run(async () => setItem(await api('/knowledge/' + detail.id)))
-  }, [detail.id, detail.asExecuted, detail.kind])
+  }, [detail.id, detail.asExecuted, detail.asCited, detail.kind])
   const canLearn =
     health.providers?.chat &&
     profile.tools.includes('ontology_create_page') &&
@@ -851,7 +864,7 @@ function DetailPanel({
         detail.kind === 'knowledge'
           ? detail.asExecuted
             ? 'Metric definition at execution'
-            : 'Knowledge source'
+            : detail.asCited ? 'Knowledge cited in this answer' : 'Knowledge source'
           : detail.kind === 'evidence'
             ? 'Source evidence'
             : detail.kind === 'activity'
@@ -976,6 +989,7 @@ function Explorer({
   sid,
   ensureSession,
   onDetail,
+  onDiscuss,
 }: {
   profile: Row
   manifest: Row
@@ -983,6 +997,7 @@ function Explorer({
   sid: string
   ensureSession: () => Promise<string>
   onDetail: (d: Detail) => void
+  onDiscuss: (sid: string, rid: string) => Promise<void>
 }) {
   const [tab, setTab] = useState('catalog'),
     [search, setSearch] = useState(''),
@@ -1007,7 +1022,7 @@ function Explorer({
     setMetrics(list)
     setMetricLoaded(true)
     setMetric((old) =>
-      list.some((v) => v.id === old) ? old : list[0]?.id || '',
+      list.some((v) => v.id === old && v.available !== false) ? old : list.find(v => v.available !== false)?.id || '',
     )
     return list
   }
@@ -1022,7 +1037,7 @@ function Explorer({
     if (v !== tab) setResult(null)
     setTab(v)
     a.setError('')
-    if (v === 'metric' && !metricLoaded)
+    if (v === 'metric')
       await a.run(async () => {
         const s = await ensureSession()
         await getMetrics(s)
@@ -1231,7 +1246,8 @@ function Explorer({
                       options={metrics.map((v) => ({
                         value: v.id,
                         label: v.name,
-                        description: v.description,
+                        description: v.available === false ? v.reason : v.description,
+                        disabled: v.available === false,
                         icon: <Sigma size={16} />,
                       }))}
                     />
@@ -1267,7 +1283,7 @@ function Explorer({
                   <button
                     className="primary run-metric"
                     onClick={execute}
-                    disabled={a.busy || !metric}
+                    disabled={a.busy || !metric || m?.available === false}
                   >
                     <Play size={14} /> {a.busy ? 'Running…' : 'Run query'}
                   </button>
@@ -1290,7 +1306,8 @@ function Explorer({
                     <p>{m.description}</p>
                   </div>
                 )}
-                {metricLoaded && !metrics.length && (
+                {metrics.filter(m => m.available === false).map(m => <p key={m.id} className="notice"><strong>{m.name} unavailable.</strong> {m.reason} Review the metric contract with the steward.</p>)}
+                {metricLoaded && !metrics.some(m => m.available !== false) && (
                   <p className="notice">
                     No eligible certified metrics for this agent. Use the
                     catalog or ask a steward to review metric definitions.
@@ -1304,6 +1321,7 @@ function Explorer({
           </section>
           <div className="query-result-toolbar">
             <h2>Results</h2>
+            {result && sid && <button disabled={a.busy} onClick={() => a.run(() => onDiscuss(sid, result.id))}>Discuss result</button>}
             {history.length > 0 && (
               <label className="history-select">
                 <span>

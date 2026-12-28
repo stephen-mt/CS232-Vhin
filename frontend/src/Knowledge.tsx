@@ -1085,7 +1085,7 @@ export function Documents({ domains }: { domains: Row[] }) {
                     <progress max={100} value={d.progress} />
                   )}
                 </div>
-                <Badge status={d.status} />
+                <Badge status={d.processing?.quality === "partial" ? "partial" : d.status} />
                 <ChevronRight size={16} />
               </button>
             ))}
@@ -1221,7 +1221,7 @@ function DocumentDetail({
       ) : (
         <>
           <div className="row wrap">
-            <Badge status={doc.status} />
+            <Badge status={doc.processing?.quality === "partial" ? "partial" : doc.status} />
             <small>
               {doc.pages || 0} pages · {doc.stage}
             </small>
@@ -1230,6 +1230,14 @@ function DocumentDetail({
             <progress max={100} value={doc.progress} />
           )}
           <ErrorMessage message={doc.error || ''} />
+          {doc.processing && <p className="notice">
+            {doc.processing.quality === 'partial' ? 'Partial extraction. ' : ''}
+            {doc.processing.elements} elements · {doc.processing.pages_with_evidence ?? '?'} pages with evidence.
+            {doc.processing.vision_enabled && ' Vision: ' + doc.processing.vision_enriched + '/' + doc.processing.visual_elements + ' enriched.'}
+            {doc.processing.held_previous_version && ' Previous complete version remains active.'}
+            {Object.entries(doc.processing.skipped || {}).map(([reason,n]) => ' ' + reason.replaceAll('_',' ') + ': ' + n).join('')}
+          </p>}
+          {doc.status === 'ready' && !doc.processing && <small>Extraction quality was not recorded for this earlier upload.</small>}
           {doc.status === 'failed' && (
             <button
               onClick={() =>

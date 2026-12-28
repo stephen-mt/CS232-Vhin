@@ -303,6 +303,7 @@ function App() {
             refreshSessions={refreshSessions}
             setChatBusy={setChatBusy}
             onExplore={() => navigate('Explorer')}
+            onWorkspace={() => navigate('Workspace')}
             onAgents={() => changeRole('admin')}
           />
         ) : role === 'steward' ? (
