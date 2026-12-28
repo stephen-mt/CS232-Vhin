@@ -192,3 +192,45 @@ After verifying that the downloaded full-source Git blob exactly matches the pin
 | multimodal_ontorank | 83.26% | 65.23% | 69.73% | 83.16% | 16.63% | 140.81 |
 
 Final mode Recall@5: table 81.34%, table+text 78.29%, text 92.92%. Of 481 questions, 400 had all mapped evidence in top five, 80 had no evidence hit, and one had only partial evidence. Incomplete ranks retained in [the dense report](../evaluation/tatqa_dense_result.json). Dense media improved Recall@5 by 3.95 percentage points over its lexical counterpart; table structure plus dense improved by 1.24 points versus dense text. These are observed within this fixed corpus, not statistical significance or claims about the managed product. The live Gemini pilot above was lexical, not dense; combining these results does not establish a dense live-agent answer score.
+
+## Multimedia document evaluation
+
+The MMLongBench-Doc evaluation is separate from TAT-QA: it starts from original PDFs rather than pre-extracted tables and paragraphs. The frozen subset has **37 questions, 4 whole PDFs, 75 pages**; 11 questions refer to multiple pages. Text, table, chart, figure and layout groups overlap (10, 9, 8, 7 and 8 questions respectively). Source: [MMLongBench-Doc](https://github.com/mayubo2333/MMLongBench-Doc), research dataset CC BY-NC 4.0. The manifest pins the revision, sample hash, document hashes and question indices, and was committed before extraction. It is a deliberately small modality-coverage subset, not an estimate of the full benchmark.
+
+### Experimental design
+
+| Condition | Input to the same retrieval algorithm |
+|---|---|
+| A | Raw extracted text (including flattened table cells) |
+| B | A + table Markdown |
+| C | A + actual vision-generated summaries |
+| D | A + table Markdown + actual vision-generated summaries |
+
+All four use the same documents, evidence elements, titles, stable candidate IDs, query and scope. No reference answers, page labels, hand-annotated regions or benchmark-specific rules enter the index. A picture with no raw text remains a metadata-only candidate in every condition. This deliberate control differs from the production index, which can omit empty unenriched pictures. D + OntoRank uses the same representation and is a separate ranking comparison; the bare PDF collection has no certified business mapping, feedback or authority history. Do not infer managed ontology performance from that comparison.
+
+The runner uses the production Docling/OCR extraction worker and actual ContextStore search. It checks SHA-256 on every upstream input. All 37 questions remain in results even when a document fails extraction. Metrics:
+- Page Recall@5: fraction of reference document/page pairs found in the first five returned evidence elements; duplicate elements from one page count once.
+- All pages@5, Hit@1 and MRR@5; modality-specific and multi-page breakdowns.
+- Extraction coverage, valid geometry, matching crop pixels and actual vision enrichment. Geometry/pixel checks do not prove semantic extraction.
+- Six hand-inspected source regions with approximate bounding boxes (IoU ≥ 0.5), literal label preservation and same-row cell co-occurrence. These are small diagnostic probes, not official bounding-box annotations or a full extraction accuracy benchmark.
+- Search latency excludes ingestion, indexing and query-vector generation.
+
+### Reproduce
+
+Use a fresh local directory. From the repository root with uv, the normal `.env` supplies the configured embedding and optional Gemini vision provider. Prefer a real local BGE embedding model; set `VHIN_OCR=on`. The evaluator downloads the public PDFs/annotations into the ignored `data/` directory and validates their hashes. Do not use private documents. Inspect provider data processing terms before enabling vision.
+
+```bash
+uv run --locked --extra ingest --extra local-embedding --env-file .env \
+  python evaluation/multimedia.py --download \
+  --input-dir data/multimedia/input \
+  --work-dir data/multimedia/run-01 \
+  --output data/multimedia/result.json
+```
+
+Use `--download-only --input-dir data/multimedia/input` to acquire and verify inputs separately, then omit `--download` for evaluation. For an offline text/table run use `--no-vision` and prefetch the local Docling/OCR and BGE weights before restricting network access.
+
+Run with `--lexical` only if intentionally measuring lexical-only retrieval. It is never an automatic dense fallback. If no vision summaries are produced, C, D and D + OntoRank are reported **not run**, not zero or simulated. If some visual regions were enriched, they are retained alongside unenriched regions; inspect vision coverage before interpreting the result. The production worker attempts at most 12 visual crops per document. Use a new work directory for every extraction run; `--reuse-extraction` permits reranking existing, hash-checked extraction outputs without another provider call. Model installation may be slow on CPU. The local inference path disables ONNX and Hugging Face telemetry; if network telemetry remains a concern, apply your own outbound egress controls during local recognition.
+
+Open Vhin as **AI administrator → Evaluation → Multimedia → Import run**, choose `data/multimedia/result.json`. The UI shows only measured values, extraction/region diagnostics and all per-question ranking failures. It leaves unmeasured conditions blank.
+
+**Status:** manifest and runner are implemented. The reference VM could install BGE and RapidOCR, but its security control interrupted Docling during initialization because of an unverified outbound telemetry connection. No complete multimedia extraction or ranking score was produced here. Do not use the protocol or the prior synthetic demo as evidence of an ablation gain. The frozen TAT-QA results still apply to external *parsed* retrieval only.

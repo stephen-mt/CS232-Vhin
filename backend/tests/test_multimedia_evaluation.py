@@ -40,3 +40,15 @@ def test_representation_ablation_keeps_candidates_fixed(tmp_path):
         assert ("unique_table" in media["table-1"]) == (condition in "BD")
         assert ("unique_vision" in media["table-1"]) == (condition in "CD")
         assert ("only_image" in media["picture-1"]) == (condition in "CD")
+
+
+def test_all_extractions_failed_remain_visible():
+    from multimedia import MANIFEST, evaluate
+    docs = [(d, f"doc-{i}", [], {"vision_enriched": 0, "error": "ExtractionError"})
+            for i, d in enumerate(MANIFEST["documents"])]
+    result = evaluate(docs, [], dense=False)
+    assert len(result["extraction"]) == 4
+    assert not result["records"]
+    assert all(v["status"] == "not_run" for v in result["status"].values())
+    assert all(v is None for v in result["summary"].values())
+    assert len(result["regions"]) == 6

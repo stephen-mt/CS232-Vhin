@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Database, Download, FlaskConical, Info, Upload } from 'lucide-react'
 import { Select } from './Select'
 import { ErrorMessage, Spinner } from './ui'
+import MultimediaEvaluation from './MultimediaEvaluation'
 import CommerceValidation from './CommerceValidation'
 import SyntheticEvaluation from './SyntheticEvaluation'
 import { comparable, finalMode, modeLabels, parseAgent, parseManifest, parseRetrieval, retrievalModes, sourceLabels, type AgentReport, type AgentRecord, type Failure, type Manifest, type RetrievalReport } from './benchmark'
@@ -134,7 +135,8 @@ function LiveAgentEvaluation(){
  <p className="muted">To reproduce, follow the isolated Compose project instructions in <code>docs/evaluation.md</code>. Do not populate the normal workspace with benchmark gold data.</p></>}
  </div>
 }
-export default function Evaluation({view='retrieval'}:{view?:string}){
+export default function Evaluation({view='multimedia'}:{view?:string}){
+ if(view==='multimedia')return <MultimediaEvaluation/>
  if(view==='agent')return <LiveAgentEvaluation/>
  if(view==='synthetic')return <SyntheticEvaluation/>
  if(view==='commerce')return <CommerceValidation/>

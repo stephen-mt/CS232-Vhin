@@ -49,7 +49,7 @@ export function Admin({
   const [search, setSearch] = useState(''),
     [selected, setSelected] = useState<Row | null>(null),
     [draft, setDraft] = useState<Row | null>(null),
-    [tab, setTab] = useState('retrieval'),
+    [tab, setTab] = useState('multimedia'),
     [sourceTab, setSourceTab] = useState('services'),
     [item, setItem] = useState<Row | null>(null),
     [evidence, setEvidence] = useState(''),
@@ -231,10 +231,11 @@ export function Admin({
         <>
           <Heading
             title="Evaluation"
-            description="Inspect independent retrieval, live-agent runs and development validation."
+            description="Compare media representations, independent retrieval, and live-agent runs."
           />
           <Tabs
             items={[
+              { id: 'multimedia', label: 'Multimedia' },
               { id: 'retrieval', label: 'TAT-QA retrieval' },
               { id: 'agent', label: 'Live agent pilot' },
               { id: 'synthetic', label: 'Synthetic retrieval' },

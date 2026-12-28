@@ -100,6 +100,7 @@ def extract(directory, work):
         except (subprocess.SubprocessError, OSError, ValueError) as exc:
             result = {"pages": d["pages"], "evidence": [], "error": type(exc).__name__}
         result["source_sha256"] = d["sha256"]
+        result["vision_model"] = os.getenv("GEMINI_VISION_MODEL") if model_config()["vision"] else None
         output.write_text(json.dumps(result, ensure_ascii=False))
     return read_extraction(work)
 
@@ -137,7 +138,7 @@ def read_extraction(work):
                     "tables_with_structure": sum(bool(e.get("table_markdown")) for e in entries),
                     "vision_enriched": sum(bool(e.get("summary")) for e in entries),
                     "processing": r.get("processing"), "error": r.get("error"),
-                    "elapsed_seconds": r.get("elapsed_seconds")}
+                    "elapsed_seconds": r.get("elapsed_seconds"), "vision_model": r.get("vision_model")}
         docs.append((d, ident, entries, coverage))
     return docs
 
@@ -240,9 +241,14 @@ def evaluate(docs, questions, dense=True):
         raise RuntimeError("Dense mode requires a configured embedding provider; use --lexical explicitly otherwise")
     visual_count = sum(c["vision_enriched"] for _, _, _, c in docs)
     records, summaries, status = [], {}, {}
-    query_vectors = {q["question_id"]: embed(q["question"], query=True) for q in questions} if model else {}
+    has_evidence = any(entries for _, _, entries, _ in docs)
+    query_vectors = {q["question_id"]: embed(q["question"], query=True) for q in questions} if model and has_evidence else {}
     cache = {}
     for condition in (*MODES, "D_ontorank"):
+        if not has_evidence:
+            status[condition] = {"status": "not_run", "reason": "All document extractions failed"}
+            summaries[condition] = None
+            continue
         if condition in {"C", "D", "D_ontorank"} and not visual_count:
             status[condition] = {"status": "not_run", "reason": "No real vision summaries available"}
             summaries[condition] = None
@@ -274,7 +280,7 @@ def evaluate(docs, questions, dense=True):
                                  "effective_modes": sorted({r["effective_mode"] for r in rows})}
             print(condition, summaries[condition]["page_recall_at_5"], flush=True)
     return {"schema_version": 1, "manifest": MANIFEST, "embedding_model": model,
-            "vision_model": os.getenv("GEMINI_VISION_MODEL") if visual_count else None,
+            "vision_model": ", ".join(sorted({c["vision_model"] for _, _, _, c in docs if c["vision_enriched"] and c.get("vision_model")})) or None,
             "extraction": [c for _, _, _, c in docs], "regions": region_diagnostics(docs), "status": status, "summary": summaries, "records": records,
             "limitations": ["Upstream page labels, not region-level gold boxes or answer accuracy. Six hand-reviewed reference regions are a separate diagnostic. Crop checks verify geometric/pixel integrity.",
                             "Modality groups overlap. All questions retained, including failed-document and multi-page cases.",
@@ -286,16 +292,26 @@ def evaluate(docs, questions, dense=True):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, required=True)
-    parser.add_argument("--work-dir", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--work-dir", type=Path)
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--download", action="store_true")
+    parser.add_argument("--download-only", action="store_true", help="Fetch and verify public inputs, then exit")
+    parser.add_argument("--no-vision", action="store_true", help="Disable external vision calls for this run")
     parser.add_argument("--reuse-extraction", action="store_true")
     parser.add_argument("--lexical", action="store_true")
     args = parser.parse_args()
-    directory, work = args.input_dir.resolve(), args.work_dir.resolve()
-    if args.download:
+    directory = args.input_dir.resolve()
+    if args.download or args.download_only:
         download(directory)
     questions = load_input(directory)
+    if args.download_only:
+        print("Verified", len(questions), "frozen questions and", len(MANIFEST["documents"]), "PDFs")
+        return
+    if not args.work_dir or not args.output:
+        parser.error("--work-dir and --output are required for evaluation")
+    if args.no_vision:
+        os.environ.pop("GEMINI_VISION_MODEL", None)
+    work = args.work_dir.resolve()
     docs = read_extraction(work) if args.reuse_extraction else extract(directory, work)
     result = evaluate(docs, questions, dense=not args.lexical)
     args.output.parent.mkdir(parents=True, exist_ok=True)

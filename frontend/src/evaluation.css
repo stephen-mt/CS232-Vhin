@@ -57,3 +57,7 @@
  .benchmark-filters .picker-trigger { width: 100%; }
  .benchmark-coverage strong,.benchmark-review-grid strong { font-size: 21px; }
 }
+
+.multifunction-stats { margin: 0; }
+.multifunction-stats .panel h2 { font-size: 28px; margin: 4px 0; }
+@media (max-width: 760px) { .multifunction-stats { grid-template-columns: 1fr; } }
