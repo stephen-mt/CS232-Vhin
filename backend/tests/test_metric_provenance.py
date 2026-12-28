@@ -71,3 +71,28 @@ async def test_conflicting_definition_blocks_execution(monkeypatch):
     monkeypatch.setattr(api_v2,"run_sql",no_sql)
     with pytest.raises(ValueError,match="conflicting certified"):
         await api_v2.run_metric("s",{"domains":["retail"],"datasets":["sales"]},api_v2.MetricQuery(metric_id="net_revenue"))
+
+
+def test_asset_discovery_only_advertises_executable_metric_contract(tmp_path, monkeypatch):
+    from vhin import ontology_service as svc
+    from vhin.context import ContextStore, KnowledgeDraft, Scope
+    store=ContextStore(tmp_path/"ontology.db")
+    monkeypatch.setattr(svc,"store",store)
+    monkeypatch.setattr(svc,"manifest",lambda:{"tables":{"sales":{"name":"sales"}},"snapshot_id":"snapshot","last_updated_at":"now"})
+    svc.seed()
+    scope=Scope(domains=["retail"],datasets=["sales"])
+    def advertised():
+        return {m["id"] for m in svc.ontology_get_asset_info("sales",scope)["metrics"]}
+    assert "net_revenue" in advertised()
+    original=svc.definitions
+    def mismatched():
+        result=original()
+        result["net_revenue"]["definition_sha256"]="0"*64
+        return result
+    monkeypatch.setattr(svc,"definitions",mismatched)
+    assert "net_revenue" not in advertised()
+    assert "gross_margin" in advertised()
+    monkeypatch.setattr(svc,"definitions",original)
+    draft=store.create(KnowledgeDraft(domain_id="retail",concept_key="net-revenue",title="Conflicting policy",body="Include refunds.",assets=["sales"]))
+    store.review(draft["id"],"certify")
+    assert "net_revenue" not in advertised()

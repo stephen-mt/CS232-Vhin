@@ -18,7 +18,7 @@ from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel,Field
 from .context import Mode,uid,ID
 from .workspace import Workspace,ALL_TOOLS
-from .metrics import definitions,compile_metric,MetricQuery
+from .metrics import definitions,compile_metric,MetricQuery,validate_definition
 from .charts import ChartRequest,chart
 from .agent import run_agent,compact
 from .provider import model_config
@@ -100,10 +100,7 @@ async def run_metric(s,p,q):
     m=definitions().get(q.metric_id)
     if not m:raise ValueError("Unknown metric")
     item=await mcp_call("ontology_get_asset_info",{"asset_name_or_id":m["ontology_page_id"],"scope":scope(p)})
-    if item.get("status")!="certified":raise ValueError("Metric definition is not currently certified")
-    if item.get("conflicts"):raise ValueError("Metric has conflicting certified definitions; resolve in the ontology before execution")
-    if m.get("definition_sha256") and hashlib.sha256(item["body"].encode()).hexdigest()!=m["definition_sha256"]:
-        raise ValueError("Certified Page content does not match the metric contract")
+    validate_definition(m,item)
     sql,params=compile_metric(m,q,p["datasets"])
     # Bind the exact definition actually checked by the metric compiler to
     # the saved result, not a model-selected or subsequently retrieved page.
@@ -152,7 +149,8 @@ async def metric_list(s:str):
         if m["base_table"] not in p["datasets"] or m["status"]!="certified":continue
         try:
             item=await mcp_call("ontology_get_asset_info",{"asset_name_or_id":m["ontology_page_id"],"scope":scope(p)})
-            if item.get("status")=="certified" and not item.get("conflicts") and (not m.get("definition_sha256") or hashlib.sha256(item["body"].encode()).hexdigest()==m["definition_sha256"]):listing.append(m)
+            validate_definition(m,item)
+            listing.append(m)
         except ValueError:pass
     return listing
 @app.post("/api/sessions/{s}/metric")

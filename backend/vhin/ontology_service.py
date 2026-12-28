@@ -14,7 +14,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, Field
 from .context import ContextStore, KnowledgeDraft, Scope, Mode, EdgeKind, uid, now, dump, MODAL
 from .provider import embed, model_config, embedding_model
-from .metrics import definitions
+from .metrics import definitions,validate_definition
 from .learning import LearningSource, learn, existing, enqueue, process_one
 
 store=ContextStore(Path(os.getenv("VHIN_ONTOLOGY_DB","/tmp/vhin-v2/ontology.db")))
@@ -79,8 +79,15 @@ def ontology_get_asset_info(asset_name_or_id:str,scope:Scope,include_drafts:bool
         m=manifest();table=m["tables"].get(asset_name_or_id)
         if not table: raise KeyError(asset_name_or_id)
         items=[i for i in store.list_items("certified") if asset_name_or_id in i["assets"] and store.visible(i,scope)]
-        ids={i["id"] for i in items if not store.get(i["id"],scope,False,False)["conflicts"]}
-        return {"table":table,"snapshot_id":m["snapshot_id"],"last_updated_at":m["last_updated_at"],"knowledge":[{"id":i["id"],"title":i["title"]} for i in items],"metrics":[d for d in definitions().values() if d["base_table"]==asset_name_or_id and d["ontology_page_id"] in ids and d["status"]=="certified"]}
+        ids={i["id"] for i in items}
+        metrics=[]
+        for d in definitions().values():
+            if d["base_table"]!=asset_name_or_id or d["ontology_page_id"] not in ids or d["status"]!="certified":continue
+            try:
+                validate_definition(d,store.get(d["ontology_page_id"],scope,False,False))
+            except (KeyError,ValueError):continue
+            metrics.append(d)
+        return {"table":table,"snapshot_id":m["snapshot_id"],"last_updated_at":m["last_updated_at"],"knowledge":[{"id":i["id"],"title":i["title"]} for i in items],"metrics":metrics}
     return store.get(asset_name_or_id,scope,include_drafts,include_deprecated)
 
 @mcp.tool()

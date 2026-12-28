@@ -1,4 +1,5 @@
 """Certified declarative metrics, not utterance-triggered rules."""
+import hashlib
 import os
 from datetime import date
 from pathlib import Path
@@ -14,6 +15,16 @@ def definitions():
             if m["id"] in result: raise ValueError("Duplicate metric")
             result[m["id"]]=m
     return result
+
+def validate_definition(metric, item):
+    """Use the same current Page contract for discovery and execution."""
+    if item.get("status")!="certified":
+        raise ValueError("Metric definition is not currently certified")
+    if item.get("conflicts"):
+        raise ValueError("Metric has conflicting certified definitions; resolve in the ontology before execution")
+    expected=metric.get("definition_sha256")
+    if expected and hashlib.sha256(item["body"].encode()).hexdigest()!=expected:
+        raise ValueError("Certified Page content does not match the metric contract")
 
 class MetricQuery(BaseModel):
     metric_id:str
