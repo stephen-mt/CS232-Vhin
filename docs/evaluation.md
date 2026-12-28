@@ -163,3 +163,18 @@ Do not populate your normal ontology. Stop the normal stack (preserving volumes)
     docker compose up -d
 
 The live runner uses the existing API and MCP agent (no mocked tools). It refuses an ontology containing any other domain. The 20-question default is a fixed UID-ordered subset, not success-selected; set `--agent-limit 481` for the complete set if quota permits. It records errors, answers, golds, retrieved/cited IDs, grounding, timing and a conservative exact-answer diagnostic limited to strict span or single-number matching; this is not official answer EM/F1 or semantic accuracy. Errors are in the denominator. Inspect raw answers independently against the gold and evidence. No feedback or automatic learning is injected; Vhin's normal citation-usage telemetry remains enabled and may influence later queries in this sequential live run. Avoid feeding gold or failed examples back into the system; use a separate development set if tuning later. The separate project's volumes remain after `down`; use a new project name for a fresh run.
+
+### Real Gemini pilot — 2026-12-28
+
+Ran the frozen first 20 question UIDs against an isolated ontology, actual API, native Gemini function calling, MCP and warehouse process. Model: `gemini-3.5-flash-lite`, lexical media/authority retrieval (embeddings off), no automatic learning. No retries or success-only filtering.
+
+| Result | Count / 20 |
+|---|---:|
+| Answer returned | 8 |
+| Turn error | 12 |
+| All gold evidence cited | 5 |
+| Strict exact-answer diagnostic | 0 |
+| Post-run qualitative content match | 6 |
+| Content match AND all mapped gold evidence cited | 5 |
+
+12 HTTP 429 responses were observed in provider logs; they are retained as failures. The strict automatic score rejects multi-number explanatory answers, including correct calculations, so it is **not** an accuracy estimate. The separately labeled, non-blinded qualitative review found six answers matching the gold content (including a correct answer without citations). Two returned answers used unrelated reports: financial questions without a company identifier are genuinely ambiguous when searching a global corpus. Five matched both content and mapped source; this does not prove all claims of the prose were entailed. See [all 20 raw results and tool traces](../evaluation/tatqa_agent_pilot.json). No system tuning, prompt changes, or gold feedback followed this run. Provider quota and global document ambiguity are demonstrated failure modes, not hidden behind a smoke-test PASS.

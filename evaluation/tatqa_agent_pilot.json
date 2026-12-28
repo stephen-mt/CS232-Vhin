@@ -1,0 +1,759 @@
+{
+  "profile": "tatqa-frozen-1798450806",
+  "attempted": 20,
+  "status_counts": {
+    "answered": 8,
+    "error": 12
+  },
+  "mean_citation_recall": 0.25,
+  "all_evidence_cited_rate": 0.25,
+  "strict_answer_match_rate": 0,
+  "answer_metric": "Conservative exact/one-number check; NOT official EM/F1 or semantic accuracy. Errors count as non-matches. Raw answers retained.",
+  "health": {
+    "ready": true,
+    "services": {
+      "ontology": true,
+      "warehouse": true
+    },
+    "providers": {
+      "chat": true,
+      "embedding": false,
+      "vision": false
+    }
+  },
+  "records": [
+    {
+      "question_id": "0017fb563dfccd0e7b84bc2f518e37b9",
+      "question": "What is the percentage change in segment operating income from Activision between 2018 and 2019?",
+      "expected": [
+        "table-37473c2794aadea84bf6a32fac8dbf59"
+      ],
+      "answer_from": "table",
+      "answer_type": "arithmetic",
+      "gold_answer": -15.92,
+      "scale": "percent",
+      "session_id": "fb634b68de4c4bbabf3c3b391d1725ff",
+      "status": "answered",
+      "answer": "Based on the segment operating income data, Activision's segment operating income was $1,011 million for the year ended December 31, 2018, and $850 million for the year ended December 31, 2019. \n\nThe percentage change from 2018 to 2019 is calculated as:\n$$\\frac{850 - 1,011}{1,011} = \\frac{-161}{1,011} \\approx -15.92\\%$$\n\nThus, Activision's segment operating income decreased by approximately 15.92% (or a decline of 15.9%) between 2018 and 2019.",
+      "cited_ids": [
+        "table-37473c2794aadea84bf6a32fac8dbf59"
+      ],
+      "citation_recall": 1.0,
+      "all_evidence_cited": true,
+      "grounding_status": "cited_sources",
+      "retrieved_ids": [
+        "table-37473c2794aadea84bf6a32fac8dbf59",
+        "para-11bb1f66662c4e2b9e3d9e5b6349dcbc",
+        "para-c079b057895c0b4f6024d93638538413",
+        "para-db62e20a2481613eab3e70fe010b5c63",
+        "para-a9cdc4425802a6866582fa6725065079"
+      ],
+      "strict_answer_match": false,
+      "trace": [
+        {
+          "type": "tool",
+          "name": "ontology_search",
+          "arguments": {
+            "query": "Activision segment operating income 2018 2019"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "ontology_search",
+          "ok": true
+        },
+        {
+          "type": "tool",
+          "name": "finish_analysis",
+          "arguments": {
+            "answer_kind": "knowledge_answer",
+            "answer": "Based on the segment operating income data, Activision's segment operating income was $1,011 million for the year ended December 31, 2018, and $850 million for the year ended December 31, 2019. \n\nThe percentage change from 2018 to 2019 is calculated as:\n$$\\frac{850 - 1,011}{1,011} = \\frac{-161}{1,011} \\approx -15.92\\%$$\n\nThus, Activision's segment operating income decreased by approximately 15.92% (or a decline of 15.9%) between 2018 and 2019.",
+            "evidence_ids": [
+              "ev-table-37473c2794aadea84bf6a32fac8dbf59"
+            ]
+          }
+        }
+      ],
+      "latency_ms": 5109.762248999687,
+      "post_run_content_review": "match",
+      "post_run_content_and_citation_match": true
+    },
+    {
+      "question_id": "00874418a188b681f0f810fa9abd7685",
+      "question": "What were the main components of net cash used for investing activities?",
+      "expected": [
+        "para-0a3cd057969cf5ce426f5c0febccf27a"
+      ],
+      "answer_from": "text",
+      "answer_type": "span",
+      "gold_answer": [
+        "purchases of property and equipment and our acquisition of the remaining equity interest in Allegorithmic."
+      ],
+      "scale": "",
+      "session_id": "e47e378cba794cf5b9a53cc4f2b4d023",
+      "status": "answered",
+      "answer": "Based on the financial reports available in the database, the main components of net cash used for investing activities vary by company and context:\n\n1. **For certain reporting contexts (e.g., fiscal year ended August 31, 2019):**\n   - **Capital expenditures:** Primarily to support ongoing business in segments such as DMS and EMS.\n   - **Acquisitions:** Expenditures for assets acquired in connection with business combinations or asset purchases (such as the initial and second closings of the acquisition of certain assets of JJMD).\n   - **Offsets:** Partially offset by proceeds and advances from the sale of property, plant, and equipment, and cash receipts on sold receivables under asset-backed securitization programs.\n\n2. **For other reporting contexts (e.g., year ended March 31, 2019):**\n   - **Software development:** E.g., $2.2 million for the development of proprietary software.\n   - **Property and equipment:** E.g., $3.3 million for the purchase of property and equipment, including internal-use software.",
+      "cited_ids": [
+        "para-0ce4fdd8d1661a12aea4953cce3ec800",
+        "para-69e3026460f12400f31d7f452a1509a1"
+      ],
+      "citation_recall": 0.0,
+      "all_evidence_cited": false,
+      "grounding_status": "cited_sources",
+      "retrieved_ids": [
+        "table-1cc3d0517b2508eb255a753e58210447",
+        "table-0b31ec7e0200c0354c067a2cf192f4af",
+        "table-2c24a027853e17b103ac055951cf35f2",
+        "para-69e3026460f12400f31d7f452a1509a1",
+        "para-a620c8c22efd558c444bff07d048173a",
+        "para-0ce4fdd8d1661a12aea4953cce3ec800",
+        "table-1424e718ab72e7d0bc792bbed0f42df6"
+      ],
+      "strict_answer_match": false,
+      "trace": [
+        {
+          "type": "tool",
+          "name": "ontology_search",
+          "arguments": {
+            "query": "investing activities net cash components"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "ontology_search",
+          "ok": true
+        },
+        {
+          "type": "tool",
+          "name": "ontology_search",
+          "arguments": {
+            "query": "Investing Activities capital expenditures JJMD DMS EMS"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "ontology_search",
+          "ok": true
+        },
+        {
+          "type": "tool",
+          "name": "finish_analysis",
+          "arguments": {
+            "answer_kind": "knowledge_answer",
+            "answer": "Based on the financial reports available in the database, the main components of net cash used for investing activities vary by company and context:\n\n1. **For certain reporting contexts (e.g., fiscal year ended August 31, 2019):**\n   - **Capital expenditures:** Primarily to support ongoing business in segments such as DMS and EMS.\n   - **Acquisitions:** Expenditures for assets acquired in connection with business combinations or asset purchases (such as the initial and second closings of the acquisition of certain assets of JJMD).\n   - **Offsets:** Partially offset by proceeds and advances from the sale of property, plant, and equipment, and cash receipts on sold receivables under asset-backed securitization programs.\n\n2. **For other reporting contexts (e.g., year ended March 31, 2019):**\n   - **Software development:** E.g., $2.2 million for the development of proprietary software.\n   - **Property and equipment:** E.g., $3.3 million for the purchase of property and equipment, including internal-use software.",
+            "knowledge_ids": [
+              "para-69e3026460f12400f31d7f452a1509a1",
+              "para-0ce4fdd8d1661a12aea4953cce3ec800"
+            ]
+          }
+        }
+      ],
+      "latency_ms": 2723.5202250003567,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "0103b1e44ef0047d788e2cd47d5e7f8c",
+      "question": "What are the two forms of revenue generated from contracts with customers?",
+      "expected": [
+        "para-41368fb4033b3e426c98f26d6068868f",
+        "para-5ef3f69fc26a013a7b1bd007e64b1bb2"
+      ],
+      "answer_from": "text",
+      "answer_type": "multi-span",
+      "gold_answer": [
+        "Sales-based Milestones and Royalty Revenues",
+        "License and Collaboration Agreement Revenues"
+      ],
+      "scale": "",
+      "session_id": "b0061d5a64dc4479a96381c854a926f7",
+      "status": "answered",
+      "answer": "Based on the financial reports, the two forms of revenue generated from contracts with customers are:\n1. **Subscription and returns**\n2. **Professional services**",
+      "cited_ids": [
+        "table-0e9c79da0db8e0e9f5e58f9c2bdf6bb8"
+      ],
+      "citation_recall": 0.0,
+      "all_evidence_cited": false,
+      "grounding_status": "cited_sources",
+      "retrieved_ids": [
+        "para-c9c3c8d8bd595924397f1bfaf6ae9db5",
+        "para-c450841d518313675595d58c75c14b7c",
+        "para-1fc0546a23c85e97dc4538eece886925",
+        "para-15d53a51ac3066afdb6a31cdcf5d1ec3",
+        "para-f32e7afcf774ca5c78f90fa7dc0d16e7",
+        "table-0e9c79da0db8e0e9f5e58f9c2bdf6bb8"
+      ],
+      "strict_answer_match": false,
+      "trace": [
+        {
+          "type": "tool",
+          "name": "ontology_search",
+          "arguments": {
+            "query": "revenue generated from contracts with customers"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "ontology_search",
+          "ok": true
+        },
+        {
+          "type": "tool",
+          "name": "ontology_search",
+          "arguments": {
+            "query": "Note Revenue from contracts with customers subscription professional services"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "ontology_search",
+          "ok": true
+        },
+        {
+          "type": "tool",
+          "name": "finish_analysis",
+          "arguments": {
+            "answer_kind": "knowledge_answer",
+            "evidence_ids": [
+              "ev-table-0e9c79da0db8e0e9f5e58f9c2bdf6bb8"
+            ],
+            "answer": "Based on the financial reports, the two forms of revenue generated from contracts with customers are:\n1. **Subscription and returns**\n2. **Professional services**",
+            "knowledge_ids": [
+              "para-c9c3c8d8bd595924397f1bfaf6ae9db5",
+              "para-0e9c79da0db8e0e9f5e58f9c2bdf6bb8"
+            ]
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "finish_analysis",
+          "ok": false
+        },
+        {
+          "type": "tool",
+          "name": "finish_analysis",
+          "arguments": {
+            "answer_kind": "knowledge_answer",
+            "evidence_ids": [
+              "ev-table-0e9c79da0db8e0e9f5e58f9c2bdf6bb8"
+            ],
+            "answer": "Based on the financial reports, the two forms of revenue generated from contracts with customers are:\n1. **Subscription and returns**\n2. **Professional services**"
+          }
+        }
+      ],
+      "latency_ms": 3060.2749049999147,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "01770061ab3fccc7c83c8a379c3d8851",
+      "question": "What is the average general and administrative expenses for 2017 and 2018?",
+      "expected": [
+        "table-20bc91c9ad7a9d9909a1c533b1bd59d2"
+      ],
+      "answer_from": "table",
+      "answer_type": "arithmetic",
+      "gold_answer": 87581.5,
+      "scale": "thousand",
+      "session_id": "63d844e9aaa6474c9e87506002a7d14d",
+      "status": "answered",
+      "answer": "Based on the financial report, the general and administrative expenses were:\n- **2017**: $67,719 thousand\n- **2018**: $107,444 thousand\n\nThe average general and administrative expenses for 2017 and 2018 is:\n$$\\frac{67,719 + 107,444}{2} = \\frac{175,163}{2} = 87,581.5 \\text{ thousand} \\text{ (or } \\$87,581,500\\text{)}$$",
+      "cited_ids": [
+        "table-20bc91c9ad7a9d9909a1c533b1bd59d2"
+      ],
+      "citation_recall": 1.0,
+      "all_evidence_cited": true,
+      "grounding_status": "cited_sources",
+      "retrieved_ids": [
+        "para-6bf771d424d0f16b40574196cdb6c492",
+        "para-b9a30550ca315d135e4769f427b25ca8",
+        "para-0b8e3ce62c4ecffc8ded57043c9b394f",
+        "para-bd7e716b6351ff93598c6e76046c6e0d",
+        "para-bc112bf51e51bbf76a8bb11f45b6e481",
+        "table-20bc91c9ad7a9d9909a1c533b1bd59d2"
+      ],
+      "strict_answer_match": false,
+      "trace": [
+        {
+          "type": "tool",
+          "name": "ontology_search",
+          "arguments": {
+            "query": "general and administrative expenses"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "ontology_search",
+          "ok": true
+        },
+        {
+          "type": "tool",
+          "name": "ontology_search",
+          "arguments": {
+            "query": "General and Administrative 2017 2018 expenses"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "ontology_search",
+          "ok": true
+        },
+        {
+          "type": "tool",
+          "name": "finish_analysis",
+          "arguments": {
+            "knowledge_ids": [
+              "table-20bc91c9ad7a9d9909a1c533b1bd59d2"
+            ],
+            "answer_kind": "knowledge_answer",
+            "answer": "Based on the financial report, the general and administrative expenses were:\n- **2017**: $67,719 thousand\n- **2018**: $107,444 thousand\n\nThe average general and administrative expenses for 2017 and 2018 is:\n$$\\frac{67,719 + 107,444}{2} = \\frac{175,163}{2} = 87,581.5 \\text{ thousand} \\text{ (or } \\$87,581,500\\text{)}$$",
+            "chart_kind": "table"
+          }
+        }
+      ],
+      "latency_ms": 2652.4480699999913,
+      "post_run_content_review": "match",
+      "post_run_content_and_citation_match": true
+    },
+    {
+      "question_id": "02a6fbeb55b46d0ed218df0319ecffce",
+      "question": "How much was the total estimated restructuring costs associated with the 2019 restructuring plan, and how much remained as of May 31, 2019?",
+      "expected": [
+        "para-7025a8753f2a39519c1137efe0599531"
+      ],
+      "answer_from": "text",
+      "answer_type": "span",
+      "gold_answer": [
+        "The total estimated restructuring costs associated with the 2019 restructuring Plan are up to $584 million, of which approximately $108 million remained as of May 31, 2019, and will be recorded to the restructuring expense line item within our consolidated statements of operations as the costs are incurred through an expected end date during fiscal 2020."
+      ],
+      "scale": "",
+      "session_id": "3be8780d40ab4fe4af6f6d9c63002923",
+      "status": "answered",
+      "answer": "The total estimated restructuring costs associated with the 2019 restructuring plan are up to $584 million, of which approximately $108 million remained as of May 31, 2019.",
+      "cited_ids": [
+        "para-7025a8753f2a39519c1137efe0599531"
+      ],
+      "citation_recall": 1.0,
+      "all_evidence_cited": true,
+      "grounding_status": "cited_sources",
+      "retrieved_ids": [
+        "para-7025a8753f2a39519c1137efe0599531",
+        "para-4c886cd2ac13c91e45624140b6b5ae07",
+        "table-160a79e59f966afa764e2aff7e470e2d",
+        "para-87ad61bc072102d385436ae17ef9a594",
+        "para-163beb202105abf9777048f0fbad81c7"
+      ],
+      "strict_answer_match": false,
+      "trace": [
+        {
+          "type": "tool",
+          "name": "ontology_search",
+          "arguments": {
+            "query": "restructuring costs 2019 restructuring plan May 31 2019"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "ontology_search",
+          "ok": true
+        },
+        {
+          "type": "tool",
+          "name": "finish_analysis",
+          "arguments": {
+            "answer": "The total estimated restructuring costs associated with the 2019 restructuring plan are up to $584 million, of which approximately $108 million remained as of May 31, 2019.",
+            "knowledge_ids": [
+              "para-7025a8753f2a39519c1137efe0599531"
+            ],
+            "answer_kind": "knowledge_answer"
+          }
+        }
+      ],
+      "latency_ms": 1566.1844010001005,
+      "post_run_content_review": "match",
+      "post_run_content_and_citation_match": true
+    },
+    {
+      "question_id": "02d93b87f7211a93332d0df152b9f299",
+      "question": "What percentage of total Micron shareholders' equity contributing to total equity in 2019?",
+      "expected": [
+        "table-0ad31a3d0f7aff9ffd4d3a6ebbcb40f1"
+      ],
+      "answer_from": "table",
+      "answer_type": "arithmetic",
+      "gold_answer": 97.58,
+      "scale": "percent",
+      "session_id": "9fd416aa0fe1459e9a560be5c720eeaa",
+      "status": "answered",
+      "answer": "In 2019, Total Micron shareholders' equity was $35,881 million and Total equity was $36,770 million. Therefore, Micron shareholders' equity contributed approximately 97.58% to total equity ($\\frac{35,881}{36,770} \\times 100$).",
+      "cited_ids": [
+        "table-0ad31a3d0f7aff9ffd4d3a6ebbcb40f1"
+      ],
+      "citation_recall": 1.0,
+      "all_evidence_cited": true,
+      "grounding_status": "cited_sources",
+      "retrieved_ids": [
+        "table-0ad31a3d0f7aff9ffd4d3a6ebbcb40f1",
+        "table-3b4fdabc004dd8f9b0d4957315f16222",
+        "table-0b96522d90d672fb9a9575684feab0a6",
+        "table-054153aec5a8b7066b1083f3ec3515ed",
+        "para-7607e4c6a7678d2ebbde168c227d1e31"
+      ],
+      "strict_answer_match": false,
+      "trace": [
+        {
+          "type": "tool",
+          "name": "ontology_search",
+          "arguments": {
+            "query": "Micron shareholders equity total equity 2019"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "ontology_search",
+          "ok": true
+        },
+        {
+          "type": "tool",
+          "name": "finish_analysis",
+          "arguments": {
+            "knowledge_ids": [
+              "table-0ad31a3d0f7aff9ffd4d3a6ebbcb40f1"
+            ],
+            "answer": "In 2019, Total Micron shareholders' equity was $35,881 million and Total equity was $36,770 million. Therefore, Micron shareholders' equity contributed approximately 97.58% to total equity ($\\frac{35,881}{36,770} \\times 100$).",
+            "evidence_ids": [
+              "ev-table-0ad31a3d0f7aff9ffd4d3a6ebbcb40f1"
+            ],
+            "answer_kind": "knowledge_answer"
+          }
+        }
+      ],
+      "latency_ms": 3059.8381419999896,
+      "post_run_content_review": "match",
+      "post_run_content_and_citation_match": true
+    },
+    {
+      "question_id": "034331bcf19c8055b79280249f2ff6f0",
+      "question": "How much was the amount capitalized related to the Company’s U.S. build-to-suit facility as of March 31, 2018?",
+      "expected": [
+        "para-252c07ac58e65bf86480232589706f5c"
+      ],
+      "answer_from": "text",
+      "answer_type": "span",
+      "gold_answer": [
+        "$39.4 million"
+      ],
+      "scale": "",
+      "session_id": "f98b694dbbd44c9c8416af666a623f37",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 96.76980100039145,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "0372329c6901d9328da3b462417969ef",
+      "question": "What is the average annual operating income in 2018 and 2019?",
+      "expected": [
+        "table-0fa66bdde5dce465760cf558173d40c6"
+      ],
+      "answer_from": "table-text",
+      "answer_type": "arithmetic",
+      "gold_answer": 68.8,
+      "scale": "million",
+      "session_id": "2a5a9fff11b6429893948e11219df1a0",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 14410.895550999612,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "03d59f0045e5ca356fdd11b935aca811",
+      "question": "How much is the general and administrative expenses for the 3 financial years shown in the table (in chronological order)?",
+      "expected": [
+        "table-20bc91c9ad7a9d9909a1c533b1bd59d2"
+      ],
+      "answer_from": "table",
+      "answer_type": "multi-span",
+      "gold_answer": [
+        "$ 67,719",
+        "$ 107,444",
+        "$ 178,934"
+      ],
+      "scale": "thousand",
+      "session_id": "2e393a3870bf43f3a593237770d8f12e",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 139.2920509997566,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "040780038bc919431b003eb107daf8f8",
+      "question": "What is the percentage change in goodwill between 2018 and 2019?",
+      "expected": [
+        "table-1bcc157b8f0fb5225f4f574489e4c8a1"
+      ],
+      "answer_from": "table",
+      "answer_type": "arithmetic",
+      "gold_answer": 0,
+      "scale": "percent",
+      "session_id": "420edf730784453e87bd97a6a4ea7019",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 90.11402699979953,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "046b8f179c29c540806f0f0574abe950",
+      "question": "What is the status of the group's financial position?",
+      "expected": [
+        "para-91eb967eab4a62ec50da30f6cdf792e0"
+      ],
+      "answer_from": "text",
+      "answer_type": "span",
+      "gold_answer": [
+        "healthy"
+      ],
+      "scale": "",
+      "session_id": "303cf433cfc3487eb3642170c4ba37a3",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 108.22775999986334,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "04af3f262653b232a0b6a7667486a0d4",
+      "question": "What are the 2017 and 2018 total revenue respectively?",
+      "expected": [
+        "table-0e9c79da0db8e0e9f5e58f9c2bdf6bb8"
+      ],
+      "answer_from": "table",
+      "answer_type": "multi-span",
+      "gold_answer": [
+        "$272,098",
+        "$213,159"
+      ],
+      "scale": "million",
+      "session_id": "ec31b85f19a048ab911063464b6290c8",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 113.51548200036632,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "04f4e45ef380b524aa829205ba34e3f6",
+      "question": "What is the percentage change in on-net APRU between 2017 and 2018? ",
+      "expected": [
+        "table-2f7d749e5b10203f268b5c1ef8f54a6b"
+      ],
+      "answer_from": "table",
+      "answer_type": "arithmetic",
+      "gold_answer": -5.14,
+      "scale": "percent",
+      "session_id": "71c0bfb32793481ba42b91e6f09bce49",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 97.28470099980768,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "05329b6d579cfaf2118467007ff5c3ea",
+      "question": "What is the average number of shares beneficially owned by Brian Kinion and Christopher Lien?",
+      "expected": [
+        "table-0e471e843f85e01c431435a5e7d8e18d"
+      ],
+      "answer_from": "table",
+      "answer_type": "arithmetic",
+      "gold_answer": 171300,
+      "scale": "",
+      "session_id": "5a99199fbc9a446c8d40cb3046019ed2",
+      "status": "answered",
+      "answer": "Based on the financial report evidence:\n- **Brian Kinion** beneficially owns **16,016** shares.\n- **Christopher Lien** beneficially owns **326,584** shares.\n\nTo find the average number of shares beneficially owned by both individuals:\n$$\\frac{16,016 + 326,584}{2} = \\frac{342,600}{2} = 171,300$$\n\nThe average number of shares beneficially owned by Brian Kinion and Christopher Lien is **171,300**.",
+      "cited_ids": [],
+      "citation_recall": 0.0,
+      "all_evidence_cited": false,
+      "grounding_status": "unverified",
+      "retrieved_ids": [
+        "table-0e471e843f85e01c431435a5e7d8e18d"
+      ],
+      "strict_answer_match": false,
+      "trace": [
+        {
+          "type": "tool",
+          "name": "ontology_search",
+          "arguments": {
+            "query": "Brian Kinion"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "ontology_search",
+          "ok": true
+        }
+      ],
+      "latency_ms": 8207.679611000003,
+      "post_run_content_review": "match",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "054db086be0c92381153e2b1fd9d5534",
+      "question": "What was the federal NOL carryforwards?",
+      "expected": [
+        "para-fc2cbab9813a188bd50fb467eefdc872"
+      ],
+      "answer_from": "text",
+      "answer_type": "span",
+      "gold_answer": [
+        "$165.0 million"
+      ],
+      "scale": "",
+      "session_id": "0f043efa4ad746d3a8d4b401da0aa339",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 184.5251280001321,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "05eb4bf6b50c8375b2e6cf3416e4b419",
+      "question": "How many years did net sales exceed $200,000 thousand?",
+      "expected": [
+        "table-23b98a2dfcb8b787448e527f00cffa9b"
+      ],
+      "answer_from": "table-text",
+      "answer_type": "count",
+      "gold_answer": "1",
+      "scale": "",
+      "session_id": "61777b9461454cfea47a5eceff460b7e",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 1197.554133000267,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "06b7c932aca209bc195ef9c2f6b8abb0",
+      "question": "What is the increase/ (decrease) in wireless revenue from 2017 to 2018?",
+      "expected": [
+        "table-0e833c1fe5fb6e786cd372c7255eaf6e"
+      ],
+      "answer_from": "table",
+      "answer_type": "arithmetic",
+      "gold_answer": 631,
+      "scale": "million",
+      "session_id": "7dc1ba1059934a0a8f8465d0d8a3fd0b",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 105.43315900031303,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "073ce40dfdf7e471a4368e67865cf3e3",
+      "question": "What is the net liabilities in 2019?",
+      "expected": [
+        "table-1614d46700363e699110c89aaf7e5ba5"
+      ],
+      "answer_from": "table",
+      "answer_type": "span",
+      "gold_answer": [
+        "319.9"
+      ],
+      "scale": "million",
+      "session_id": "d8d102095bef4293a26fce8c0a0d3f64",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 108.70658200019534,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    },
+    {
+      "question_id": "0798ae328f2a1f4981d65c304440af8d",
+      "question": "In which year was Operating profit larger?",
+      "expected": [
+        "table-3a79ab1e9645d84d9aa4255d692ef903"
+      ],
+      "answer_from": "table",
+      "answer_type": "span",
+      "gold_answer": [
+        "2019"
+      ],
+      "scale": "",
+      "session_id": "3d2a60ae03be416baa5c4cb640d0f0c1",
+      "status": "answered",
+      "answer": "Based on the provided financial reports, multiple contexts mention operating profit or income from operations. For example, in the financial statement matching table-3a79ab1e9645d84d9aa4255d692ef903, the Operating profit in **2019** was **£243.7 million**, which is larger than the **£221.3 million** reported for **2018**.",
+      "cited_ids": [
+        "table-3a79ab1e9645d84d9aa4255d692ef903"
+      ],
+      "citation_recall": 1.0,
+      "all_evidence_cited": true,
+      "grounding_status": "cited_sources",
+      "retrieved_ids": [
+        "table-3a79ab1e9645d84d9aa4255d692ef903",
+        "para-ec5ffc72545edb432499ea00b8c8058e",
+        "table-434b94166389d203839e681526978a7d",
+        "table-1380a11c3e0c1ebff7c19af6d1c014ac",
+        "table-1af49cc81138fdb7e0edcaf74ad5d65e"
+      ],
+      "strict_answer_match": false,
+      "trace": [
+        {
+          "type": "tool",
+          "name": "ontology_search",
+          "arguments": {
+            "query": "Operating profit"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "ontology_search",
+          "ok": true
+        },
+        {
+          "type": "tool",
+          "name": "finish_analysis",
+          "arguments": {
+            "answer": "Based on the provided financial reports, multiple contexts mention operating profit or income from operations. For example, in the financial statement matching table-3a79ab1e9645d84d9aa4255d692ef903, the Operating profit in **2019** was **£243.7 million**, which is larger than the **£221.3 million** reported for **2018**.",
+            "evidence_ids": [
+              "ev-table-3a79ab1e9645d84d9aa4255d692ef903"
+            ],
+            "answer_kind": "knowledge_answer"
+          }
+        }
+      ],
+      "latency_ms": 3481.971379999777,
+      "post_run_content_review": "match",
+      "post_run_content_and_citation_match": true
+    },
+    {
+      "question_id": "09a9c49a44e30749284f930b2affe2bf",
+      "question": "What is the percentage change in Loans due from subsidiaries - current portion from 2018 to 2019?",
+      "expected": [
+        "table-48adf518eb23b8900b86a6c63066d799"
+      ],
+      "answer_from": "table",
+      "answer_type": "arithmetic",
+      "gold_answer": 2.86,
+      "scale": "percent",
+      "session_id": "85eea13b4e014909ae0bab4b6dcd0442",
+      "status": "error",
+      "error": "Agent/provider request failed. Check API key, model and quota.",
+      "latency_ms": 96.8445060002523,
+      "post_run_content_review": "wrong_or_missing",
+      "post_run_content_and_citation_match": false
+    }
+  ],
+  "source_git_blob": "3d5d3b691af572646ba9b1ac4d8f78c5dca09732",
+  "model": "gemini-3.5-flash-lite",
+  "run_date": "2026-12-28",
+  "provider_http_429_count": 12,
+  "review_method": "Assistant qualitative comparison of all eight returned answers with gold after the run; not blinded, not official EM/F1. Unanswered questions are failures. No changes to the ranking or prompt after observing answers.",
+  "post_run_content_matches": 6,
+  "post_run_content_and_citation_matches": 5
+}
