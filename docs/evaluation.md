@@ -120,3 +120,46 @@ Demo: boot Compose, execute net revenue by region, inspect SQL/definition, searc
 7. [Unity Ontology MCP tools](https://docs.databricks.com/aws/en/agents/mcp-tools/unity-ontology).
 
 Checked 2026-12-24. Public documentation establishes advertised features, not unpublished OntoRank implementation, measured parity, or behavior on the Vhin dataset.
+
+## Independent financial report retrieval — TAT-QA
+
+Frozen upstream [TAT-QA test gold](https://github.com/NExTplusplus/TAT-QA) (CC BY 4.0), Git commit and blob pinned in `evaluation/tatqa_manifest.json`. Select the first 80 table UIDs in lexical order before running, with all 481 associated questions (209 table, 152 table/text, 120 text). Corpus: 80 parsed tables and 408 paragraphs, globally searched across unrelated reports. No query-specific document filter, gold labels, answer text fields, derivations, generated clues, curated concepts or benchmark-specific ranking modifications. Gold cell/paragraph mappings are used only by the scorer. The source provides parsed content, not page images; this does **not** evaluate OCR, vision enrichment, or native multimodal embeddings. A table's body is flat cell text; the media index also receives its Markdown structure.
+
+Baseline on 2026-12-28, actual `ContextStore.search` on all 481 queries and all five modes; no provider or vectors. Results are not official TAT-QA answer EM/F1 and retrieval across all contexts is a different task from answering with the given context.
+
+| Requested mode | Actual mode | Recall@5 | MRR@5 | nDCG@5 | All evidence@5 | Zero hit@5 |
+|---|---|---:|---:|---:|---:|---:|
+| keyword_strict | keyword_strict | 0.42% | 0.31% | 0.34% | 0.42% | 99.58% |
+| hybrid_text | lexical_text | 77.86% | 62.25% | 66.15% | 77.75% | 22.04% |
+| multimodal_hybrid | lexical_media | 79.31% | 64.28% | 68.03% | 79.21% | 20.58% |
+| hybrid_authority | lexical_text_authority | 77.86% | 62.25% | 66.15% | 77.75% | 22.04% |
+| multimodal_ontorank | lexical_media_authority | 79.31% | 64.28% | 68.03% | 79.21% | 20.58% |
+
+The final mode's Recall@5 by source: table 75.60%, table+text 75.00%, text 91.25%. Identical authority-mode outcomes are expected here: imported observations have no certified ontology graph, feedback or usage. This benchmark does not establish an OntoRank advantage. Report includes every incomplete final-mode retrieval in [the frozen result](../evaluation/tatqa_lexical_result.json); the local runner retains every question/mode, rank, gold ID and latency. Strict keyword AND matching is an intentionally poor baseline for natural questions, not production default. No benchmark-driven optimization was conducted. This run is lexical only; dense/agent runs are separately reported below. Vision/OCR is out of scope for this parsed-data dataset.
+
+### Reproduce
+
+Download the exact licensed source outside the repository:
+
+    mkdir -p data
+    curl -fL https://raw.githubusercontent.com/NExTplusplus/TAT-QA/870accc41953dcde885aabeb963d94aabdc0fbc3/dataset_raw/tatqa_dataset_test_gold.json -o data/tatqa.json
+    docker compose cp data/tatqa.json ontology-mcp:/tmp/tatqa.json
+    docker compose exec ontology-mcp python evaluation/tatqa.py --input /tmp/tatqa.json --output /tmp/tatqa-lexical.json
+    docker compose cp ontology-mcp:/tmp/tatqa-lexical.json data/tatqa-lexical.json
+
+The full source Git blob is verified before selection. Add `--dense` for a real configured embedding model; errors abort, not fall back. All run data is local and ignored by Git.
+
+### Live agent on an isolated workspace
+
+Do not populate your normal ontology. Stop the normal stack (preserving volumes); use a separate Compose project with new volumes. The agent sees only the imported snippets and table Markdown in new sessions. The commands below perform a lexical live-agent run. For dense, add `--dense` to preparation and omit `EMBEDDING_PROVIDER=off` when starting; keep auto indexing/learning off. This requires the real configured model weights. Use a valid Gemini configuration in your local ignored `.env`.
+
+    docker compose down
+    docker compose -p vhin-tatqa run --rm --no-deps -v "$PWD/data/tatqa.json:/tmp/tatqa.json:ro" ontology-mcp python evaluation/tatqa.py --input /tmp/tatqa.json --prepare /data/ontology/ontology.db
+    env EMBEDDING_PROVIDER=off VHIN_AUTO_INDEX=off VHIN_AUTO_LEARN=off docker compose -p vhin-tatqa up -d
+    docker compose -p vhin-tatqa cp data/tatqa.json ontology-mcp:/tmp/tatqa.json
+    docker compose -p vhin-tatqa exec ontology-mcp python evaluation/tatqa.py --input /tmp/tatqa.json --agent-url http://api:8000 --agent-limit 20 --output /tmp/tatqa-agent.json
+    docker compose -p vhin-tatqa cp ontology-mcp:/tmp/tatqa-agent.json data/tatqa-agent.json
+    docker compose -p vhin-tatqa down
+    docker compose up -d
+
+The live runner uses the existing API and MCP agent (no mocked tools). It refuses an ontology containing any other domain. The 20-question default is a fixed UID-ordered subset, not success-selected; set `--agent-limit 481` for the complete set if quota permits. It records errors, answers, golds, retrieved/cited IDs, grounding, timing and a conservative exact-answer diagnostic limited to strict span or single-number matching; this is not official answer EM/F1 or semantic accuracy. Errors are in the denominator. Inspect raw answers independently against the gold and evidence. No feedback or automatic learning is injected; Vhin's normal citation-usage telemetry remains enabled and may influence later queries in this sequential live run. Avoid feeding gold or failed examples back into the system; use a separate development set if tuning later. The separate project's volumes remain after `down`; use a new project name for a fresh run.

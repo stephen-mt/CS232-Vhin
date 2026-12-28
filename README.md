@@ -106,6 +106,8 @@ Run the 50-question retrieval benchmark inside the ontology container (isolated 
 
 Add `--dense` to require real configured embeddings. For a free CPU run, use the local_cpu settings above. The dense run fails rather than silently replacing embeddings with lexical search. Import the JSON into **Evaluation → Import run**.
 
+An independent 481-question TAT-QA benchmark is also available. See [external benchmark setup and measured results](docs/evaluation.md#independent-financial-report-retrieval--tat-qa) for the frozen subset, dense/lexical runs and isolated live-agent evaluation.
+
 ### Update and troubleshoot
 
 For an existing checkout, keep your .env and pull without rewriting history:
