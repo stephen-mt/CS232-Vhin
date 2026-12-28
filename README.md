@@ -46,7 +46,7 @@ Choose **Workspace** in the sidebar to switch between local workflows (not accou
 
 - **Business analyst:** start in **Ask Vhin**. Choose an agent, ask questions, and inspect tables, charts, SQL and sources within each answer. Use **Explore data** for the data catalog, SQL editor and certified metrics.
 - **Knowledge steward:** open **Knowledge** to browse domains, Pages, learned snippets and the review queue. Select an item to inspect its source, promote a snippet or certify a draft. Overview shows usage and conflicts; Relationships and Context lab expose graph and retrieval behavior. Upload source material under **Documents**.
-- **AI administrator:** create or duplicate **Agent profiles**, inspect **Sources & services**, and view retrieval and commerce reports or run Context lab under **Evaluation**.
+- **AI administrator:** create or duplicate **Agent profiles**, inspect **Sources & services**, and view the independent TAT-QA retrieval results and live-agent pilot, historical synthetic benchmark and commerce validation under **Evaluation**.
 
 ### Commerce demo
 
@@ -104,9 +104,9 @@ Run the 50-question retrieval benchmark inside the ontology container (isolated 
     docker compose exec ontology-mcp python evaluation/run.py --output /tmp/evaluation.json
     docker compose cp ontology-mcp:/tmp/evaluation.json ./evaluation-run.json
 
-Add `--dense` to require real configured embeddings. For a free CPU run, use the local_cpu settings above. The dense run fails rather than silently replacing embeddings with lexical search. Import the JSON into **Evaluation → Import run**.
+Add `--dense` to require real configured embeddings. For a free CPU run, use the local_cpu settings above. The dense run fails rather than silently replacing embeddings with lexical search. Import the JSON into **Evaluation → Synthetic retrieval → Import run**.
 
-An independent 481-question TAT-QA benchmark is also available. See [external benchmark setup and measured results](docs/evaluation.md#independent-financial-report-retrieval--tat-qa) for the frozen subset, dense/lexical runs and isolated live-agent evaluation.
+**Evaluation → TAT-QA retrieval** opens the frozen independent 481-question benchmark by default, with actual archived lexical and CPU-dense results. **Live agent pilot** shows the separate 20-question Gemini run, including errors. Import new results from `evaluation/tatqa.py` in their corresponding tabs. See [external benchmark setup and measured results](docs/evaluation.md#independent-financial-report-retrieval--tat-qa) for the frozen subset, dense/lexical runs and isolated live-agent evaluation.
 
 ### Update and troubleshoot
 

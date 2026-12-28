@@ -1,9 +1,10 @@
 # syntax=docker/dockerfile:1
 FROM node:22-bookworm-slim AS web
-WORKDIR /src
+WORKDIR /src/frontend
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
+COPY evaluation/tatqa_manifest.json evaluation/tatqa_lexical_result.json evaluation/tatqa_dense_result.json evaluation/tatqa_agent_pilot.json /src/evaluation/
 RUN npm run build
 
 FROM python:3.12-slim-bookworm AS base
@@ -37,6 +38,6 @@ USER vhin
 CMD ["python","-m","vhin.ingest_v2"]
 
 FROM base AS api
-COPY --from=web /src/dist frontend/dist
+COPY --from=web /src/frontend/dist frontend/dist
 USER vhin
 CMD ["uvicorn","vhin.api_v2:app","--host","0.0.0.0","--port","8000"]

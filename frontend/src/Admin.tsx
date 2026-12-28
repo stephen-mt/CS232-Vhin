@@ -231,19 +231,22 @@ export function Admin({
         <>
           <Heading
             title="Evaluation"
-            description="Inspect measured retrieval performance and compare context ranking."
+            description="Inspect independent retrieval, live-agent runs and development validation."
           />
           <Tabs
             items={[
-              { id: 'retrieval', label: 'Retrieval & commerce' },
+              { id: 'retrieval', label: 'TAT-QA retrieval' },
+              { id: 'agent', label: 'Live agent pilot' },
+              { id: 'synthetic', label: 'Synthetic retrieval' },
+              { id: 'commerce', label: 'Commerce validation' },
               { id: 'context', label: 'Context lab' },
             ]}
             value={tab}
             onChange={setTab}
           />
           <ErrorMessage message={a.error} />
-          {tab === 'retrieval' ? (
-            <Evaluation />
+          {tab !== 'context' ? (
+            <Evaluation view={tab} />
           ) : (
             <ContextLab
               profiles={profiles}
