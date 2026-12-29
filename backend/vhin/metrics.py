@@ -3,7 +3,7 @@ import os
 from datetime import date
 from pathlib import Path
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from .warehouse import guard, IDENT
 
 def definitions():
@@ -16,6 +16,7 @@ def definitions():
     return result
 
 class MetricQuery(BaseModel):
+    model_config=ConfigDict(extra="forbid")
     metric_id:str
     dimensions:list[str]=Field(default_factory=list,max_length=5)
     filters:dict[str,str|int|float|bool]=Field(default_factory=dict,max_length=10)

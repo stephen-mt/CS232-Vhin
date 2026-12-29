@@ -17,6 +17,7 @@ ENV PATH=/app/.venv/bin:$PATH
 RUN useradd --uid 10001 --create-home vhin && mkdir -p /data/documents /data/sessions /data/uploads /data/evidence /data/models /opt/demo && chown -R vhin:vhin /data /opt/demo
 COPY backend/vhin backend/vhin
 COPY metrics metrics
+COPY ontology ontology
 
 FROM base AS warehouse
 COPY scripts/seed_demo.py scripts/seed_demo.py

@@ -1,0 +1,257 @@
+"""A small, read-only semantic ontology over live assets.
+
+Definitions are explicit, snapshot-bound YAML. Catalog lookup never augments or
+re-ranks document evidence, and relationships do not execute SQL automatically.
+"""
+from __future__ import annotations
+
+import os
+from contextlib import closing
+import sqlite3
+from pathlib import Path
+
+import sqlglot
+from sqlglot import exp
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from .documents import normalize
+from .metrics import definitions, compile_metric, MetricQuery
+from .retrieval import bm25
+
+KINDS = ("dataset", "metric", "concept", "document")
+MAX_ASSETS = 1000
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class DatasetMetadata(Strict):
+    title: str = Field(min_length=1,max_length=200)
+    description: str = Field(max_length=2000)
+    grain: str = Field(max_length=500)
+    key: list[str] = Field(max_length=10)
+    aliases: list[str] = Field(default_factory=list,max_length=30)
+
+
+class Concept(Strict):
+    id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
+    title: str = Field(min_length=1,max_length=200)
+    description: str = Field(max_length=2000)
+    aliases: list[str] = Field(default_factory=list,max_length=30)
+    assets: list[str] = Field(default_factory=list,max_length=30)
+
+
+class Relation(Strict):
+    left: str = Field(alias="from")
+    right: str = Field(alias="to")
+    cardinality: str = Field(max_length=100)
+    left_columns: list[str] = Field(min_length=1,max_length=10)
+    right_columns: list[str] = Field(min_length=1,max_length=10)
+    join_condition: str = Field(max_length=1000)
+    note: str = Field(max_length=1000)
+
+
+class DocumentLink(Strict):
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    asset: str = Field(max_length=200)
+    note: str = Field(max_length=1000)
+
+
+class CatalogConfig(Strict):
+    snapshot_id: str | None = None
+    demo_version: str | None = None
+    datasets: dict[str,DatasetMetadata] = Field(default_factory=dict,max_length=64)
+    concepts: list[Concept] = Field(default_factory=list,max_length=100)
+    relationships: list[Relation] = Field(default_factory=list,max_length=100)
+    document_links: list[DocumentLink] = Field(default_factory=list,max_length=100)
+
+
+def _matches_snapshot(entry, manifest):
+    if entry.get("snapshot_id"):
+        return entry["snapshot_id"] == manifest.get("snapshot_id")
+    return bool(entry.get("demo_version") and entry["demo_version"] == manifest.get("demo_version"))
+
+
+def _columns(table):
+    return {column["name"] for column in table.get("columns", [])}
+
+
+def _valid_metric(metric, tables):
+    """Do not advertise a metric that cannot resolve against the live schema."""
+    table = tables[metric["base_table"]]
+    names = _columns(table)
+    required = set(metric.get("allowed_dimensions", [])) | set(metric.get("default_filters", {}))
+    required.add(metric["time_column"])
+    expression = sqlglot.parse_one(metric["sql_expression"], read="duckdb")
+    required.update(c.name for c in expression.find_all(exp.Column))
+    if not required.issubset(names):
+        raise ValueError("Metric columns missing from snapshot")
+    compile_metric(metric, MetricQuery(metric_id=metric["id"]), list(tables))
+
+
+class Ontology:
+    def __init__(self, manifest, documents, *, document_ids=None, root=None, metrics=None):
+        self.snapshot_id = manifest.get("snapshot_id")
+        self.tables = manifest.get("tables", {})
+        self.nodes = {}
+        self.relationships = []
+        self.metrics = {}
+        self.warnings = []
+        root = Path(root or os.getenv("VHIN_ONTOLOGY_DIR", "ontology"))
+        configs = []
+        for path in sorted(root.glob("*.yaml")):
+            try:
+                config = CatalogConfig.model_validate(yaml.safe_load(path.read_text())).model_dump(by_alias=True)
+                if _matches_snapshot(config, manifest):
+                    configs.append((path.name, config))
+            except (OSError, ValueError, yaml.YAMLError, ValidationError) as exc:
+                self.warnings.append(f"{path.name}: {type(exc).__name__}")
+        for name, table in self.tables.items():
+            self._put("dataset:"+name, "dataset", name, "Registered snapshot table.", {
+                "table": name, "row_count": table["row_count"],
+                "columns": table["columns"], "grain": None, "key": [],
+                "source": "snapshot manifest",
+            })
+        for path, config in configs:
+            for name, extra in config.get("datasets", {}).items():
+                ident = "dataset:"+name
+                if ident not in self.nodes:
+                    self.warnings.append(f"{path}: missing dataset {name}")
+                    continue
+                key = extra.get("key", [])
+                if not set(key).issubset(_columns(self.tables[name])):
+                    self.warnings.append(f"{path}: invalid key for {name}")
+                    continue
+                node = self.nodes[ident]
+                if node["source"] != "snapshot manifest":
+                    self.warnings.append(f"{path}: duplicate dataset metadata {name}")
+                    continue
+                node.update(title=extra.get("title", name), description=extra.get("description", ""),
+                            grain=extra.get("grain"), key=key, aliases=extra.get("aliases", []),
+                            source=path)
+                if len(key) == 1:
+                    col = next(c for c in self.tables[name]["columns"] if c["name"] == key[0])
+                    node["key_check"] = ("unique_nonnull" if col.get("distinct_count")==node["row_count"] and
+                                         col.get("null_rate")==0 else "declared_not_verified")
+                elif key:
+                    node["key_check"] = "declared_composite_not_verified"
+        try:
+            configured = metrics if metrics is not None else definitions()
+        except (ValueError, OSError, yaml.YAMLError, KeyError, TypeError) as exc:
+            configured = {}
+            self.warnings.append(f"Metric configuration: {type(exc).__name__}")
+        for ident, metric in configured.items():
+            if not _matches_snapshot(metric, manifest):
+                continue
+            try:
+                _valid_metric(metric, self.tables)
+                self._put("metric:"+ident, "metric", metric["name"], metric["description"], {
+                    "metric_id": ident, "definition": metric, "source": "metric definition",
+                    "aliases": metric.get("aliases", []),
+                })
+                self.metrics[ident] = metric
+                self._link("metric:"+ident, "dataset:"+metric["base_table"], "computed_from")
+            except (ValueError, KeyError, TypeError, sqlglot.errors.SqlglotError):
+                self.warnings.append(f"Metric {ident}: incompatible with snapshot")
+        selected = set(document_ids) if document_ids is not None else None
+        for doc in documents:
+            if doc["status"] != "ready" or (selected is not None and doc["id"] not in selected):
+                continue
+            self._put("document:"+doc["id"], "document", doc["filename"],
+                      "Uploaded source; inspect extracted evidence for content.", {
+                          "document_id": doc["id"], "sha256": doc["sha256"],
+                          "pages": doc["pages"], "processing_strategy": doc["strategy"],
+                          "evidence_count": doc.get("evidence_count"), "source": "document store",
+                      })
+        for path, config in configs:
+            for concept in config.get("concepts", []):
+                ident = "concept:"+concept["id"]
+                refs = concept.get("assets", [])
+                if not set(refs).issubset(self.nodes):
+                    self.warnings.append(f"{path}: unresolved assets for {ident}")
+                    continue
+                if ident in self.nodes:
+                    self.warnings.append(f"{path}: duplicate {ident}")
+                    continue
+                self._put(ident, "concept", concept["title"], concept["description"], {
+                    "aliases": concept.get("aliases", []), "source": path,
+                })
+                for ref in refs:
+                    self._link(ident, ref, "describes")
+            for relation in config.get("relationships", []):
+                left, right = relation["from"], relation["to"]
+                if (left not in self.tables or right not in self.tables or
+                    not set(relation["left_columns"]).issubset(_columns(self.tables[left])) or
+                    not set(relation["right_columns"]).issubset(_columns(self.tables[right]))):
+                    self.warnings.append(f"{path}: unresolved join {left} → {right}")
+                    continue
+                detail = {k:relation[k] for k in ("cardinality","left_columns","right_columns","join_condition","note")}
+                detail["status"] = "declared; query grain must be verified"
+                self._link("dataset:"+left, "dataset:"+right, "declared_join", detail | {"source":path})
+            # Explicit SHA-based associations only; no inferred relevance or evidence claims.
+            for link in config.get("document_links", []):
+                for node in self.nodes.values():
+                    if node["kind"] == "document" and node["sha256"] == link["sha256"]:
+                        if link["asset"] in self.nodes:
+                            self._link(node["id"],link["asset"],"context_for",{
+                                "note":link.get("note","Related source; read evidence before making claims."),"source":path})
+                        else:self.warnings.append(f"{path}: missing linked asset {link['asset']}")
+
+    def _put(self, ident, kind, title, description, extra):
+        if len(self.nodes) >= MAX_ASSETS:
+            raise ValueError("Ontology exceeds 1,000 assets; narrow document scope")
+        self.nodes[ident] = {
+            "id":ident,"kind":kind,"title":title,"description":description,"aliases":[],
+            **extra,
+        }
+
+    def _link(self, left, right, kind, detail=None):
+        link = {"from":left,"to":right,"kind":kind,**(detail or {})}
+        if link not in self.relationships:
+            self.relationships.append(link)
+
+    def _summary(self, node):
+        return {k:node[k] for k in ("id","kind","title","description","aliases","source")}
+
+    def lookup(self, query="", kind=None, limit=10, offset=0):
+        if kind is not None and kind not in KINDS:
+            raise ValueError("Unknown ontology asset type")
+        if len(query)>500 or not 1<=limit<=100 or not 0<=offset<=MAX_ASSETS:
+            raise ValueError("Invalid catalog search")
+        nodes = {i:n for i,n in self.nodes.items() if kind is None or n["kind"] == kind}
+        if query.strip():
+            # This is independent metadata lookup. It never runs on document text
+            # or changes the evidence retrieval corpus/ranking.
+            values = [(i,normalize(" ".join([n["title"],i,n["description"],*n["aliases"]]))) for i,n in nodes.items()]
+            with closing(sqlite3.connect(":memory:")) as db:
+                ranked = bm25(db, values, query)
+            ids = [i for i,_ in ranked]
+        else:
+            ids = sorted(nodes,key=lambda i:(nodes[i]["kind"],nodes[i]["title"].casefold(),i))
+        return {"results":[self._summary(nodes[i]) for i in ids[offset:offset+limit]],
+                "total":len(ids),"offset":offset,"snapshot_id":self.snapshot_id}
+
+    def get(self, ident, *, tool_view=False):
+        node = self.nodes.get(ident)
+        if node is None:
+            raise ValueError("Unknown ontology asset")
+        links = [r for r in self.relationships if ident in (r["from"],r["to"])]
+        related = sorted({r["from"] if r["to"]==ident else r["to"] for r in links})
+        item = dict(node)
+        if tool_view and node["kind"] == "dataset":
+            # Preserve every column name and type, bound sampled values only.
+            item["columns"] = [
+                {**{k:v for k,v in col.items() if k != "values"},
+                 "values": [str(v)[:120] for v in col.get("values",[])[:8]],
+                 "values_complete": bool(col.get("values_complete")) and len(col.get("values",[]))<=8}
+                for col in node["columns"]
+            ]
+        return item | {"relationships":links,"related_assets":[self._summary(self.nodes[i]) for i in related],
+                       "snapshot_id":self.snapshot_id}
+
+    def metric(self, ident):
+        if ident not in self.metrics:
+            raise ValueError("Metric is not defined for the active snapshot")
+        return self.metrics[ident]

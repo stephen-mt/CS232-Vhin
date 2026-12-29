@@ -1,4 +1,5 @@
 - id: net_revenue
+  demo_version: commerce-2026-v1
   name: Net revenue
   description: Sum of net_amount for completed sales, excluding refunds and cancellations.
     VND.
@@ -12,6 +13,7 @@
   - channel
   time_column: order_date
 - id: order_count
+  demo_version: commerce-2026-v1
   name: Completed orders
   description: Number of distinct completed orders.
   base_table: sales
@@ -24,6 +26,7 @@
   - channel
   time_column: order_date
 - id: gross_margin
+  demo_version: commerce-2026-v1
   name: Gross margin
   description: Completed net revenue less cost of goods sold. VND.
   base_table: sales

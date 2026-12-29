@@ -47,15 +47,21 @@ def index(store, strategy, model, encode, *, root=None, document_ids=None, cache
     start = time.perf_counter()
     candidates = store.eligible(document_ids)
     done = store.existing_vectors(strategy,model)
+    native_hashes={}
+    if strategy=='native':
+        with store.connect() as db:
+            native_hashes={r[0]:r[1] for r in db.execute('SELECT evidence_id,asset_sha FROM visual_embeddings WHERE model=?',(model,))}
     count=0; encoded=0
     for ident,e in candidates.items():
         if strategy=='native':
             if e['element_type']!='page_image':
                 continue
-            if ident in done:
-                count+=1; continue
             path=asset_path(root,e['page_image_path'])
             sha=digest(path)
+            if ident in done:
+                if native_hashes[ident]!=sha:
+                    raise ValueError('Page image no longer matches its indexed source. Re-ingest the original document.')
+                count+=1; continue
             vector=encode(path)
             if digest(path)!=sha:
                 raise RuntimeError('Original page changed during indexing')
@@ -88,12 +94,14 @@ def index(store, strategy, model, encode, *, root=None, document_ids=None, cache
 
 
 def search(store, query, strategy='structure', ranker='bm25', top_k=5, *,
-           page_aware=False, document_ids=None, query_vector=None, model=None):
+           page_aware=False, document_ids=None, query_vector=None, model=None, root=None):
     start=time.perf_counter()
     if strategy not in STRATEGIES or ranker not in (*RANKERS,'maxsim') or not query.strip() or len(query)>2000 or not 1<=top_k<=50:
         raise ValueError('Invalid retrieval request')
     if (strategy=='native') != (ranker=='maxsim'):
         raise ValueError('Native visual retrieval requires MaxSim; text uses BM25, dense or RRF')
+    if strategy=='native' and page_aware:
+        raise ValueError('Native retrieval already ranks pages')
     eligible=store.eligible(document_ids)
     eligible={i:e for i,e in eligible.items() if (e['element_type']=='page_image')==(strategy=='native')}
     if strategy!='native':
@@ -111,6 +119,10 @@ def search(store, query, strategy='structure', ranker='bm25', top_k=5, *,
                 rows=db.execute('SELECT * FROM visual_embeddings WHERE model=?',(model,))
                 for r in rows:
                     if r['evidence_id'] not in eligible:continue
+                    if root is not None:
+                        path=asset_path(root,eligible[r['evidence_id']]['page_image_path'])
+                        if digest(path)!=r['asset_sha']:
+                            raise ValueError('Native page image changed after indexing')
                     vec=np.frombuffer(r['vectors'],dtype='<f2').reshape(r['tokens'],r['dim'])
                     dense.append((r['evidence_id'],maxsim(q,vec)))
             else:

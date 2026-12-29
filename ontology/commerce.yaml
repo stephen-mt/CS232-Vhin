@@ -1,0 +1,132 @@
+# Authored metadata for the shipped synthetic snapshot, not an inferred graph.
+# For a custom snapshot, use its exact snapshot_id instead of demo_version.
+demo_version: commerce-2026-v1
+datasets:
+  sales:
+    title: Sales orders
+    grain: One row per order_id.
+    description: Actual order amount and cost, order status and acquisition channel. Use order_date for sales reporting.
+    aliases: [orders, revenue, "đơn hàng", "doanh thu"]
+    key: [order_id]
+  products:
+    title: Products
+    grain: One row per product_id.
+    description: Catalog list price is a unit price, not realized sales revenue.
+    aliases: [SKU, product catalog, "sản phẩm"]
+    key: [product_id]
+  customers:
+    title: Customers
+    grain: One row per customer_id.
+    description: Registered customer accounts, home region and segment. An account is not necessarily an active purchaser.
+    aliases: [buyers, segmentation, "khách hàng", "phân khúc"]
+    key: [customer_id]
+  fulfillment:
+    title: Fulfillment
+    grain: At most one shipment per order_id; online non-cancelled orders only.
+    description: Promised and delivered dates, carrier, delivery status and incurred shipping cost.
+    aliases: [shipping, SLA, logistics, "vận chuyển", "giao hàng"]
+    key: [order_id]
+  refund_events:
+    title: Refund events
+    grain: One row per refund_id, possibly multiple events for an order_id.
+    description: Payment reversals; refund_date is the date of the cash reversal, not the order date.
+    aliases: [refunds, returns, reversal, "hoàn tiền"]
+    key: [refund_id]
+  finance_plan:
+    title: Finance plan
+    grain: One row per calendar month and region.
+    description: Independent revenue targets in VND. Aggregate sales to matching month and region before joining.
+    aliases: [budget, target, plan, "kế hoạch"]
+    key: [month, region]
+  supplier_terms:
+    title: Supplier terms
+    grain: One row per product_id.
+    description: Contract supplier, tier and rebate in basis points (100 basis points = 1%). No automatic revenue deductions.
+    aliases: [supplier, rebate, "nhà cung cấp"]
+    key: [product_id]
+concepts:
+  - id: recognized-revenue
+    title: Recognized net revenue
+    description: Completed sales only; cancelled and refunded orders are excluded. Cash refunded is a separate event measure and should not be subtracted a second time.
+    aliases: [recognized revenue, completed sales, net revenue, "doanh thu thuần"]
+    assets: [dataset:sales, metric:net_revenue, metric:cash_refunded]
+  - id: reporting-period
+    title: Reporting period
+    description: Sales use order_date; cash reversals use refund_date; delivered-only service rates use promised_date as configured in the metric. Calendar month is DATE_TRUNC('month', order_date) for sales.
+    aliases: [monthly trend, reporting date, calendar month, "tháng"]
+    assets: [dataset:sales, dataset:refund_events, dataset:fulfillment]
+  - id: active-purchasers
+    title: Active purchasing customers
+    description: Count distinct customer_id among completed orders in the chosen interval; do not count all registered customer accounts as purchasers.
+    aliases: [active customer, unique buyers, "khách hàng hoạt động"]
+    assets: [dataset:sales, dataset:customers]
+  - id: repeat-purchasers
+    title: Repeat purchasing customers
+    description: Customers with at least two completed orders in the selected period. Aggregate per customer before counting.
+    aliases: [repeat purchase, returning customers, retention, "mua lại"]
+    assets: [dataset:sales, dataset:customers]
+  - id: delivery-performance
+    title: Delivery performance
+    description: On-time rate uses delivered shipments only, with delivered_date no later than promised_date. A lost-shipment rate uses all shipment rows. Shipping expense includes lost shipments.
+    aliases: [OTD, delivery rate, SLA attainment, lost shipment, "đúng hạn"]
+    assets: [dataset:fulfillment, metric:on_time_delivery, metric:shipping_expense]
+  - id: refund-grain
+    title: Refund event grain
+    description: Sum cash refunds by refund_id or aggregate by order_id before joining orders. Counting refund event rows as refunded orders or summing sales after a raw event join can double count.
+    aliases: [refund fanout, reversal, duplicate orders, "hoàn tiền"]
+    assets: [dataset:sales, dataset:refund_events, metric:cash_refunded]
+  - id: target-attainment
+    title: Revenue target attainment
+    description: Aggregate completed sales at month and region before joining finance_plan. Divide total matched actual revenue by total matched revenue target, not the average of regional percentages.
+    aliases: [target attainment, plan variance, budget, "chỉ tiêu"]
+    assets: [dataset:sales, dataset:finance_plan, metric:net_revenue]
+relationships:
+  - from: sales
+    to: customers
+    cardinality: many-to-one
+    left_columns: [customer_id]
+    right_columns: [customer_id]
+    join_condition: sales.customer_id = customers.customer_id
+    note: Join to the customer dimension to group orders by segment.
+  - from: sales
+    to: products
+    cardinality: many-to-one
+    left_columns: [product_id]
+    right_columns: [product_id]
+    join_condition: sales.product_id = products.product_id
+    note: Join the product dimension; list_price is not order revenue.
+  - from: sales
+    to: fulfillment
+    cardinality: one-to-zero-or-one
+    left_columns: [order_id]
+    right_columns: [order_id]
+    join_condition: sales.order_id = fulfillment.order_id
+    note: Store purchases and cancelled orders do not have a shipment; use a left join to keep orders.
+  - from: sales
+    to: refund_events
+    cardinality: one-to-many
+    left_columns: [order_id]
+    right_columns: [order_id]
+    join_condition: sales.order_id = refund_events.order_id
+    note: Aggregate refund events by order_id before joining sales measures to avoid fanout.
+  - from: sales
+    to: finance_plan
+    cardinality: aggregate-to-one
+    left_columns: [order_date, region]
+    right_columns: [month, region]
+    join_condition: "Aggregate sales by DATE_TRUNC('month', order_date) and region; join the aggregate on month and region."
+    note: Do not join raw orders directly to recurring monthly targets.
+  - from: products
+    to: supplier_terms
+    cardinality: one-to-one
+    left_columns: [product_id]
+    right_columns: [product_id]
+    join_condition: products.product_id = supplier_terms.product_id
+    note: Rebates are contract metadata, not a net revenue calculation.
+document_links:
+  - sha256: "783766644aee32e6ecbc56cfabc7f7dead1a991a0e039d7e2097a615a0ced625"
+    asset: concept:refund-grain
+    note: Synthetic policy example; not transaction records.
+  - sha256: "783766644aee32e6ecbc56cfabc7f7dead1a991a0e039d7e2097a615a0ced625"
+    asset: concept:delivery-performance
+    note: Synthetic chart values are illustrative and are not computed from the DuckDB snapshot.

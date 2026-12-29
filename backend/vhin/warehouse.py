@@ -129,6 +129,7 @@ class Query(BaseModel):
     sql: str=Field(max_length=18000)
     allowed: list[str]=Field(max_length=64)
     params: list[str|int|float|bool|None]=Field(default_factory=list,max_length=100)
+    expected_snapshot_id: str|None=None
 
 app=FastAPI(title="Vhin read-only warehouse")
 slots=threading.BoundedSemaphore(2)
@@ -141,6 +142,8 @@ def get_manifest():
 @app.post("/execute")
 def run(q:Query):
     path,m=manifest()
+    if q.expected_snapshot_id is not None and q.expected_snapshot_id!=m["snapshot_id"]:
+        raise HTTPException(409,"Snapshot changed; refresh the ontology before executing")
     if not set(q.allowed).issubset(m["tables"]): raise HTTPException(400,"Unregistered dataset")
     if not slots.acquire(blocking=False): raise HTTPException(429,"Query worker busy")
     try:

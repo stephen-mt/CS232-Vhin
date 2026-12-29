@@ -15,14 +15,16 @@ import httpx
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.responses import StreamingResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 
 from .documents import DocumentStore, uid
 from . import retrieval
 from .workspace import Workspace
-from .metrics import definitions, compile_metric, MetricQuery
+from .metrics import compile_metric, MetricQuery
+from .warehouse import guard
+from .ontology import Ontology, KINDS
 from .charts import ChartRequest, chart
-from .agent import run_agent, VisualToolResult
+from .agent import run_agent, VisualToolResult, compact
 from .provider import model_config, embedding_model, embed
 from .visual_retrieval import enabled, encoder, asset_path
 
@@ -47,7 +49,9 @@ async def warehouse(method,path,data=None,timeout=25):
         async with httpx.AsyncClient(timeout=timeout,trust_env=False) as c:
             response=await c.request(method,WH+path,json=data)
         if response.is_error:
-            raise HTTPException(response.status_code,response.json().get("detail","Warehouse request failed"))
+            try:detail=response.json().get("detail","Warehouse request failed")
+            except (ValueError,AttributeError):detail="Warehouse request failed"
+            raise HTTPException(response.status_code,detail)
         return response.json()
     except httpx.HTTPError as e:raise HTTPException(503,"Data warehouse unavailable") from e
 
@@ -93,7 +97,7 @@ def perform_search(q:Search):
         except ValueError:raise
         except Exception as exc:raise ValueError(f"Requested model unavailable ({type(exc).__name__}); no fallback") from exc
     result=retrieval.search(store,q.query,q.strategy,q.ranker,q.top_k,page_aware=q.page_aware,
-        document_ids=q.document_ids,query_vector=vector,model=model)
+        document_ids=q.document_ids,query_vector=vector,model=model,root=evidence_root if q.strategy=="native" else None)
     result["total_query_ms"]=round((time.perf_counter()-start)*1000,3)
     # Missing enrichment is visible rather than misreported as successful vision.
     if q.strategy=="vision":
@@ -156,7 +160,7 @@ def index_info():return dict(index_status)|store.storage()
 def build_index(q:Selection):
     if q.ranker=="bm25":raise ValueError("BM25 index is created during ingestion")
     if not index_lock.acquire(False):raise HTTPException(409,"An index is already being built")
-    index_status.update(state="indexing",strategy=q.strategy,error=None)
+    index_status.clear();index_status.update(state="indexing",strategy=q.strategy,error=None)
     try:
         model,encode,_=configured_encoder(q.strategy)
         result=retrieval.index(store,q.strategy,model,encode,root=evidence_root,document_ids=q.document_ids,cache={})
@@ -170,34 +174,89 @@ def build_index(q:Selection):
 
 @app.get("/api/manifest")
 async def manifest():return await warehouse("GET","/manifest")
+
+
+async def ontology_for(document_ids=None, *, require_warehouse=False):
+    try:
+        current=await manifest()
+        unavailable=False
+    except HTTPException:
+        if require_warehouse:raise
+        current={}
+        unavailable=True
+    catalog=Ontology(current,store.list_documents(),document_ids=document_ids)
+    if unavailable:catalog.warnings.append("Warehouse unavailable; only document assets are shown.")
+    return catalog
+
+
+@app.get("/api/ontology")
+async def ontology(query:str="",kind:str|None=None,limit:int=50,offset:int=0):
+    catalog=await ontology_for()
+    return catalog.lookup(query,kind,limit,offset)|{"warnings":catalog.warnings,
+            "counts":{k:sum(n["kind"]==k for n in catalog.nodes.values()) for k in KINDS},
+            "relationship_count":len(catalog.relationships)}
+
+
+@app.get("/api/ontology/assets/{ident}")
+async def ontology_asset(ident:str):
+    return (await ontology_for()).get(ident)
+
+
 @app.get("/api/metrics")
 async def metrics():
-    tables=(await manifest())["tables"]
-    return [m for m in definitions().values() if m["base_table"] in tables]
+    return list((await ontology_for([],require_warehouse=True)).metrics.values())
+
+
 @app.get("/api/sessions")
 def sessions():return state.sessions()
+
+
 @app.post("/api/sessions")
-def create_session(q:Selection):return state.new_session(q.model_dump())
+def create_session(q:Selection):
+    if q.document_ids is not None:
+        known={d["id"] for d in store.list_documents()}
+        if not set(q.document_ids).issubset(known):raise ValueError("Unknown document scope")
+    return state.new_session(q.model_dump())
+
+
 @app.get("/api/sessions/{s}")
 def session(s:str):return state.session(s)
 
-async def run_sql(s,sql,params=None,metric=None):
+
+async def run_sql(s,sql,params=None,metric=None,catalog=None):
     state.session(s)
-    tables=list((await manifest())["tables"])
-    r=await warehouse("POST","/execute",{"sql":sql,"allowed":tables,"params":params or []})
+    if catalog is None:
+        catalog=await ontology_for([],require_warehouse=True)
+    if not catalog.snapshot_id or not catalog.tables:
+        raise ValueError("Warehouse is unavailable or contains no datasets")
+    r=await warehouse("POST","/execute",{"sql":sql,"allowed":list(catalog.tables),
+        "params":params or [],"expected_snapshot_id":catalog.snapshot_id})
     if "error" in r:raise ValueError(r["error"])
+    if r.get("snapshot_id")!=catalog.snapshot_id:
+        raise ValueError("Snapshot changed during execution; start a new query")
     return state.save_result(s,r|{"sql_params":params or [],"metric":metric})
 
-async def run_metric(s,q):
-    m=definitions().get(q.metric_id)
-    if not m:raise ValueError("Unknown metric")
-    sql,params=compile_metric(m,q,list((await manifest())["tables"]))
-    return await run_sql(s,sql,params,{"definition":m,"query":q.model_dump()})
+
+async def run_metric(s,q,catalog=None):
+    if catalog is None:catalog=await ontology_for([],require_warehouse=True)
+    m=catalog.metric(q.metric_id)
+    sql,params=compile_metric(m,q,list(catalog.tables))
+    return await run_sql(s,sql,params,{"definition":m,"query":q.model_dump(),
+        "ontology_id":"metric:"+q.metric_id},catalog=catalog)
+
+
+class SQLQuery(BaseModel):
+    sql:str=Field(min_length=1,max_length=18000)
+
 
 @app.post("/api/sessions/{s}/sql")
-async def manual_sql(s:str,q:dict):return await run_sql(s,q["sql"])
+async def manual_sql(s:str,q:SQLQuery):return await run_sql(s,q.sql)
+
+
 @app.post("/api/sessions/{s}/metric")
 async def manual_metric(s:str,q:MetricQuery):return await run_metric(s,q)
+
+
 @app.get("/api/sessions/{s}/results")
 def result_list(s:str):return state.results(s)
 @app.get("/api/sessions/{s}/results/{r}")
@@ -212,65 +271,149 @@ def export(s:str,r:str):
 def make_chart(s:str,q:ChartRequest):return chart(state.result(s,q.result_id),q)
 
 
-class Message(BaseModel):question:str=Field(min_length=1,max_length=9000)
+class Message(BaseModel):
+    question:str=Field(min_length=1,max_length=9000)
+
+
+class CatalogSearch(BaseModel):
+    query:str=Field(default="",max_length=500)
+    kind:Literal["dataset","metric","concept","document"]|None=None
+    offset:int=Field(default=0,ge=0,le=1000)
+
+
+class DocumentSearch(BaseModel):
+    query:str=Field(min_length=1,max_length=2000)
+    document_id:str|None=None
+
+
+class EvidenceRead(BaseModel):
+    evidence_id:str
+    representation:Literal["text","table","vision"]
+    offset:int=Field(default=0,ge=0,le=40000)
+
+
+class Finish(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    answer:str=Field(min_length=1,max_length=20000)
+    evidence_ids:list[str]=Field(default_factory=list,max_length=25)
+    ontology_ids:list[str]=Field(default_factory=list,max_length=15)
+    result_id:str|None=None
+    chart_kind:Literal["table","bar","line","pie","donut","scatter","kpi"]|None=None
+    x:str|None=None
+    y:str|None=None
+    unstructured:bool=False
 
 
 @app.post("/api/sessions/{s}/messages")
 async def message(s:str,q:Message):
     sess=state.session(s);settings=Selection(**sess["settings"])
+    if not q.question.strip():raise ValueError("Enter a question")
     if not model_config()["chat"]:raise HTTPException(503,"Configure Gemini chat to use the Data Agent. Document search and SQL work independently.")
-    try:
-        schema=(await manifest())["tables"]
-    except HTTPException:schema={}
-    profile={"datasets":list(schema),"tools":["search_documents","inspect_visual_evidence","inspect_result"],
-             "metrics":[{"id":m["id"],"name":m["name"]} for m in definitions().values() if m["base_table"] in schema]}
-    if schema:profile["tools"]+=["describe_dataset","execute_sql","execute_metric"]
+    catalog=await ontology_for(settings.document_ids)
+    profile={"snapshot_id":catalog.snapshot_id,
+             "asset_counts":{k:sum(n["kind"]==k for n in catalog.nodes.values()) for k in KINDS},
+             "tools":["ontology_search","ontology_get_asset","search_documents","inspect_document_evidence","inspect_visual_evidence","inspect_result"]}
+    if catalog.tables:profile["tools"].append("execute_sql")
+    if catalog.metrics:profile["tools"].append("execute_metric")
     history=[t for t in sess["turns"] if t["status"]=="done" and t.get("answer")]
     turn=state.start(s,q.question);events=asyncio.Queue(maxsize=60)
-    retrieved={};results={};inspected=set();image_calls=[];trace=[]
+    retrieved={};seen_evidence={};results={};inspected=set();image_calls=[];observed_assets={};trace=[]
+
     async def emit(kind,data):
         trace.append({"type":kind,**data});await events.put((kind,data))
 
     def preview(r):
-        results[r["id"]]=r
-        return {k:r[k] for k in ("id","columns","row_count","truncated","snapshot_id","sql","metric") if k in r}|{"rows":r["rows"][:15],"preview_only":len(r["rows"])>15}
+        # Preserve only actual rows, bounded to provider context.
+        payload={k:r[k] for k in ("id","columns","row_count","truncated","snapshot_id","sql","sql_params",
+                   "metric","sanity_warnings","tables") if k in r}|{"rows":r["rows"][:15],
+                   "preview_only":len(r["rows"])>15 or r["truncated"]}
+        out=compact(payload)
+        if "error" not in out:
+            results[r["id"]]=r
+            if r.get("metric") and r["snapshot_id"]==catalog.snapshot_id:
+                metric_id=r["metric"].get("ontology_id")
+                if metric_id in catalog.nodes and r["metric"].get("definition")==catalog.nodes[metric_id].get("definition"):
+                    # The response includes this exact metric definition.
+                    observed_assets[metric_id]={
+                        "id":metric_id,"kind":"metric","title":r["metric"]["definition"]["name"],
+                        "description":r["metric"]["definition"]["description"],
+                        "definition":r["metric"]["definition"],"source":"executed metric definition",
+                        "snapshot_id":r["snapshot_id"],
+                    }
+        return out
 
     async def dispatch(name,args):
+        if name=="ontology_search":
+            request=CatalogSearch(**args)
+            return compact(catalog.lookup(request.query,request.kind,10,request.offset))
+        if name=="ontology_get_asset":
+            ident=args.get("asset_id")
+            out=compact(catalog.get(ident,tool_view=True))
+            if "error" not in out:observed_assets[ident]=out
+            return out
         if name=="search_documents":
-            out=await asyncio.to_thread(perform_search,Search(**settings.model_dump(),query=args["query"],top_k=5))
+            request=DocumentSearch(**args)
+            scope=[n["document_id"] for n in catalog.nodes.values() if n["kind"]=="document"]
+            if len(scope)>500:raise ValueError("Choose a narrower document scope (maximum 500 ready documents)")
+            if request.document_id:
+                if "document:"+request.document_id not in catalog.nodes:raise ValueError("Document outside current conversation or not ready")
+                scope=[request.document_id]
+            out=await asyncio.to_thread(perform_search,Search(**(settings.model_dump()|{"document_ids":scope}),query=request.query,top_k=5))
             hits=[]
             for ev in out["results"]:
                 retrieved[ev["id"]]=ev
-                hits.append({k:ev.get(k) for k in ("id","filename","page_num","element_type","bbox","score")}|
-                    {k:(ev.get(k) or "")[:1100] for k in ("raw_text","table_markdown","summary")}|
+                hits.append({k:ev.get(k) for k in ("id","document_id","filename","page_num","element_type","bbox","score")}|
+                    {k:(ev.get(k) or "")[:700] for k in ("raw_text","table_markdown","summary")}|
                     {"has_page":bool(ev.get("page_image_path")),"has_crop":bool(ev.get("crop_image_path"))})
-            return {"results":hits,"strategy":out["strategy"],"ranker":out["ranker"],"warning":out.get("warning")}
+            payload=compact({"results":hits,"strategy":out["strategy"],"ranker":out["ranker"],"warning":out.get("warning")})
+            for hit in payload.get("results",[]):seen_evidence[hit["id"]]=retrieved[hit["id"]]
+            return payload
+        if name=="inspect_document_evidence":
+            request=EvidenceRead(**args)
+            if request.evidence_id not in seen_evidence:raise ValueError("Select evidence returned by search_documents")
+            ev=seen_evidence[request.evidence_id];field={"text":"raw_text","table":"table_markdown","vision":"summary"}[request.representation]
+            value=ev.get(field) or ""
+            if not value:raise ValueError("Requested representation is unavailable; inspect the original image when appropriate")
+            end=request.offset+5000
+            return {"evidence_id":request.evidence_id,"representation":request.representation,"content":value[request.offset:end],
+                    "offset":request.offset,"next_offset":end if end<len(value) else None}
         if name=="inspect_visual_evidence":
             ident=args.get("evidence_id");kind=args.get("kind")
-            if ident not in retrieved or kind not in ("page","crop") or len(image_calls)>=3:
+            if ident not in seen_evidence or kind not in ("page","crop") or len(image_calls)>=3:
                 raise ValueError("Select retrieved evidence and a valid preview; three images per turn")
-            ev=retrieved[ident];relative=ev.get(kind+"_image_path")
+            ev=seen_evidence[ident];relative=ev.get(kind+"_image_path")
             if not relative:raise ValueError("Image is not available")
             from .media_ingest import vision_image
             part=await asyncio.to_thread(vision_image,asset_path(evidence_root,relative))
             inspected.add(ident);image_calls.append(ident)
             return VisualToolResult({"evidence_id":ident,"filename":ev["filename"],"page":ev["page_num"],"view":kind},part.inline_data.data,part.inline_data.mime_type)
-        if name=="describe_dataset":
-            if args.get("table") not in schema:raise ValueError("Unknown table")
-            return schema[args["table"]]
-        if name=="execute_sql":r=await run_sql(s,args["sql"])
-        elif name=="execute_metric":r=await run_metric(s,MetricQuery(**args))
-        elif name=="inspect_result":r=state.result(s,args["result_id"])
+        if name=="execute_sql":
+            sql=SQLQuery(**args).sql
+            _,used=guard(sql,list(catalog.tables))
+            missing=[f"dataset:{table}" for table in used if f"dataset:{table}" not in observed_assets]
+            if missing:raise ValueError("Inspect dataset assets with ontology_get_asset first: "+", ".join(missing))
+            r=await run_sql(s,sql,catalog=catalog)
+        elif name=="execute_metric":
+            r=await run_metric(s,MetricQuery(**args),catalog=catalog)
+        elif name=="inspect_result":
+            r=state.result(s,args["result_id"])
         elif name=="finish_analysis":
-            answer=args.get("answer");ids=list(dict.fromkeys(args.get("evidence_ids",[])));rid=args.get("result_id")
-            if not isinstance(answer,str) or not answer.strip() or len(answer)>20000:raise ValueError("Missing valid answer")
-            if not set(ids).issubset(retrieved):raise ValueError("Cite only retrieved evidence")
-            if any(retrieved[i]["element_type"]=="page_image" and i not in inspected for i in ids):
-                raise ValueError("Inspect original page pixels before citing native visual evidence")
+            final=Finish(**args)
+            answer=final.answer.strip();ids=list(dict.fromkeys(final.evidence_ids))
+            ontology_ids=list(dict.fromkeys(final.ontology_ids));rid=final.result_id
+            if not answer:raise ValueError("Missing valid answer")
+            if not set(ids).issubset(seen_evidence):raise ValueError("Cite only evidence actually returned by tools")
+            if any(seen_evidence[i]["element_type"] in ("page_image","picture","figure","chart") and i not in inspected for i in ids):
+                raise ValueError("Inspect original page or crop pixels before citing visual evidence")
+            if not set(ontology_ids).issubset(observed_assets):raise ValueError("Inspect ontology asset before citing its definition")
             if rid and rid not in results:raise ValueError("Select an executed or inspected result")
-            spec=chart(results[rid],ChartRequest(result_id=rid,kind=args["chart_kind"],x=args.get("x"),y=args.get("y"))) if rid and args.get("chart_kind") else None
-            return {"answer":answer,"evidence_ids":ids,"result_id":rid,"chart":spec,"retrieved_ids":list(retrieved),
-                    "grounding_status":"executed_result" if rid else "cited_sources" if ids else "unverified","trace":trace}
+            if final.chart_kind and not rid:raise ValueError("A chart requires an executed result")
+            spec=chart(results[rid],ChartRequest(result_id=rid,kind=final.chart_kind,x=final.x,y=final.y)) if rid and final.chart_kind else None
+            warning="Result belongs to an older snapshot." if rid and results[rid].get("snapshot_id")!=catalog.snapshot_id else None
+            return {"answer":answer,"evidence_ids":ids,"ontology_ids":ontology_ids,
+                    "ontology_citations":[observed_assets[i] for i in ontology_ids],"result_id":rid,"chart":spec,
+                    "retrieved_ids":list(retrieved),"seen_evidence_ids":list(seen_evidence),"warning":warning,
+                    "grounding_status":"executed_result" if rid else "cited_sources" if ids else "ontology_context" if ontology_ids else "unverified","trace":trace}
         else:raise ValueError("Unsupported tool")
         await emit("result",{"result_id":r["id"],"row_count":r["row_count"]})
         return preview(r)

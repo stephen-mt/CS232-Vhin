@@ -37,7 +37,7 @@ def evaluate_native(directory,work,docs,questions,dense=True):
         rows=[]
         for q in questions:
             start=time.perf_counter();v=native.query(q["question"])
-            result=search(store,q["question"],"native","maxsim",5,query_vector=v,model=native.identity)
+            result=search(store,q["question"],"native","maxsim",5,query_vector=v,model=native.identity,root=root)
             ranked=ranked_pages(result)
             rows.append(q|{"condition":"pixels","ranked":ranked,"latency_ms":(time.perf_counter()-start)*1000,**score_pages(ranked,q)})
         return {"status":"measured","model":native.identity,"indexed_pages":expected,"expected_pages":expected,

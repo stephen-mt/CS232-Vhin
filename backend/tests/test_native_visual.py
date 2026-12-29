@@ -42,3 +42,20 @@ def test_native_index_strict_scope_and_pixel_ranking(tmp_path):
     assert search(store,"blue","native","maxsim",document_ids=[],query_vector=[[0,1]],model="fixture")["results"]==[]
     with pytest.raises(ValueError,match="Incomplete"):
         search(store,"blue","native","maxsim",query_vector=[[0,1]],model="unindexed")
+
+
+def test_native_index_rejects_changed_pixels(tmp_path):
+    store=DocumentStore(tmp_path/"store.db")
+    rel="doc/pages/page_1.png"
+    path=tmp_path/rel
+    path.parent.mkdir(parents=True)
+    Image.new("RGB",(10,10),"red").save(path)
+    store.register("doc","source.pdf","a"*64,"application/pdf","raster")
+    store.complete("doc",{"pages":1,"evidence":page_anchors({1:(rel,10,10)})})
+    index(store,"native","fixture",lambda _: [[1,0]],root=tmp_path)
+    assert search(store,"x","native","maxsim",query_vector=[[1,0]],model="fixture",root=tmp_path)["results"]
+    Image.new("RGB",(10,10),"blue").save(path)
+    with pytest.raises(ValueError):
+        search(store,"x","native","maxsim",query_vector=[[1,0]],model="fixture",root=tmp_path)
+    with pytest.raises(ValueError):
+        index(store,"native","fixture",lambda _: [[0,1]],root=tmp_path)

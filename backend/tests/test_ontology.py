@@ -1,0 +1,161 @@
+"""Exercise the semantic catalog against actual snapshot and document storage."""
+import copy
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import duckdb
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from google.genai import types
+
+from vhin.ontology import Ontology
+from vhin.documents import DocumentStore
+from vhin.workspace import Workspace
+from vhin.metrics import MetricQuery, compile_metric
+from vhin import warehouse, api_v2
+
+
+@pytest.fixture(scope="module")
+def snapshot(tmp_path_factory):
+    path = tmp_path_factory.mktemp("ontology-snapshot")
+    subprocess.run([sys.executable, "scripts/seed_demo.py", str(path)], check=True)
+    return path, json.loads((path / "manifest.json").read_text())
+
+
+def test_catalog_metadata_and_snapshot_binding(snapshot):
+    path, manifest = snapshot
+    c = Ontology(manifest, [])
+    assert not c.warnings
+    assert len(c.tables) == 7 and len(c.metrics) == 6
+    assert c.lookup(kind="concept")["total"] == 7
+    assert c.lookup("hoàn tiền", "concept")["results"][0]["id"] == "concept:refund-grain"
+    assert c.lookup(kind="dataset", limit=3, offset=3)["results"] != c.lookup(kind="dataset", limit=3)["results"]
+    sales = c.get("dataset:sales")
+    assert sales["key"] == ["order_id"]
+    assert any("refund_events" in r["to"] and r["kind"] == "declared_join" for r in sales["relationships"])
+    assert any(r["kind"] == "computed_from" for r in sales["relationships"])
+    q = MetricQuery(metric_id="net_revenue", dimensions=["region"])
+    sql, params = compile_metric(c.metric(q.metric_id), q, list(c.tables))
+    with duckdb.connect(str(path/"snapshot.duckdb"), read_only=True) as db:
+        expected = db.execute("SELECT region, SUM(net_amount) FROM sales WHERE status='completed' GROUP BY region ORDER BY region").fetchall()
+        assert db.execute(sql, params).fetchall() == expected
+    custom = copy.deepcopy(manifest)
+    custom.pop("demo_version", None)
+    custom["snapshot_id"] = "unrelated"
+    other = Ontology(custom, [])
+    assert not other.metrics and other.get("dataset:sales")["grain"] is None
+    assert not other.relationships
+    with pytest.raises(ValueError, match="active snapshot"):
+        other.metric("net_revenue")
+
+
+def test_document_scope_and_explicit_link(snapshot):
+    _, manifest = snapshot
+    import yaml
+    cfg = yaml.safe_load(Path("ontology/commerce.yaml").read_text())
+    sha = cfg["document_links"][0]["sha256"]
+    docs = [dict(id=i, filename=i+".pdf", sha256=h, pages=1, strategy="layout", status=s)
+            for i,h,s in [("match",sha,"ready"),("other","a"*64,"ready"),("pending",sha,"queued")]]
+    c = Ontology(manifest, docs, document_ids=["match", "pending"])
+    assert c.lookup(kind="document")["total"] == 1
+    assert any(r["kind"]=="context_for" for r in c.get("document:match")["relationships"])
+    with pytest.raises(ValueError): c.get("document:other")
+    c = Ontology(manifest, docs)
+    assert not c.get("document:other")["relationships"]
+
+
+def response(*calls):
+    return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(
+        role="model", parts=[types.Part(function_call=types.FunctionCall(name=name,args=args)) for name,args in calls]))])
+
+
+def test_real_api_agent_dispatch_and_warehouse(snapshot, tmp_path, monkeypatch):
+    path, manifest = snapshot
+    monkeypatch.setenv("VHIN_SNAPSHOT_DIR", str(path))
+    monkeypatch.setattr(api_v2, "store", DocumentStore(tmp_path/"documents.db"))
+    # Two scoped text-evidence fixtures with genuine persisted page provenance.
+    from vhin.ingest_v2 import page_anchors
+    from PIL import Image
+    root = tmp_path/"evidence"
+    monkeypatch.setattr(api_v2,"evidence_root",root)
+    for ident, digest in [("allowed","a"*64),("excluded","b"*64)]:
+        rel=f"{ident}/pages/page_1.png"
+        image=root/rel;image.parent.mkdir(parents=True)
+        Image.new("RGB",(20,20),"white").save(image)
+        api_v2.store.register(ident,ident+".pdf",digest,"application/pdf","layout")
+        anchor=page_anchors({1:(rel,20,20)})[0]
+        text=anchor|{"id":ident+"-text","element_type":"text","raw_text":"Return window is 30 days."}
+        api_v2.store.complete(ident,{"pages":1,"evidence":[anchor,text]})
+    monkeypatch.setattr(api_v2, "state", Workspace(tmp_path/"sessions.db"))
+    monkeypatch.setattr(api_v2, "model_config", lambda: {"chat":True,"vision":False})
+    async def wh(method, route, data=None, timeout=25):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=warehouse.app),base_url="http://warehouse") as client:
+            r = await client.request(method, route, json=data)
+            if r.is_error:
+                from fastapi import HTTPException
+                raise HTTPException(r.status_code,r.json()["detail"])
+            return r.json()
+    monkeypatch.setattr(api_v2, "warehouse", wh)
+    original = api_v2.run_agent
+    calls = []
+    async def generate(**kwargs):
+        # Simulated provider; actual tool dispatcher, SQL execution and SSE are not mocked.
+        step = len(calls)
+        prev = kwargs["contents"][-1].parts[0].function_response if step else None
+        v = prev.response["result"] if prev else None
+        calls.append(v)
+        if step == 0:
+            return response(("execute_sql", {"sql":"SELECT COUNT(*) FROM sales"}))
+        if step == 1:
+            assert "Inspect dataset assets" in v["error"]
+            return response(("ontology_search", {"query":"revenue","kind":"metric"}))
+        if step == 2:
+            assert any(x["id"]=="metric:net_revenue" for x in v["results"])
+            return response(("ontology_get_asset", {"asset_id":"dataset:sales"}))
+        if step == 3:
+            assert v["key"] == ["order_id"]
+            return response(("execute_sql", {"sql":"SELECT COUNT(*) AS orders FROM sales"}))
+        if step == 4:
+            assert v["rows"] == [[24000]]
+            return response(("finish_analysis", {"answer":"Wrong citation","result_id":v["id"],"ontology_ids":["concept:refund-grain"]}))
+        if step == 5:
+            assert "Inspect ontology asset" in v["error"]
+            return response(("execute_metric", {"metric_id":"net_revenue","dimensions":["region"]}))
+        if step == 6:
+            assert v["metric"]["ontology_id"] == "metric:net_revenue" and v["snapshot_id"]==manifest["snapshot_id"]
+            return response(("search_documents", {"query":"return window","document_id":"excluded"}))
+        if step == 7:
+            assert "outside" in v["error"]
+            return response(("search_documents", {"query":"return window"}))
+        if step == 8:
+            assert [e["id"] for e in v["results"]] == ["allowed-text"]
+            return response(("inspect_document_evidence",{"evidence_id":"allowed-text","representation":"text"}))
+        if step == 9:
+            assert v["content"] == "Return window is 30 days."
+            return response(("finish_analysis", {"answer":"Revenue by region; return window is 30 days.","result_id":calls[6]["id"],"evidence_ids":["allowed-text"],"ontology_ids":["metric:net_revenue","dataset:sales"],"chart_kind":"bar","x":"region","y":"net_revenue"}))
+        raise AssertionError("Unexpected extra call")
+    async def runner(*args, **kwargs):
+        return await original(*args, **kwargs, generate=generate)
+    monkeypatch.setattr(api_v2,"run_agent",runner)
+    with TestClient(api_v2.app) as client:
+        assert client.get("/api/ontology").json()["counts"] == {"dataset":7,"metric":6,"concept":7,"document":2}
+        assert len(client.get("/api/metrics").json()) == 6
+        s = client.post("/api/sessions",json={"document_ids":["allowed"]}).json()["id"]
+        r = client.post(f"/api/sessions/{s}/messages",json={"question":"Revenue by region"})
+        assert r.status_code == 200
+        finals = [json.loads(x.split("\ndata: ",1)[1]) for x in r.text.split("\n\n") if x.startswith("event: final\n")]
+        assert finals, r.text
+        final = finals[0]
+        assert final["grounding_status"] == "executed_result"
+        assert len(final["ontology_citations"]) == 2
+        assert final["chart"]
+        assert final["evidence_ids"] == ["allowed-text"]
+        assert len(calls) == 10
+        other=client.post("/api/sessions",json={}).json()["id"]
+        assert client.get(f"/api/sessions/{other}/results/{final['result_id']}").status_code == 404
+    with TestClient(warehouse.app) as client:
+        r = client.post("/execute",json={"sql":"SELECT COUNT(*) FROM sales","allowed":["sales"],"expected_snapshot_id":"wrong"})
+        assert r.status_code == 409

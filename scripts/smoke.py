@@ -36,6 +36,9 @@ def main():
             for e in pages:
                 r=c.get(f"/api/evidence/{e['id']}/image/page");r.raise_for_status();assert r.content.startswith(b"\x89PNG")
             print("PASS upload, processing, source page images",doc["processing"])
+            asset=req("GET",f"/ontology/assets/document:{ident}")
+            assert asset["sha256"]==doc["sha256"] and asset["pages"]==doc["pages"]
+            print("PASS document ontology provenance")
             scope={"document_ids":[ident]}
             if args.processing!="raster":
                 for strategy in ("text","structure"):
@@ -61,6 +64,14 @@ def main():
                 assert c.get(f"/api/sessions/{other}/results/{r['id']}").status_code==404
                 assert c.post(f"/api/sessions/{s}/sql",json={"sql":"DROP TABLE sales"}).is_error
                 print("PASS DuckDB execution, chart, isolation, SQL guard")
+                asset=req("GET",f"/ontology/assets/dataset:{table}")
+                assert asset["snapshot_id"]==r["snapshot_id"] and asset["row_count"]==tables[table]["row_count"]
+                metrics=req("GET","/metrics")
+                if metrics:
+                    m=metrics[0];asset=req("GET",f"/ontology/assets/metric:{m['id']}")
+                    result=req("POST",f"/sessions/{s}/metric",json={"metric_id":m["id"]})
+                    assert result["metric"]["definition"]==asset["definition"] and result["snapshot_id"]==asset["snapshot_id"]
+                print("PASS semantic catalog and snapshot-bound metric execution")
         if args.chat:
             if not health["providers"]["chat"]:raise RuntimeError("Gemini chat not configured")
             final=None
@@ -70,6 +81,6 @@ def main():
                     if line.startswith("event: "):event=line[7:]
                     if line.startswith("data: ") and event=="final":final=json.loads(line[6:])
                     if line.startswith("data: ") and event=="error":raise RuntimeError(line)
-            assert final and final["answer"] and (final["evidence_ids"] or final["result_id"])
+            assert final and final["answer"] and (final["evidence_ids"] or final["result_id"] or final.get("ontology_ids"))
             print("PASS live agent with provenance (not answer accuracy)")
 if __name__=="__main__":main()

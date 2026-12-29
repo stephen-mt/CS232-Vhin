@@ -1,6 +1,7 @@
 """Isolated Docling/OCR and raster extraction; explicit optional Gemini enrichment."""
 from __future__ import annotations
 import json
+import hashlib
 import os
 import shutil
 import subprocess
@@ -8,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 from PIL import Image,ImageOps
-from .documents import uid, DocumentStore, PROCESSING
+from .documents import uid, DocumentStore, PROCESSING, ID
 from .provider import model_config
 
 UPLOADS=Path(os.getenv("VHIN_UPLOADS","/tmp/vhin-v3/uploads"))
@@ -45,7 +46,13 @@ def extract(job):
     if strategy not in PROCESSING:raise ValueError("Unknown processing strategy")
     if strategy=="vision" and not model_config()["vision"]:raise ValueError("Configure Gemini vision before requesting enrichment")
     started=time.perf_counter()
-    ident=job["id"];root=EVIDENCE/ident
+    ident=job["id"]
+    if not ID.fullmatch(ident):raise ValueError("Invalid document ID")
+    source=UPLOADS/ident
+    if job.get("sha256"):
+        with source.open("rb") as stream:
+            if hashlib.file_digest(stream,"sha256").hexdigest()!=job["sha256"]:raise ValueError("Original source changed after upload")
+    root=EVIDENCE/ident
     if root.exists():shutil.rmtree(root)
     (root/"pages").mkdir(parents=True);(root/"crops").mkdir()
     mime=job["mime"];source=UPLOADS/ident
@@ -73,7 +80,7 @@ def extract(job):
         anchors=page_anchors(raster)
         if strategy=="raster":
             return {"pages":len(raster),"evidence":anchors,"processing":{"quality":"complete",
-                "strategy":strategy,"raster_seconds":round(raster_seconds,4),"asset_bytes":sum(p.stat().st_size for p in root.rglob("*.png")),"layout_seconds":0,"vision_seconds":0,
+                "strategy":strategy,"raster_seconds":round(raster_seconds,4),"asset_bytes":sum(p.stat().st_size for folder in ("pages","crops") for p in (root/folder).glob("*.png")),"layout_seconds":0,"vision_seconds":0,
                 "elapsed_seconds":round(time.perf_counter()-started,4),"elements":0,"pages_with_evidence":len(raster),
                 "visual_elements":0,"vision_attempted":0,"vision_enriched":0,"vision_enabled":False}}
         import onnxruntime
@@ -159,7 +166,7 @@ def extract(job):
             print(f"Vision: {report['vision_enriched']}/{visual_count} regions, {report['vision_calls']} calls, {report['vision_retries']} retries",flush=True)
         partial=result.status.value!="success" or bool(skipped) or (vision_enabled and report["vision_enriched"]<visual_count)
         return {"pages":len(raster),"evidence":entries+anchors,"processing":{"quality":"partial" if partial else "complete",
-            "strategy":strategy,"raster_seconds":round(raster_seconds,4),"asset_bytes":sum(p.stat().st_size for p in root.rglob("*.png")),"layout_seconds":round(layout_seconds,4),"vision_seconds":round(time.perf_counter()-vision_started,4) if vision_enabled else 0,"elapsed_seconds":round(time.perf_counter()-started,4),
+            "strategy":strategy,"raster_seconds":round(raster_seconds,4),"asset_bytes":sum(p.stat().st_size for folder in ("pages","crops") for p in (root/folder).glob("*.png")),"layout_seconds":round(layout_seconds,4),"vision_seconds":round(time.perf_counter()-vision_started,4) if vision_enabled else 0,"elapsed_seconds":round(time.perf_counter()-started,4),
             "conversion_status":result.status.value,"pages_with_evidence":len({e["page_num"] for e in entries}),
             "elements":len(entries),"skipped":skipped,"visual_elements":visual_count,"vision_enabled":vision_enabled,
             "embedded_images_recovered":fallback_count,"linked_captions_included":caption_count,**report}}
@@ -187,11 +194,15 @@ def main():
             subprocess.run([sys.executable,"-m","vhin.ingest_v2","extract",json.dumps(job),str(out)],
                            check=True,timeout=int(os.getenv("VHIN_INGEST_TIMEOUT","1200")))
             store.progress(ident,"Indexing evidence",90)
-            store.complete(ident,json.loads(out.read_text()))
+            extracted=json.loads(out.read_text())
+            anchors=[e["page_num"] for e in extracted["evidence"] if e["element_type"]=="page_image"]
+            if sorted(anchors)!=list(range(1,extracted["pages"]+1)):raise ValueError("Incomplete original page anchors")
+            store.complete(ident,extracted)
         except Exception as exc:
             if isinstance(exc,subprocess.TimeoutExpired):message="Processing exceeded the configured ingestion timeout."
             elif out.exists():
-                kind=json.loads(out.read_text()).get("error_type",type(exc).__name__)
+                try:kind=json.loads(out.read_text()).get("error_type",type(exc).__name__)
+                except (OSError,ValueError,AttributeError):kind=type(exc).__name__
                 message="Extraction failed ("+kind+"). Check parser checkpoints, model quota and worker logs."
             else:message="Extraction failed ("+type(exc).__name__+"). Check worker logs."
             store.fail(ident,message)
