@@ -244,7 +244,7 @@ docker run --rm --user (id -u):(id -g) --env-file .env \
 
 The optional target is not part of `docker compose up`. For a text/table-only run add `--no-vision`. The input, extracted artifacts and caches remain in the bind mount. No secrets are baked into the image. On this VM the Docker target has not been built because Docker is unavailable.
 
-Open Vhin as **AI administrator → Evaluation → Multimedia → Import run**, choose `data/multimedia/result.json`. The UI shows only measured values, extraction/region diagnostics and all per-question ranking failures. It leaves unmeasured conditions blank.
+Open Vhin as **Studio → Evaluation → Multimedia → Import run**, choose `data/multimedia/result.json`. The UI shows only measured values, extraction/region diagnostics and all per-question ranking failures. It leaves unmeasured conditions blank.
 
 **Initial measured reference:** user local Docker, 2026-12-28. All 75 pages were represented by 1,127 elements; 45 of 96 visual regions were enriched (48 attempted). Page Recall@5 was 57.84% for A/B, 60.54% for C/D/D + OntoRank. Chart recall increased from 37.50% to 62.50%, figure recall decreased from 35.71% to 21.43%. The result is archived in `evaluation/multimedia_baseline.json`; the original report is retained by the operator. It measures page evidence retrieval, not answer accuracy. TAT-QA remains a parsed-document robustness benchmark.
 
@@ -321,7 +321,7 @@ docker run --rm --user (id -u):(id -g) --env-file .env \
 ```
 
 Use the directory containing the extraction you want to compare (e.g.
-`run-02`). Both native and fusion runs can be imported in **AI administrator
+`run-02`). Both native and fusion runs can be imported in **Studio
 → Evaluation → Multimedia**. Source page rendering was verified for all four
 PDFs (75 pages), and code-level tests exercise ranking, scope, retirement,
 asset integrity, and image transport with controlled fixtures. Actual native
