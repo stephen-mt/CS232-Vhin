@@ -1,24 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="566" viewBox="0 0 1120 566" role="img" aria-labelledby="title desc">
-<title id="title">Vhin architecture</title><desc id="desc">Documents flow through Docling and PyMuPDF to SQLite evidence and independent retrieval methods. The React workspace calls FastAPI and a Gemini Data Agent; ontology and DuckDB supply semantic context and SQL results. Explicit schema extraction publishes typed records and field evidence into DuckDB.</desc>
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#81939D"/></marker></defs>
-<rect width="1120" height="566" rx="15" fill="#F8FAFB"/>
-<rect x="20" y="82" width="1080" height="174" rx="11" fill="#EDF3F5" stroke="#DBE5E9"/>
-<rect x="20" y="278" width="1080" height="178" rx="11" fill="#F4F1EB" stroke="#E5E0D7"/>
-<rect x="20" y="474" width="1080" height="74" rx="11" fill="#EDF3F5" stroke="#DBE5E9"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="400" viewBox="0 0 1120 400" role="img" aria-labelledby="title description">
+<title id="title">Vhin architecture</title>
+<desc id="description">PDF and image sources enter document processing. SQLite evidence feeds retrieval and explicit schema extraction. Accepted records publish to DuckDB alongside the base dataset. A workspace exposes documents, search, ontology, Data Agent, and evaluation.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#57747A"/></marker></defs>
+<rect width="1120" height="400" rx="8" fill="#fff"/>
 <g font-family="Arial, Helvetica, sans-serif">
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" x="32" y="22" width="39" height="39"><rect width="40" height="40" rx="9" fill="#B9503B" /><path d="M8 10h7l5 14 5-14h7L20 33Z" fill="#fff" /><path d="M15 10h10l-5 14Z" fill="#F2C1AC" /></svg>
-<text x="82" y="48" font-size="28" font-weight="700" fill="#203743" text-anchor="start">Vhin</text>
-<text x="161" y="48" font-size="17" font-weight="400" fill="#5B707D" text-anchor="start">Multimodal evidence workspace</text>
-<svg xmlns="http://www.w3.org/2000/svg" fill="#2496ED" role="img" viewBox="0 0 24 24" x="1001" y="27" width="29" height="29"><title>Docker</title><path d="M20.5 5A2.5 2.5 0 0 0 18 7.5 2.5 2.5 0 0 0 15.5 5H12v2a3 3 0 0 0 3 3h1.5v1.5H15A4.5 4.5 0 0 1 10.5 7V5H4a4 4 0 0 0-4 4v6a4 4 0 0 0 4 4h11a4 4 0 0 0 4-4v-5h2a3 3 0 0 0 3-3V5Z" /></svg>
-<text x="1038" y="47" font-size="13" font-weight="500" fill="#637781" text-anchor="start">Compose</text>
-<text x="36" y="106" font-size="11" font-weight="700" fill="#536E7A" text-anchor="start">DOCUMENT PROCESSING &amp; RETRIEVAL</text>
-<text x="36" y="302" font-size="11" font-weight="700" fill="#806B54" text-anchor="start">SEMANTIC CONTEXT &amp; APPLICATION</text>
-<rect x="36" y="123" width="145" height="98" rx="8" fill="#FFFFFF" stroke="#D6E0E5"/>
-<text x="51" y="149" font-size="16" font-weight="700" fill="#203743" text-anchor="start">Volume inbox</text>
-<text x="51" y="177" font-size="12" font-weight="400" fill="#637781" text-anchor="start">PDF · Images</text>
-<text x="51" y="196" font-size="12" font-weight="400" fill="#637781" text-anchor="start">Stage · Inspect</text>
-<rect x="216" y="123" width="236" height="98" rx="8" fill="#FFFFFF" stroke="#D6E0E5"/>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:ns2="http://www.serif.com/" xmlns:xlink="http://www.w3.org/1999/xlink" width="29" height="29" viewBox="0 0 1024 1024" version="1.1" xml:space="preserve" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;" x="229" y="136">
+<rect x="16" y="12" width="130" height="28" rx="3" fill="#F1F4F4" stroke="#F1F4F4"/>
+<text x="81.0" y="31" font-size="13" font-weight="700" fill="#183840" text-anchor="middle">Sources</text>
+<rect x="174" y="12" width="218" height="28" rx="3" fill="#F1F4F4" stroke="#F1F4F4"/>
+<text x="283.0" y="31" font-size="13" font-weight="700" fill="#183840" text-anchor="middle">Ingest &amp; transform</text>
+<rect x="408" y="12" width="424" height="28" rx="3" fill="#F1F4F4" stroke="#F1F4F4"/>
+<text x="620.0" y="31" font-size="13" font-weight="700" fill="#183840" text-anchor="middle">Represent &amp; query</text>
+<rect x="848" y="12" width="256" height="28" rx="3" fill="#F1F4F4" stroke="#F1F4F4"/>
+<text x="976.0" y="31" font-size="13" font-weight="700" fill="#183840" text-anchor="middle">Explore</text>
+<rect x="160" y="48" width="944" height="336" rx="7" fill="#EDF3F3" stroke="#79959A"/>
+<rect x="160" y="48" width="944" height="42" rx="6" fill="#183840" stroke="#183840"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" x="176" y="56" width="26" height="26"><rect width="40" height="40" rx="9" fill="#B9503B" /><path d="M8 10h7l5 14 5-14h7L20 33Z" fill="#fff" /><path d="M15 10h10l-5 14Z" fill="#F2C1AC" /></svg>
+<text x="212" y="75" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start">Vhin</text>
+<svg xmlns="http://www.w3.org/2000/svg" fill="#2496ED" role="img" viewBox="0 0 24 24" x="1006" y="60" width="20" height="20"><title>Docker</title><path d="M20.5 5A2.5 2.5 0 0 0 18 7.5 2.5 2.5 0 0 0 15.5 5H12v2a3 3 0 0 0 3 3h1.5v1.5H15A4.5 4.5 0 0 1 10.5 7V5H4a4 4 0 0 0-4 4v6a4 4 0 0 0 4 4h11a4 4 0 0 0 4-4v-5h2a3 3 0 0 0 3-3V5Z" /></svg>
+<text x="1033" y="75" font-size="13" font-weight="400" fill="#FFFFFF" text-anchor="start">Compose</text>
+<rect x="16" y="116" width="130" height="108" rx="5" fill="#FFFFFF" stroke="#A8BBBF"/>
+<g fill="none" stroke="#57747A" stroke-width="1.8" stroke-linejoin="round"><path d="M44 131h19l8 8v25H44zM63 131v9h8M49 147h17M49 153h17"/><rect x="86" y="133" width="32" height="29" rx="3"/><circle cx="95" cy="142" r="3"/><path d="m88 159 10-10 6 6 5-5 8 9"/></g>
+<text x="81" y="186" font-size="14" font-weight="700" fill="#183840" text-anchor="middle">PDF · Images</text>
+<text x="81" y="206" font-size="13" font-weight="400" fill="#566B70" text-anchor="middle">Volume inbox</text>
+<rect x="174" y="116" width="218" height="108" rx="5" fill="#FFFFFF" stroke="#A8BBBF"/>
+<text x="188" y="143" font-size="16" font-weight="700" fill="#183840" text-anchor="start">Document processing</text>
+<text x="188" y="165" font-size="13" font-weight="400" fill="#566B70" text-anchor="start">Text · OCR · Vision</text>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ns2="http://www.serif.com/" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 1024 1024" version="1.1" xml:space="preserve" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;" x="188" y="186">
     <g id="Docling" transform="matrix(1.07666,0,0,1.07666,-35.9018,-84.1562)">
         <g id="Outline" transform="matrix(1,0,0,1,-0.429741,55.0879)">
             <path d="M394.709,69.09C417.34,35.077 467.97,30.178 478.031,55.609C486.35,55.043 494.726,54.701 503.158,54.589C533.157,45.238 560.496,47.419 584.65,60.732C800.941,96.66 966.069,284.814 966.069,511.232C966.069,763.284 761.435,967.918 509.383,967.918C433.692,967.918 362.277,949.464 299.385,916.808L242.3,931.993C203.092,943.242 187.715,928.369 208.575,891.871C208.935,891.24 216.518,879.37 223.997,867.677C119.604,783.975 52.698,655.355 52.698,511.232C52.698,298.778 198.086,120.013 394.709,69.09Z" style="fill:white;" />
@@ -132,65 +139,38 @@
         <linearGradient id="_Linear7" x1="0" y1="0" x2="1" y2="0" gradientUnits="userSpaceOnUse" gradientTransform="matrix(-7.13599,-34.117,34.117,-7.13599,578.793,922.144)"><stop offset="0" style="stop-color:rgb(164,164,164);stop-opacity:1" /><stop offset="1" style="stop-color:rgb(106,106,106);stop-opacity:1" /></linearGradient>
     </defs>
 </svg>
-<text x="267" y="149" font-size="16" font-weight="700" fill="#203743" text-anchor="start">Extraction</text>
-<text x="231" y="177" font-size="12" font-weight="400" fill="#637781" text-anchor="start">Text · Layout · OCR</text>
-<text x="231" y="196" font-size="12" font-weight="400" fill="#637781" text-anchor="start">Vision · Raster</text>
-<rect x="487" y="123" width="222" height="98" rx="8" fill="#FFFFFF" stroke="#D6E0E5"/>
-<svg xmlns="http://www.w3.org/2000/svg" fill="#003B57" role="img" viewBox="0 0 24 24" x="500" y="136" width="29" height="29"><title>SQLite</title><path d="M21.678.521c-1.032-.92-2.28-.55-3.513.544a8.71 8.71 0 0 0-.547.535c-2.109 2.237-4.066 6.38-4.674 9.544.237.48.422 1.093.544 1.561a13.044 13.044 0 0 1 .164.703s-.019-.071-.096-.296l-.05-.146a1.689 1.689 0 0 0-.033-.08c-.138-.32-.518-.995-.686-1.289-.143.423-.27.818-.376 1.176.484.884.778 2.4.778 2.4s-.025-.099-.147-.442c-.107-.303-.644-1.244-.772-1.464-.217.804-.304 1.346-.226 1.478.152.256.296.698.422 1.186.286 1.1.485 2.44.485 2.44l.017.224a22.41 22.41 0 0 0 .056 2.748c.095 1.146.273 2.13.5 2.657l.155-.084c-.334-1.038-.47-2.399-.41-3.967.09-2.398.642-5.29 1.661-8.304 1.723-4.55 4.113-8.201 6.3-9.945-1.993 1.8-4.692 7.63-5.5 9.788-.904 2.416-1.545 4.684-1.931 6.857.666-2.037 2.821-2.912 2.821-2.912s1.057-1.304 2.292-3.166c-.74.169-1.955.458-2.362.629-.6.251-.762.337-.762.337s1.945-1.184 3.613-1.72C21.695 7.9 24.195 2.767 21.678.521m-18.573.543A1.842 1.842 0 0 0 1.27 2.9v16.608a1.84 1.84 0 0 0 1.835 1.834h9.418a22.953 22.953 0 0 1-.052-2.707c-.006-.062-.011-.141-.016-.2a27.01 27.01 0 0 0-.473-2.378c-.121-.47-.275-.898-.369-1.057-.116-.197-.098-.31-.097-.432 0-.12.015-.245.037-.386a9.98 9.98 0 0 1 .234-1.045l.217-.028c-.017-.035-.014-.065-.031-.097l-.041-.381a32.8 32.8 0 0 1 .382-1.194l.2-.019c-.008-.016-.01-.038-.018-.053l-.043-.316c.63-3.28 2.587-7.443 4.8-9.791.066-.069.133-.128.198-.194Z" /></svg>
-<text x="538" y="149" font-size="16" font-weight="700" fill="#203743" text-anchor="start">Evidence</text>
-<text x="502" y="177" font-size="12" font-weight="400" fill="#637781" text-anchor="start">SQLite · Evidence</text>
-<text x="502" y="196" font-size="12" font-weight="400" fill="#637781" text-anchor="start">Markdown · Images</text>
-<rect x="744" y="123" width="340" height="98" rx="8" fill="#FFFFFF" stroke="#D6E0E5"/>
-<text x="759" y="149" font-size="16" font-weight="700" fill="#203743" text-anchor="start">Retrieval</text>
-<text x="759" y="177" font-size="12" font-weight="400" fill="#637781" text-anchor="start">BM25 · Dense · RRF</text>
-<text x="759" y="196" font-size="12" font-weight="400" fill="#637781" text-anchor="start">Native visual · MaxSim</text>
-<path d="M181 172 H216" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
-<path d="M452 172 H487" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
-<path d="M709 172 H744" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
-<rect x="36" y="319" width="235" height="100" rx="8" fill="#FFFFFF" stroke="#D6E0E5"/>
-<svg xmlns="http://www.w3.org/2000/svg" width="29" height="29" fill="#087EA4" role="img" viewBox="0 0 24 24" x="49" y="332"><title>React</title><path d="M14.23 12.004a2.236 2.236 0 0 1-2.235 2.236 2.236 2.236 0 0 1-2.236-2.236 2.236 2.236 0 0 1 2.235-2.236 2.236 2.236 0 0 1 2.236 2.236zm2.648-10.69c-1.346 0-3.107.96-4.888 2.622-1.78-1.653-3.542-2.602-4.887-2.602-.41 0-.783.093-1.106.278-1.375.793-1.683 3.264-.973 6.365C1.98 8.917 0 10.42 0 12.004c0 1.59 1.99 3.097 5.043 4.03-.704 3.113-.39 5.588.988 6.38.32.187.69.275 1.102.275 1.345 0 3.107-.96 4.888-2.624 1.78 1.654 3.542 2.603 4.887 2.603.41 0 .783-.09 1.106-.275 1.374-.792 1.683-3.263.973-6.365C22.02 15.096 24 13.59 24 12.004c0-1.59-1.99-3.097-5.043-4.032.704-3.11.39-5.587-.988-6.38-.318-.184-.688-.277-1.092-.278zm-.005 1.09v.006c.225 0 .406.044.558.127.666.382.955 1.835.73 3.704-.054.46-.142.945-.25 1.44-.96-.236-2.006-.417-3.107-.534-.66-.905-1.345-1.727-2.035-2.447 1.592-1.48 3.087-2.292 4.105-2.295zm-9.77.02c1.012 0 2.514.808 4.11 2.28-.686.72-1.37 1.537-2.02 2.442-1.107.117-2.154.298-3.113.538-.112-.49-.195-.964-.254-1.42-.23-1.868.054-3.32.714-3.707.19-.09.4-.127.563-.132zm4.882 3.05c.455.468.91.992 1.36 1.564-.44-.02-.89-.034-1.345-.034-.46 0-.915.01-1.36.034.44-.572.895-1.096 1.345-1.565zM12 8.1c.74 0 1.477.034 2.202.093.406.582.802 1.203 1.183 1.86.372.64.71 1.29 1.018 1.946-.308.655-.646 1.31-1.013 1.95-.38.66-.773 1.288-1.18 1.87-.728.063-1.466.098-2.21.098-.74 0-1.477-.035-2.202-.093-.406-.582-.802-1.204-1.183-1.86-.372-.64-.71-1.29-1.018-1.946.303-.657.646-1.313 1.013-1.954.38-.66.773-1.286 1.18-1.868.728-.064 1.466-.098 2.21-.098zm-3.635.254c-.24.377-.48.763-.704 1.16-.225.39-.435.782-.635 1.174-.265-.656-.49-1.31-.676-1.947.64-.15 1.315-.283 2.015-.386zm7.26 0c.695.103 1.365.23 2.006.387-.18.632-.405 1.282-.66 1.933-.2-.39-.41-.783-.64-1.174-.225-.392-.465-.774-.705-1.146zm3.063.675c.484.15.944.317 1.375.498 1.732.74 2.852 1.708 2.852 2.476-.005.768-1.125 1.74-2.857 2.475-.42.18-.88.342-1.355.493-.28-.958-.646-1.956-1.1-2.98.45-1.017.81-2.01 1.085-2.964zm-13.395.004c.278.96.645 1.957 1.1 2.98-.45 1.017-.812 2.01-1.086 2.964-.484-.15-.944-.318-1.37-.5-1.732-.737-2.852-1.706-2.852-2.474 0-.768 1.12-1.742 2.852-2.476.42-.18.88-.342 1.356-.494zm11.678 4.28c.265.657.49 1.312.676 1.948-.64.157-1.316.29-2.016.39.24-.375.48-.762.705-1.158.225-.39.435-.788.636-1.18zm-9.945.02c.2.392.41.783.64 1.175.23.39.465.772.705 1.143-.695-.102-1.365-.23-2.006-.386.18-.63.406-1.282.66-1.933zM17.92 16.32c.112.493.2.968.254 1.423.23 1.868-.054 3.32-.714 3.708-.147.09-.338.128-.563.128-1.012 0-2.514-.807-4.11-2.28.686-.72 1.37-1.536 2.02-2.44 1.107-.118 2.154-.3 3.113-.54zm-11.83.01c.96.234 2.006.415 3.107.532.66.905 1.345 1.727 2.035 2.446-1.595 1.483-3.092 2.295-4.11 2.295-.22-.005-.406-.05-.553-.132-.666-.38-.955-1.834-.73-3.703.054-.46.142-.944.25-1.438zm4.56.64c.44.02.89.034 1.345.034.46 0 .915-.01 1.36-.034-.44.572-.895 1.095-1.345 1.565-.455-.47-.91-.993-1.36-1.565z" /></svg>
-<text x="87" y="345" font-size="16" font-weight="700" fill="#203743" text-anchor="start">Workspace</text>
-<text x="51" y="373" font-size="12" font-weight="400" fill="#637781" text-anchor="start">Search · Evidence inspector</text>
-<text x="51" y="392" font-size="12" font-weight="400" fill="#637781" text-anchor="start">Charts · Evaluation</text>
-<svg xmlns="http://www.w3.org/2000/svg" width="25" height="25" fill="#AA344D" role="img" viewBox="0 0 24 24" x="225" y="332"><title>Apache ECharts</title><path d="M12 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0zm-.792 5.307c2.192-.025 4.366 1.134 5.43 3.304.909 1.852.878 3.61-.098 5.645-.477.995-.487 1.06-.241 1.578.214.452.727.779 1.221.779.454 0 1.15-.586 1.252-1.054.1-.454-.193-1.118-.607-1.377a10.11 10.11 0 0 1-.393-.255c-.129-.1.42-.38.741-.38.687 0 1.247.526 1.375 1.29.055.333.134.422.44.502.859.222 1.297 1.451.755 2.116-.22.27-.23.271-.305.042-.267-.801-.666-1.12-1.403-1.12-.319 0-.572.128-1.098.556-1.006.82-1.866 1.303-2.907 1.632-1.276.384-2.752.478-4.086.156-2.162-.431-4.232-2.11-5.252-4.257C4.758 11.782 5.135 9 7.033 7.077a5.924 5.924 0 0 1 4.175-1.77Z" /></svg>
-<rect x="306" y="319" width="219" height="100" rx="8" fill="#FFFFFF" stroke="#D6E0E5"/>
-<svg xmlns="http://www.w3.org/2000/svg" width="29" height="29" fill="#009688" role="img" viewBox="0 0 24 24" x="319" y="332"><title>FastAPI</title><path d="M12 .0387C5.3729.0384.0003 5.3931 0 11.9988c-.001 6.6066 5.372 11.9628 12 11.9625 6.628.0003 12.001-5.3559 12-11.9625-.0003-6.6057-5.3729-11.9604-12-11.96m-.829 5.4153h7.55l-7.5805 5.3284h5.1828L5.279 18.5436q2.9466-6.5444 5.892-13.0896" /></svg>
-<text x="357" y="345" font-size="16" font-weight="700" fill="#203743" text-anchor="start">Data Agent / API</text>
-<svg xmlns="http://www.w3.org/2000/svg" fill="#4285F4" role="img" viewBox="0 0 24 24" x="321" y="361" width="14" height="14"><title>Google Gemini</title><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81" /></svg>
-<text x="341" y="373" font-size="12" font-weight="400" fill="#637781" text-anchor="start">Gemini tool calling</text>
-<text x="321" y="392" font-size="12" font-weight="400" fill="#637781" text-anchor="start">Read-only execution</text>
-<rect x="560" y="319" width="219" height="100" rx="8" fill="#FFFFFF" stroke="#D6E0E5"/>
-<text x="575" y="345" font-size="16" font-weight="700" fill="#203743" text-anchor="start">Ontology</text>
-<text x="575" y="373" font-size="12" font-weight="400" fill="#637781" text-anchor="start">Domains · Metrics · Knowledge</text>
-<text x="575" y="392" font-size="12" font-weight="400" fill="#637781" text-anchor="start">Linked semantic context</text>
-<rect x="814" y="319" width="270" height="100" rx="8" fill="#FFFFFF" stroke="#D6E0E5"/>
-<svg xmlns="http://www.w3.org/2000/svg" width="29" height="29" fill="#252525" role="img" viewBox="0 0 24 24" x="827" y="332"><title>DuckDB</title><path d="M12 0C5.363 0 0 5.363 0 12s5.363 12 12 12 12-5.363 12-12S18.637 0 12 0zM9.502 7.03a4.974 4.974 0 0 1 4.97 4.97 4.974 4.974 0 0 1-4.97 4.97A4.974 4.974 0 0 1 4.532 12a4.974 4.974 0 0 1 4.97-4.97zm6.563 3.183h2.351c.98 0 1.787.782 1.787 1.762s-.807 1.789-1.787 1.789h-2.351v-3.551z" /></svg>
-<text x="865" y="345" font-size="16" font-weight="700" fill="#203743" text-anchor="start">Warehouse</text>
-<text x="829" y="373" font-size="12" font-weight="400" fill="#637781" text-anchor="start">DuckDB snapshot</text>
-<text x="829" y="392" font-size="12" font-weight="400" fill="#637781" text-anchor="start">SQL · Metric results</text>
-<path d="M271 367 H306" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
-<path d="M525 367 H560" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
-<path d="M779 367 H814" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
-<rect x="776" y="346" width="46.599999999999994" height="17" rx="3" fill="#F8FAFB"/>
-<text x="781" y="358" font-size="11" font-weight="400" fill="#637781" text-anchor="start">schema</text>
-<path d="M415 319 V269 H914 V221" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
-<rect x="829" y="251" width="46.599999999999994" height="17" rx="3" fill="#F8FAFB"/>
-<text x="834" y="263" font-size="11" font-weight="400" fill="#637781" text-anchor="start">search</text>
-<path d="M598 221 V244 H665 V319" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)" stroke-dasharray="5 4"/>
-<rect x="669" y="232" width="77.1" height="17" rx="3" fill="#F8FAFB"/>
-<text x="674" y="244" font-size="11" font-weight="400" fill="#637781" text-anchor="start">source refs</text>
-<path d="M415 419 V439 H949 V419" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
-<rect x="660" y="432" width="28.299999999999997" height="17" rx="3" fill="#F8FAFB"/>
-<text x="665" y="444" font-size="11" font-weight="400" fill="#637781" text-anchor="start">SQL</text>
-<text x="36" y="495" font-size="11" font-weight="700" fill="#536E7A" text-anchor="start">DOCUMENT TO DATASET</text>
-<svg xmlns="http://www.w3.org/2000/svg" fill="#4285F4" role="img" viewBox="0 0 24 24" x="36" y="506" width="24" height="24"><title>Google Gemini</title><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81" /></svg>
-<text x="71" y="523" font-size="14" font-weight="700" fill="#203743" text-anchor="start">Evidence + schema</text>
-<path d="M221 518 H278" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
-<text x="296" y="523" font-size="14" font-weight="700" fill="#203743" text-anchor="start">Source &amp; type checks</text>
-<path d="M451 518 H508" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
-<text x="526" y="523" font-size="14" font-weight="700" fill="#203743" text-anchor="start">Typed records + field citations</text>
-<path d="M750 518 H797" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
-<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="#252525" role="img" viewBox="0 0 24 24" x="815" y="503"><title>DuckDB</title><path d="M12 0C5.363 0 0 5.363 0 12s5.363 12 12 12 12-5.363 12-12S18.637 0 12 0zM9.502 7.03a4.974 4.974 0 0 1 4.97 4.97 4.974 4.974 0 0 1-4.97 4.97A4.974 4.974 0 0 1 4.532 12a4.974 4.974 0 0 1 4.97-4.97zm6.563 3.183h2.351c.98 0 1.787.782 1.787 1.762s-.807 1.789-1.787 1.789h-2.351v-3.551z" /></svg>
-<text x="854" y="523" font-size="14" font-weight="700" fill="#203743" text-anchor="start">Published DuckDB tables</text>
-<path d="M949 474 V456" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
+<svg xmlns="http://www.w3.org/2000/svg" fill="#4285F4" role="img" viewBox="0 0 24 24" x="221" y="186" width="24" height="24"><title>Google Gemini</title><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81" /></svg>
+<rect x="408" y="116" width="200" height="108" rx="5" fill="#FFFFFF" stroke="#A8BBBF"/>
+<text x="422" y="143" font-size="16" font-weight="700" fill="#183840" text-anchor="start">Evidence store</text>
+<text x="422" y="165" font-size="13" font-weight="400" fill="#566B70" text-anchor="start">Text · Tables · Images</text>
+<svg xmlns="http://www.w3.org/2000/svg" fill="#003B57" role="img" viewBox="0 0 24 24" x="422" y="186" width="24" height="24"><title>SQLite</title><path d="M21.678.521c-1.032-.92-2.28-.55-3.513.544a8.71 8.71 0 0 0-.547.535c-2.109 2.237-4.066 6.38-4.674 9.544.237.48.422 1.093.544 1.561a13.044 13.044 0 0 1 .164.703s-.019-.071-.096-.296l-.05-.146a1.689 1.689 0 0 0-.033-.08c-.138-.32-.518-.995-.686-1.289-.143.423-.27.818-.376 1.176.484.884.778 2.4.778 2.4s-.025-.099-.147-.442c-.107-.303-.644-1.244-.772-1.464-.217.804-.304 1.346-.226 1.478.152.256.296.698.422 1.186.286 1.1.485 2.44.485 2.44l.017.224a22.41 22.41 0 0 0 .056 2.748c.095 1.146.273 2.13.5 2.657l.155-.084c-.334-1.038-.47-2.399-.41-3.967.09-2.398.642-5.29 1.661-8.304 1.723-4.55 4.113-8.201 6.3-9.945-1.993 1.8-4.692 7.63-5.5 9.788-.904 2.416-1.545 4.684-1.931 6.857.666-2.037 2.821-2.912 2.821-2.912s1.057-1.304 2.292-3.166c-.74.169-1.955.458-2.362.629-.6.251-.762.337-.762.337s1.945-1.184 3.613-1.72C21.695 7.9 24.195 2.767 21.678.521m-18.573.543A1.842 1.842 0 0 0 1.27 2.9v16.608a1.84 1.84 0 0 0 1.835 1.834h9.418a22.953 22.953 0 0 1-.052-2.707c-.006-.062-.011-.141-.016-.2a27.01 27.01 0 0 0-.473-2.378c-.121-.47-.275-.898-.369-1.057-.116-.197-.098-.31-.097-.432 0-.12.015-.245.037-.386a9.98 9.98 0 0 1 .234-1.045l.217-.028c-.017-.035-.014-.065-.031-.097l-.041-.381a32.8 32.8 0 0 1 .382-1.194l.2-.019c-.008-.016-.01-.038-.018-.053l-.043-.316c.63-3.28 2.587-7.443 4.8-9.791.066-.069.133-.128.198-.194Z" /></svg>
+<rect x="632" y="116" width="200" height="108" rx="5" fill="#FFFFFF" stroke="#A8BBBF"/>
+<text x="646" y="143" font-size="16" font-weight="700" fill="#183840" text-anchor="start">Retrieval</text>
+<text x="646" y="165" font-size="13" font-weight="400" fill="#566B70" text-anchor="start">BM25 · Dense · RRF</text>
+<text x="646" y="184" font-size="13" font-weight="400" fill="#566B70" text-anchor="start">Native visual · MaxSim</text>
+<rect x="408" y="250" width="200" height="108" rx="5" fill="#FFFFFF" stroke="#A8BBBF"/>
+<text x="422" y="277" font-size="16" font-weight="700" fill="#183840" text-anchor="start">Schema extraction</text>
+<text x="422" y="299" font-size="13" font-weight="400" fill="#566B70" text-anchor="start">Typed fields · Evidence</text>
+<svg xmlns="http://www.w3.org/2000/svg" fill="#4285F4" role="img" viewBox="0 0 24 24" x="422" y="320" width="24" height="24"><title>Google Gemini</title><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81" /></svg>
+<rect x="632" y="250" width="200" height="108" rx="5" fill="#FFFFFF" stroke="#A8BBBF"/>
+<text x="646" y="277" font-size="16" font-weight="700" fill="#183840" text-anchor="start">SQL warehouse</text>
+<text x="646" y="299" font-size="13" font-weight="400" fill="#566B70" text-anchor="start">Base + extracted tables</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="#252525" role="img" viewBox="0 0 24 24" x="646" y="320"><title>DuckDB</title><path d="M12 0C5.363 0 0 5.363 0 12s5.363 12 12 12 12-5.363 12-12S18.637 0 12 0zM9.502 7.03a4.974 4.974 0 0 1 4.97 4.97 4.974 4.974 0 0 1-4.97 4.97A4.974 4.974 0 0 1 4.532 12a4.974 4.974 0 0 1 4.97-4.97zm6.563 3.183h2.351c.98 0 1.787.782 1.787 1.762s-.807 1.789-1.787 1.789h-2.351v-3.551z" /></svg>
+<rect x="856" y="116" width="232" height="242" rx="5" fill="#FFFFFF" stroke="#A8BBBF"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="#087EA4" role="img" viewBox="0 0 24 24" x="872" y="133"><title>React</title><path d="M14.23 12.004a2.236 2.236 0 0 1-2.235 2.236 2.236 2.236 0 0 1-2.236-2.236 2.236 2.236 0 0 1 2.235-2.236 2.236 2.236 0 0 1 2.236 2.236zm2.648-10.69c-1.346 0-3.107.96-4.888 2.622-1.78-1.653-3.542-2.602-4.887-2.602-.41 0-.783.093-1.106.278-1.375.793-1.683 3.264-.973 6.365C1.98 8.917 0 10.42 0 12.004c0 1.59 1.99 3.097 5.043 4.03-.704 3.113-.39 5.588.988 6.38.32.187.69.275 1.102.275 1.345 0 3.107-.96 4.888-2.624 1.78 1.654 3.542 2.603 4.887 2.603.41 0 .783-.09 1.106-.275 1.374-.792 1.683-3.263.973-6.365C22.02 15.096 24 13.59 24 12.004c0-1.59-1.99-3.097-5.043-4.032.704-3.11.39-5.587-.988-6.38-.318-.184-.688-.277-1.092-.278zm-.005 1.09v.006c.225 0 .406.044.558.127.666.382.955 1.835.73 3.704-.054.46-.142.945-.25 1.44-.96-.236-2.006-.417-3.107-.534-.66-.905-1.345-1.727-2.035-2.447 1.592-1.48 3.087-2.292 4.105-2.295zm-9.77.02c1.012 0 2.514.808 4.11 2.28-.686.72-1.37 1.537-2.02 2.442-1.107.117-2.154.298-3.113.538-.112-.49-.195-.964-.254-1.42-.23-1.868.054-3.32.714-3.707.19-.09.4-.127.563-.132zm4.882 3.05c.455.468.91.992 1.36 1.564-.44-.02-.89-.034-1.345-.034-.46 0-.915.01-1.36.034.44-.572.895-1.096 1.345-1.565zM12 8.1c.74 0 1.477.034 2.202.093.406.582.802 1.203 1.183 1.86.372.64.71 1.29 1.018 1.946-.308.655-.646 1.31-1.013 1.95-.38.66-.773 1.288-1.18 1.87-.728.063-1.466.098-2.21.098-.74 0-1.477-.035-2.202-.093-.406-.582-.802-1.204-1.183-1.86-.372-.64-.71-1.29-1.018-1.946.303-.657.646-1.313 1.013-1.954.38-.66.773-1.286 1.18-1.868.728-.064 1.466-.098 2.21-.098zm-3.635.254c-.24.377-.48.763-.704 1.16-.225.39-.435.782-.635 1.174-.265-.656-.49-1.31-.676-1.947.64-.15 1.315-.283 2.015-.386zm7.26 0c.695.103 1.365.23 2.006.387-.18.632-.405 1.282-.66 1.933-.2-.39-.41-.783-.64-1.174-.225-.392-.465-.774-.705-1.146zm3.063.675c.484.15.944.317 1.375.498 1.732.74 2.852 1.708 2.852 2.476-.005.768-1.125 1.74-2.857 2.475-.42.18-.88.342-1.355.493-.28-.958-.646-1.956-1.1-2.98.45-1.017.81-2.01 1.085-2.964zm-13.395.004c.278.96.645 1.957 1.1 2.98-.45 1.017-.812 2.01-1.086 2.964-.484-.15-.944-.318-1.37-.5-1.732-.737-2.852-1.706-2.852-2.474 0-.768 1.12-1.742 2.852-2.476.42-.18.88-.342 1.356-.494zm11.678 4.28c.265.657.49 1.312.676 1.948-.64.157-1.316.29-2.016.39.24-.375.48-.762.705-1.158.225-.39.435-.788.636-1.18zm-9.945.02c.2.392.41.783.64 1.175.23.39.465.772.705 1.143-.695-.102-1.365-.23-2.006-.386.18-.63.406-1.282.66-1.933zM17.92 16.32c.112.493.2.968.254 1.423.23 1.868-.054 3.32-.714 3.708-.147.09-.338.128-.563.128-1.012 0-2.514-.807-4.11-2.28.686-.72 1.37-1.536 2.02-2.44 1.107-.118 2.154-.3 3.113-.54zm-11.83.01c.96.234 2.006.415 3.107.532.66.905 1.345 1.727 2.035 2.446-1.595 1.483-3.092 2.295-4.11 2.295-.22-.005-.406-.05-.553-.132-.666-.38-.955-1.834-.73-3.703.054-.46.142-.944.25-1.438zm4.56.64c.44.02.89.034 1.345.034.46 0 .915-.01 1.36-.034-.44.572-.895 1.095-1.345 1.565-.455-.47-.91-.993-1.36-1.565z" /></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="#009688" role="img" viewBox="0 0 24 24" x="905" y="133"><title>FastAPI</title><path d="M12 .0387C5.3729.0384.0003 5.3931 0 11.9988c-.001 6.6066 5.372 11.9628 12 11.9625 6.628.0003 12.001-5.3559 12-11.9625-.0003-6.6057-5.3729-11.9604-12-11.96m-.829 5.4153h7.55l-7.5805 5.3284h5.1828L5.279 18.5436q2.9466-6.5444 5.892-13.0896" /></svg>
+<text x="940" y="151" font-size="16" font-weight="700" fill="#183840" text-anchor="start">Workspace</text>
+<text x="872" y="191" font-size="15" font-weight="600" fill="#183840" text-anchor="start">Documents</text>
+<text x="872" y="222" font-size="15" font-weight="600" fill="#183840" text-anchor="start">Search</text>
+<text x="872" y="253" font-size="15" font-weight="600" fill="#183840" text-anchor="start">Ontology</text>
+<text x="872" y="284" font-size="15" font-weight="600" fill="#183840" text-anchor="start">Data Agent</text>
+<text x="872" y="315" font-size="15" font-weight="600" fill="#183840" text-anchor="start">Evaluation</text>
+<path d="M146 170H174" fill="none" stroke="#57747A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M392 170H408" fill="none" stroke="#57747A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M608 170H632" fill="none" stroke="#57747A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M832 214H856" fill="none" stroke="#57747A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M508 224V250" fill="none" stroke="#57747A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M608 304H632" fill="none" stroke="#57747A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M832 278H856" fill="none" stroke="#57747A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="174" y="378" font-size="13" font-weight="400" fill="#566B70" text-anchor="start">Local storage · Persistent volumes</text>
 </g></svg>

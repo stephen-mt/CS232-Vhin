@@ -1,7 +1,0 @@
-digraph Processing {
-graph [rankdir=LR,bgcolor="white",pad=.3,nodesep=.35,ranksep=.55,fontname="Arial",label="Processing and retrieval experiments",labelloc=t,fontsize=20]
-node [shape=box,style="rounded,filled",fillcolor="#F2F7F6",color="#8BAEAB",fontname="Arial",fontsize=11,margin=".13,.10"]
-edge [color="#61777A",fontname="Arial",fontsize=10]
-input [label="PDF / image"]; raster [label="Rasterization\nOriginal page pixels"]; layout [label="Docling / OCR\nLayout and normalized boxes"]; structure [label="Table structure\nMarkdown + HTML"]; vision [label="Gemini\nVisual descriptions",fillcolor="#FFF2E7",color="#CFA786"]; evidence [label="Shared evidence\nSource · page · region",shape=cylinder]; text [label="Text / structure / vision"]; native [label="Native multivectors"]; rank [label="BM25 / cosine / RRF\nOptional page aware"]; maxsim [label="MaxSim"]; results [label="Ranked evidence\nPage / crop inspection"]; eval [label="Independent evaluation\nQuality · latency · storage"]
-input -> raster; raster -> layout; layout -> structure; structure -> vision [style=dashed]; layout -> evidence; structure -> evidence; vision -> evidence; raster -> evidence; evidence -> text; evidence -> native; text -> rank; native -> maxsim; rank -> results; maxsim -> results; results -> eval
-}

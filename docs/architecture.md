@@ -1,31 +1,50 @@
 # Architecture
 
-The document pipeline is the product. The agent is an optional consumer of its evidence, with a small semantic ontology, not an ontology control plane.
+Vhin processes documents into inspectable evidence and queryable data. The workspace exposes five areas: Documents, Search, Ontology, Data Agent and Evaluation.
 
-![Processing and retrieval](../assets/context-flow.svg)
+![Architecture](../assets/architecture.svg)
 
-## Processing and representation
+## Runtime
 
-The ingestion worker claims queued documents from one SQLite database. The shared volume inbox also accepts staged sources; inspecting them is read-only, and a human or an explicitly enabled agent selects an extraction method before queuing. Source bytes are hashed and preserved. PyMuPDF rasterizes PDF pages (up to 60 pages, 20 MiB source; capped resolution), or Pillow normalizes a source image. Every page receives a native image evidence anchor. Layout mode runs Docling's layout model and optional OCR, extracts text, tables (raw text, Markdown, HTML), and figure/table crops using normalized top-left bounding boxes. Source image placements missed by layout may be recovered using PyMuPDF. This uses documented size/overlap thresholds, not query-specific rules. Same-page multi-box provenance is united from actual parser coordinates. Vision mode additionally sends explicitly selected visual regions to Gemini for descriptions and optional structured chart series, categories, units and readable values. Missing chart values remain null. Chart data is stored separately from retrieval representations and exported with the Markdown bundle; it remains a model transcription. Partial recognition/enrichment is recorded. A dedicated PDF text-layer path extracts actual text blocks with rotated-page coordinate normalization without OCR or structure. Full-page OCR uses Docling with explicit RapidOCR full-page options. Raster mode skips all layout/OCR and external descriptions. See the deployment guide for the five independent choices.
+| Service | Responsibility |
+|---|---|
+| API | FastAPI, React workspace, retrieval, ontology, agent and publication |
+| Ingestion worker | PDF/image processing, OCR, visual enrichment, schema extraction and Markdown export |
+| DuckDB worker | Read-only queries against the base snapshot and published tables |
 
-Evidence records contain source ID/hash, page, type, normalized coordinates, pixel dimensions, relative paths to the page and crop, and extracted representations. Publication and lexical indexing take place atomically. SQLite WAL permits the single worker and API to share local storage. After successful publication, the worker exports evidence-based Markdown and original page/crop images into a portable, per-document volume directory. A bundle includes a manifest of the exported files, sizes and SHA-256 digests. The API checks completeness and verifies hashes on download or repair; incomplete and legacy bundles can be rebuilt from persisted evidence without reprocessing. Previous bundles are preserved under a hidden .previous-* directory when repaired. Export failures do not invalidate indexed evidence. No graph-based retrieval, certification, automatic learning, authority or feedback-based ranking is involved.
+SQLite stores document metadata, evidence, lexical/vector indexes, extraction runs and sessions. Original files, page images, crops, exports and published databases live in persistent volumes. The SQL worker has read-only access to published datasets and no public port.
 
-## Document-to-table extraction
+## Document processing
 
-A data team selects ready documents and defines a typed schema (text, integer, decimal or date). The existing ingestion worker processes a durable, explicit extraction run, one record per source, and checkpoints each response. Gemini proposes exact source literals, quotes and evidence IDs. The application checks representation membership, exact quoted text, type and required fields; unsupported or ambiguous values are rejected or left null where optional. It does not claim to verify semantic field assignment or OCR/vision accuracy. Chart data and visual descriptions are eligible only by explicit consent and retain their transcription status. Context is bounded; an oversized document is reported rather than silently truncated.
+A user or explicitly authorized agent chooses a processing method. PyMuPDF/Pillow render original page images; Docling handles layout, reading order, OCR and table structure. Optional Gemini enrichment transcribes figures and charts. Unreadable chart values remain null.
 
-Publishing is explicit. Accepted rows become an immutable typed DuckDB dataset with a separate field-evidence table, including source hash, page, bounding box and quoted value. The existing warehouse attaches published databases read-only alongside the base snapshot, checks query scope and uses a combined snapshot ID. Ontology lists actual published datasets, source relations and field descriptions; the Data Agent can inspect field provenance and original evidence. The source document scope limits access to entire derived tables (all contributing sources must be visible). No external write API, new service, automatic schema discovery or approval workflow.
+Evidence retains source hash, page, normalized bounding box, raw text, Markdown/HTML tables, visual descriptions and image paths. Chart data is stored separately. Duplicate source bytes and method reuse the existing job. Different methods may coexist for comparison; select one version per source when searching.
+
+The worker exports Markdown with linked page/crop images and a SHA-256 manifest. Export can be repaired independently of ingestion.
 
 ## Retrieval
 
-Text, structure and vision representations are nested: raw extracted text; raw + table Markdown; raw + table Markdown + visual description. BM25 operates on an explicitly selected corpus, including scoped corpus statistics. Dense retrieves with cosine similarity from the configured model; RRF combines independent lexical and dense ranks using fixed k=60. Page-aware retrieval fuses element and pooled page rankings and deduplicates physical pages. It is an explicit toggle. The native method encodes real page rasters into multi-vector token representations, stores FP16 vectors and scores by the mean of per-query-token maximum cosine scores (rank-equivalent to summed MaxSim). Model revision is part of native index identity; native search requires access to the original page assets and verifies page hashes against the indexed pixels. Incomplete vector indexes fail closed; no alternate model substitutes for a requested one.
+| Representation | Evidence |
+|---|---|
+| Text | Extracted text |
+| Structure | Text and table Markdown |
+| Vision | Text, table Markdown and visual descriptions |
+| Native visual | Original page pixels |
 
-Direct exact scoring and scoped FTS construction favor transparency and small benchmark workloads over large-corpus performance. All text representations are stored in the shared database; vector indexing is explicit. Multiple extractions can coexist for comparison. Retrieval refuses to rank multiple eligible versions of identical source bytes in the same search: choose one processing version per source (a raster-only extraction does not compete with extracted text).
+Text retrieval supports SQLite FTS/BM25, dense cosine similarity, and reciprocal rank fusion (RRF, k=60). Page-aware search optionally combines region and pooled page ranks. Native visual search uses FP16 multi-vector embeddings and mean MaxSim over page tokens. Indexes retain model identity and native page hashes; missing indexes or models fail explicitly.
 
-## Downstream application
+These exact-scoring methods target small workloads and reproducible comparisons. Ontology metadata is not used to rerank document results.
 
-The ontology is assembled in the API from the current DuckDB manifest, ready document records, snapshot-bound metric YAML and explicit metadata in ontology/*.yaml. It exposes real schema, grain, keys, concepts, domains and declared relationships. A document may be explicitly linked by its SHA-256; the link is context, not evidence of a claim. BM25 metadata lookup is independent of document ranking. Users can add, edit and remove workspace knowledge in the existing session SQLite database. Each entry links to at least one real semantic asset or evidence region. The API validates links, binds structured references to the exact snapshot and hides entries outside the active document scope or snapshot. Knowledge is attributed to its authoring source, not treated as verified data. No ranking graph, automatic learning, certification lifecycle or additional server. Custom snapshots receive actual columns automatically but do not inherit the demo definitions.
+## Structured extraction
 
-When explicitly enabled for an all-documents conversation, the agent can inspect staged source metadata, optionally inspect real preview pixels under separate external-vision authorization, select an available processing method, queue the validated source hash, and check processing/export status. The same API handles manual choices. Successful processing-job receipts persist independently of the final model response, including failed or interrupted turns. There is no automatic router or background LLM. Gemini discovers assets with ontology_search, inspects them with ontology_get_asset, optionally opens exact linked evidence with ontology_read_evidence, searches and inspects document evidence, executes metrics or guarded SQL, and inspects results. Raw agent SQL requires first reading the referenced dataset assets; fixed metrics resolve against the active snapshot and preserve their filters. SQL execution checks snapshot identity. Join declarations inform the model but cannot prove that arbitrary SQL has correct grain. Users choose the retrieval method in session settings; the model chooses tool calls, query wording, bounded retrieval depth, and result pages. The model must explicitly finalize a tool-using turn with validated citations; plain clarifications remain unverified. Document evidence and ontology citation IDs must be observed in that turn. Metric definitions and citations are persisted with the response. Native page citations require actual pixel inspection. Exact evidence opened from a knowledge link is tracked separately from ranked retrieval hits; it does not alter the retrieval corpus or any benchmark score. Query results are isolated by session. The DuckDB worker is read-only, restricted to registered snapshot and published extraction tables through SQLGlot and separate from the public API. This is a local workspace, not a multi-tenant security boundary. Source citations are not proof of semantic answer correctness.
+Choose ready documents and define a schema. Gemini proposes one record per source, with a literal, quote and evidence ID for each field. The system validates evidence membership, quoted values, types and required fields; unsupported or ambiguous data is rejected. This does not establish semantic correctness. Visual transcriptions require explicit opt-in.
 
-Agent activity is streamed using server-sent events and persisted with the conversation. The timeline shows actual model request timing, tool inputs and outcomes, prepared/executed SQL and saved query results; it never displays private model thoughts or unvalidated final answers. The final structured response becomes visible immediately after citation validation, rather than simulating token streaming.
+Accepted rows publish to an immutable DuckDB table and a companion field-evidence table. Original data remains unchanged. The warehouse checks the combined snapshot ID, dataset allowlist and document scope before executing SQL.
+
+## Ontology and Data Agent
+
+Ontology connects real datasets, columns, grain, keys, business metrics, documents and user-authored knowledge. Definitions are bound to an applicable snapshot or evidence source. There is no automatic knowledge learning or graph ranking.
+
+The Gemini agent chooses tools for document search, visual inspection, ontology lookup, metric execution and guarded SQL. When enabled, it can inspect staged sources and queue processing. Tool calls, SQL, results and model timings stream to the workspace; final answers retain source citations. Private model reasoning is not displayed.
+
+Vhin is a local analytical workspace, not a multi-tenant security boundary. Source citations and field validation support verification but do not guarantee answer accuracy.
