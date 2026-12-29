@@ -11,9 +11,9 @@ export function Retrieval({docs,inspect,health,navigate}:{docs:Row[];inspect:(id
  const unavailable=cfg.ranker==='maxsim'?!health.native_visual?.enabled:cfg.ranker!=='bm25'&&!health.providers?.embedding
  function changed(){setResult(null);setIndex(null);setError('')}
  async function run(action:string){
-   if(busy||unavailable||!ready.length)return
+   if(busy||unavailable||!ready.length||(action==='search'&&!query.trim()))return
    setError('');setBusy(action)
-   try{if(action==='index'){setIndex(await api('/index',cfg))}else{setResult(null);setSubmitted(query.trim());setResult(await api('/search',{...cfg,query:query.trim(),top_k:5}))}}
+   try{if(action!=='search'){setIndex(null);setIndex(await api('/index',{...cfg,rebuild:action==='rebuild'}))}else{setResult(null);setSubmitted(query.trim());setResult(await api('/search',{...cfg,query:query.trim(),top_k:5}))}}
    catch(e:any){setError(e.message)}finally{setBusy('')}
  }
  return <>
@@ -26,9 +26,9 @@ export function Retrieval({docs,inspect,health,navigate}:{docs:Row[];inspect:(id
        <label>Ranking<Select aria-label="Ranking algorithm" disabled={!!busy} options={strategy==='native'?[{value:'maxsim',label:'MaxSim'}]:rankers} value={cfg.ranker} onChange={e=>{setRanker(e.target.value);changed()}}/></label>
      </div>
      {!!doc.length&&<div className="actions wrap"><span className="muted">Selected versions:</span>{doc.map(id=><button type="button" key={id} disabled={!!busy} onClick={()=>{setDoc(old=>old.filter(x=>x!==id));changed()}}>{ready.find(d=>d.id===id)?.filename||'Unavailable'} · {ready.find(d=>d.id===id)?.strategy} ×</button>)}<button type="button" disabled={!!busy} onClick={()=>{setDoc([]);changed()}}>Clear selection</button></div>}
-     <div className="actions wrap" style={{justifyContent:'space-between'}}>{strategy!=='native'?<label className="checkbox"><input type="checkbox" disabled={!!busy} checked={page} onChange={e=>{setPage(e.target.checked);changed()}}/> Rank by distinct page</label>:<span className="muted">Native retrieval ranks original pages.</span>}{cfg.ranker!=='bm25'&&<button type="button" disabled={!!busy||!ready.length||unavailable} onClick={()=>run('index')}><Database size={15}/>{busy==='index'?'Building index…':'Build index'}</button>}</div>
+     <div className="actions wrap" style={{justifyContent:'space-between'}}>{strategy!=='native'?<label className="checkbox"><input type="checkbox" disabled={!!busy} checked={page} onChange={e=>{setPage(e.target.checked);changed()}}/> Rank by distinct page</label>:<span className="muted">Native retrieval ranks original pages.</span>}{cfg.ranker!=='bm25'&&<div className="actions wrap"><button type="button" disabled={!!busy||!ready.length||unavailable} onClick={()=>run('index')}><Database size={15}/>{busy==='index'?'Building index…':'Build index'}</button><button type="button" title="Re-encode selected evidence; original files are preserved" disabled={!!busy||!ready.length||unavailable} onClick={()=>run('rebuild')}>{busy==='rebuild'?'Rebuilding…':'Rebuild index'}</button></div>}</div>
      {unavailable&&<p className="notice">{strategy==='native'?'Enable the native visual Compose override to use MaxSim.':'Configure an embedding model for dense or hybrid ranking.'}</p>}
-     {index&&<p className="notice">Index complete · {fmt(index.indexed)} items · {fmt(index.index_seconds)} s · {bytes(index.vector_bytes)}</p>}
+     {index&&<p className="notice">{index.indexed? (index.rebuilt?"Index rebuilt":"Index complete"):"No eligible evidence for this representation"} · {fmt(index.indexed)} items · {fmt(index.index_seconds)} s · {bytes(index.vector_bytes)}</p>}
    </section>
    <ErrorMessage message={error}/>
    {busy==='search'?<section className="panel"><Spinner label="Retrieving evidence…"/></section>:result?<section className="panel">

@@ -17,7 +17,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Open [localhost:8000](http://127.0.0.1:8000). Check startup with `docker compose ps` and `docker compose logs -f api ingest-worker`.
+Open [localhost:8000](http://127.0.0.1:8000). Check startup with `docker compose ps` and `docker compose logs -f api ingest-worker`. If Documents reports the ingestion worker is offline, run `docker compose up -d ingest-worker` (or restart it if already running). Queued files are retained.
 
 ### Configure optional models
 
@@ -44,7 +44,7 @@ docker compose -f compose.yaml -f compose.visual.yaml up -d --build
 |---|---|
 | **Documents** | Stage sources in the volume inbox, choose extraction, inspect evidence and export Markdown. |
 | **Ontology** | Explore domains, datasets and metrics; add business knowledge linked to source evidence. |
-| **Search** | Choose representation and ranking; build a vector index if required. |
+| **Search** | Choose representation and ranking; build a vector index if required. Rebuild regenerates only the selected representation/model and document scope. |
 | **Data Agent** | Ask questions with citations, run SQL and visualize results. |
 | **Evaluation** | Inspect recorded results or import a new benchmark report. |
 

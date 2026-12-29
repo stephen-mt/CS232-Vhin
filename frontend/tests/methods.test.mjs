@@ -16,3 +16,6 @@ test('processing choices are not automatic routing methods',()=>{
   assert.deepEqual(processing.map(x=>x.value),['pdf_text','layout','ocr','vision','raster'])
   assert.deepEqual(methods.map(x=>x.value),['text','structure','vision','native'])
 })
+test('switching from native to text never submits MaxSim for text',()=>{
+  assert.equal(selection('structure','maxsim',true,'').ranker,'bm25')
+})

@@ -75,7 +75,7 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
    else{setManifest(null);setMetrics([])}
    return()=>{active=false}
  },[health.services?.warehouse])
- useEffect(()=>{if(!session?.id||!serverRunning||busy)return;const id=session.id;let active=true;const timer=setInterval(()=>api('/sessions/'+id).then(s=>{if(active)setSession(s)}).catch(()=>{}),2500);return()=>{active=false;clearInterval(timer)}},[session?.id,serverRunning,busy])
+ useEffect(()=>{if(!session?.id||!serverRunning||busy)return;const id=session.id,seq=request.current;let active=true,polling=false;const timer=setInterval(async()=>{if(polling)return;polling=true;try{const s=await api('/sessions/'+id);if(!active||seq!==request.current)return;if(!s.turns?.some((t:Row)=>t.status==='running')){const [ss,rs]=await Promise.all([api('/sessions'),api('/sessions/'+id+'/results')]);if(!active||seq!==request.current)return;setSessions(ss);setResults(rs)}setSession(s)}catch{}finally{polling=false}},2500);return()=>{active=false;clearInterval(timer)}},[session?.id,serverRunning,busy])
  useEffect(()=>{if(follow.current&&chatRef.current)chatRef.current.scrollTop=chatRef.current.scrollHeight},[session?.turns?.length,live,tab])
  useEffect(()=>{
    if(!processingRequest||lastProcessingRequest.current===processingRequest||running.current||serverRunning)return
@@ -89,7 +89,7 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
  const unavailable=cfg.ranker==='maxsim'?!health.native_visual?.enabled:cfg.ranker!=='bm25'&&!health.providers?.embedding
  async function getSession(){if(session)return session.id;const s=await api('/sessions',{...selection(strategy,ranker,pageAware,document),allow_ingest:allowIngest&&!document,allow_vision_ingest:allowIngest&&!document&&allowVisionIngest});setSession({...s,turns:[]});return s.id}
  async function reload(id:string){
-   const [s,ss,rs]=await Promise.all([api('/sessions/'+id),api('/sessions'),api('/sessions/'+id+'/results')]);setSession(s);setSessions(ss);setResults(rs)
+   const [s,ss,rs]=await Promise.all([api('/sessions/'+id),api('/sessions'),api('/sessions/'+id+'/results')]);setSession(s);setSessions(ss);setResults(rs);return s
  }
  async function load(id:string){
    if(running.current)return
@@ -102,7 +102,7 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
  async function ask(e?:React.FormEvent){
    e?.preventDefault();const q=question.trim();if(running.current||loading||serverRunning||!q||!health.providers?.chat)return
    running.current=true;setBusy(true);setError('');setQuestion('');follow.current=true
-   setLive({question:q,status:'running',trace:[]});let id='',terminal=false,turnId=''
+   const known=new Set((session?.turns||[]).map((t:Row)=>t.id));setLive({question:q,status:'running',trace:[]});let id='',terminal=false,turnId='',failure=''
    const abort=new AbortController();controller.current=abort
    try{
      id=await getSession()
@@ -118,9 +118,11 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
    }catch(e:any){
      const message=abort.signal.aborted?'Response stream stopped. Any submitted jobs or saved results may still be available.':e.message
      if(!terminal)setLive(v=>v?{...v,status:'failed',error:message}:v)
-     if(!turnId&&!abort.signal.aborted){setQuestion(q);setError(message)}
+     failure=message
    }finally{
-     if(id&&turnId)try{await reload(id);setLive(null)}catch{setError('Could not refresh the saved conversation. The received activity is shown below; reopen the conversation to refresh.')}
+     if(id)try{const s=await reload(id);const persisted=s.turns?.find((t:Row)=>turnId?t.id===turnId:!known.has(t.id)&&t.question===q);if(persisted){setLive(null);failure=''}else if(!abort.signal.aborted&&!terminal){setLive(null);setQuestion(v=>v||q)}}catch{setError('Could not refresh the saved conversation. The received activity is shown below; reopen the conversation to refresh.')}
+     if(!id&&!abort.signal.aborted){setLive(null);setQuestion(v=>v||q)}
+     if(failure&&!turnId&&!abort.signal.aborted)setError(failure)
      controller.current=null;running.current=false;setBusy(false);composer.current?.focus()
    }
  }
@@ -149,8 +151,8 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
      </aside>
      <section className="agent-main">
        <div className="agent-top"><Tabs label="Data Agent mode" value={tab} onChange={setTab} tabs={[{id:'chat',label:'Conversation'},{id:'sql',label:'SQL & metrics'}]}/><button className="iconbtn" aria-label="Conversation settings" title="Conversation settings" onClick={()=>setSettings(v=>!v)} aria-expanded={settings}><SlidersHorizontal size={18}/></button><small title={scopedName} style={{maxWidth:200,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{scopedName} · {cfg.ranker}</small></div>
-       {settings&&<div className="agent-settings"><div className="fields"><label>Document scope<Select aria-label="Document scope" disabled={!!session||busy} searchable value={cfg.document_ids?.[0]||''} options={[{value:'',label:'All ready documents'},...readyDocs.map(d=>({value:d.id,label:d.filename,description:d.strategy}))]} onChange={e=>setDocument(e.target.value)}/></label><label>Representation<Select aria-label="Retrieval method" disabled={!!session||busy} options={methods} value={cfg.strategy} onChange={e=>setStrategy(e.target.value)}/></label><label>Ranking<Select aria-label="Ranking" disabled={!!session||busy} options={cfg.strategy==='native'?[{value:'maxsim',label:'MaxSim'}]:rankers} value={cfg.ranker} onChange={e=>setRanker(e.target.value)}/></label></div>
-         <label className="checkbox"><input type="checkbox" checked={!!cfg.allow_ingest} disabled={!!session||busy||!!document} onChange={e=>setAllowIngest(e.target.checked)}/> Enable volume processing tools</label>{cfg.allow_ingest&&<small>Allows source inspection, queuing and Markdown export when requested. Source excerpts may be passed to the configured chat model.</small>}{cfg.allow_ingest&&<label className="checkbox"><input type="checkbox" checked={!!cfg.allow_vision_ingest} disabled={!!session||busy||!health.providers?.vision} onChange={e=>setAllowVisionIngest(e.target.checked)}/> Allow Gemini page previews and crop enrichment (external API)</label>}
+       {settings&&<div className="agent-settings"><div className="fields"><label>Document scope<Select aria-label="Document scope" disabled={!!session||busy} searchable value={cfg.document_ids?.[0]||''} options={[{value:'',label:'All ready documents'},...readyDocs.map(d=>({value:d.id,label:d.filename,description:d.strategy}))]} onChange={e=>{setDocument(e.target.value);setAllowIngest(false);setAllowVisionIngest(false)}}/></label><label>Representation<Select aria-label="Retrieval method" disabled={!!session||busy} options={methods} value={cfg.strategy} onChange={e=>setStrategy(e.target.value)}/></label><label>Ranking<Select aria-label="Ranking" disabled={!!session||busy} options={cfg.strategy==='native'?[{value:'maxsim',label:'MaxSim'}]:rankers} value={cfg.ranker} onChange={e=>setRanker(e.target.value)}/></label></div>
+         <label className="checkbox"><input type="checkbox" checked={!!cfg.allow_ingest} disabled={!!session||busy||!!document} onChange={e=>{setAllowIngest(e.target.checked);if(!e.target.checked)setAllowVisionIngest(false)}}/> Enable volume processing tools</label>{cfg.allow_ingest&&<small>Allows source inspection, queuing and Markdown export when requested. Source excerpts may be passed to the configured chat model.</small>}{cfg.allow_ingest&&<label className="checkbox"><input type="checkbox" checked={!!cfg.allow_vision_ingest} disabled={!!session||busy||!health.providers?.vision} onChange={e=>setAllowVisionIngest(e.target.checked)}/> Allow Gemini page previews and crop enrichment (external API)</label>}
          {cfg.strategy!=='native'&&<label className="checkbox"><input type="checkbox" checked={cfg.page_aware} disabled={!!session||busy} onChange={e=>setPageAware(e.target.checked)}/> Rank by distinct page</label>}{session&&<small>Start a new conversation to change retrieval settings.</small>}
        </div>}
        {error&&<div style={{padding:'12px 16px 0'}}><ErrorMessage message={error}/></div>}
