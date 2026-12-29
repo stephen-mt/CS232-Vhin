@@ -16,7 +16,7 @@ import uuid
 
 import numpy as np
 
-PROCESSING = ('layout', 'vision', 'raster')
+PROCESSING = ('layout', 'vision', 'raster', 'pdf_text', 'ocr')
 STRATEGIES = ('text', 'structure', 'vision', 'native')
 TEXT_STRATEGIES = STRATEGIES[:3]
 ID = re.compile(r'^[a-zA-Z0-9_-]{1,100}$')
@@ -177,10 +177,11 @@ class DocumentStore:
                 raise KeyError(ident)
             return self._evidence(row)
 
-    def document_evidence(self, ident):
+    def document_evidence(self, ident, *, reading_order=False):
         self.document(ident)
         with self.connect() as db:
-            return [self._evidence(r) for r in db.execute('SELECT e.*,d.filename,d.sha256 FROM evidence e JOIN documents d ON d.id=e.document_id WHERE e.document_id=? ORDER BY page_num,e.element_type,e.id',(ident,))]
+            order='page_num,e.rowid' if reading_order else 'page_num,e.element_type,e.id'
+            return [self._evidence(r) for r in db.execute('SELECT e.*,d.filename,d.sha256 FROM evidence e JOIN documents d ON d.id=e.document_id WHERE e.document_id=? ORDER BY '+order,(ident,))]
 
     def complete(self, ident, result, *, parsed=False):
         """Parsed benchmark data has no physical geometry, never invented pages."""
@@ -231,6 +232,14 @@ class DocumentStore:
             report['lexical_by_representation'] = lexical_cost
             db.execute("UPDATE documents SET status='ready',stage='Ready',progress=100,pages=?,processing=?,error=NULL,updated_at=? WHERE id=?",
                        (pages,dump(report),now(),ident))
+
+    def record_export(self,ident,result):
+        with self.connect(True) as db:
+            row=db.execute("SELECT processing FROM documents WHERE id=? AND status='ready'",(ident,)).fetchone()
+            if row is None:raise ValueError("Document must be ready")
+            report=json.loads(row[0] or "{}")
+            report["markdown_export"]=result
+            db.execute("UPDATE documents SET processing=?,updated_at=? WHERE id=?",(dump(report),now(),ident))
 
     def eligible(self, document_ids=None):
         if document_ids is not None and len(document_ids)>500:

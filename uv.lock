@@ -2206,6 +2206,7 @@ dependencies = [
     { name = "numpy" },
     { name = "pillow" },
     { name = "pydantic" },
+    { name = "pymupdf" },
     { name = "python-multipart" },
     { name = "pyyaml" },
     { name = "sqlglot" },
@@ -2215,7 +2216,6 @@ dependencies = [
 [package.optional-dependencies]
 ingest = [
     { name = "docling" },
-    { name = "pymupdf" },
     { name = "torch", version = "2.16.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
@@ -2244,7 +2244,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26" },
     { name = "pillow", specifier = ">=11" },
     { name = "pydantic", specifier = ">=2.10" },
-    { name = "pymupdf", marker = "extra == 'ingest'", specifier = ">=1.26" },
+    { name = "pymupdf", specifier = ">=1.26" },
     { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "socksio", marker = "extra == 'local-embedding'", specifier = ">=1.0" },

@@ -1,0 +1,157 @@
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+import pymupdf
+from fastapi.testclient import TestClient
+from google.genai import types
+
+from vhin import api_v2, ingest_v2
+from vhin.documents import DocumentStore
+from vhin.workspace import Workspace
+from vhin.volume import export_document, inspect_source, stage
+
+
+def pdf_bytes(text="Revenue is 120 million.",rotation=0):
+    with pymupdf.open() as doc:
+        page=doc.new_page(width=500,height=300)
+        page.insert_text((35,60),text,fontsize=15)
+        page.set_rotation(rotation)
+        return doc.tobytes()
+
+
+@pytest.fixture
+def workspace(tmp_path,monkeypatch):
+    upload=tmp_path/"uploads";upload.mkdir()
+    images=tmp_path/"evidence";images.mkdir()
+    volume=tmp_path/"volume"
+    store=DocumentStore(tmp_path/"documents.db")
+    monkeypatch.setattr(api_v2,"store",store)
+    monkeypatch.setattr(api_v2,"state",Workspace(tmp_path/"sessions.db"))
+    monkeypatch.setattr(api_v2,"uploads",upload)
+    monkeypatch.setattr(api_v2,"evidence_root",images)
+    monkeypatch.setattr(api_v2,"VOLUME",volume)
+    monkeypatch.setattr(ingest_v2,"UPLOADS",upload)
+    monkeypatch.setattr(ingest_v2,"EVIDENCE",images)
+    async def unavailable(*args,**kwargs):
+        from fastapi import HTTPException
+        raise HTTPException(503,"Warehouse unavailable")
+    monkeypatch.setattr(api_v2,"warehouse",unavailable)
+    return store,volume,upload,images
+
+
+def test_real_pdf_text_and_export(workspace):
+    store,volume,uploads,images=workspace
+    data=pdf_bytes(rotation=90)
+    with TestClient(api_v2.app) as c:
+        r=c.post("/api/volume/files",files={"file":("digital.pdf",data)})
+        assert r.status_code==200,r.text
+        assert c.post("/api/volume/files",files={"file":("digital.pdf",data)}).status_code==400
+        assert c.get("/api/documents").json()==[]
+        listed=c.get("/api/volume/files").json()["results"][0]
+        assert listed["versions"]==[]
+        probe=c.post("/api/volume/inspect",json={"name":"digital.pdf"}).json()
+        assert probe["sample_pages"][0]["text_characters"]>10
+        image=c.get("/api/volume/preview",params={"name":"digital.pdf","sha256":probe["sha256"],"page":1})
+        assert image.headers["content-type"]=="image/png" and image.content.startswith(b"\x89PNG")
+        assert c.get("/api/volume/preview",params={"name":"digital.pdf","sha256":"a"*64}).status_code==400
+        assert {m["value"] for m in probe["methods"]}=={"pdf_text","layout","ocr","vision","raster"}
+        assert c.post("/api/volume/process",json={"name":"digital.pdf","sha256":"a"*64,"strategy":"pdf_text"}).status_code==400
+        req={"name":"digital.pdf","sha256":probe["sha256"],"strategy":"pdf_text"}
+        r=c.post("/api/volume/process",json=req).json()
+        ident=r["id"]
+        assert c.post("/api/volume/process",json=req).json()["duplicate"]
+        assert (uploads/ident).read_bytes()==data
+        assert c.post(f"/api/documents/{ident}/markdown").status_code==400
+        out=ingest_v2.extract(store.claim())
+        assert out["processing"]["parser"]=="PyMuPDF text blocks"
+        assert out["processing"]["ocr_mode"]=="disabled"
+        assert out["processing"]["quality"]=="complete"
+        store.complete(ident,out)
+        ev=next(e for e in store.document_evidence(ident) if e["element_type"]=="text")
+        assert "Revenue" in ev["raw_text"] and all(0<=x<=1 for x in ev["bbox"])
+        assert ev["table_markdown"] is None
+        before=c.post("/api/search",json={"query":"revenue","document_ids":[ident]}).json()["results"]
+        result=c.post(f"/api/documents/{ident}/markdown",json={})
+        assert result.status_code==200,result.text
+        md=volume/result.json()["path"]
+        assert md.is_file()
+        assert "Revenue is 120 million." in md.read_text()
+        assert ev["id"] in md.read_text()
+        assert (md.parent/"pages/page_1.png").is_file()
+        assert c.get(f"/api/documents/{ident}/markdown").text==md.read_text()
+        after=c.post("/api/search",json={"query":"revenue","document_ids":[ident]}).json()["results"]
+        assert before==after
+        assert c.post(f"/api/documents/{ident}/markdown").json()["path"]==result.json()["path"]
+        assert c.get("/api/volume/files").json()["results"][0]["versions"][0]["id"]==ident
+
+
+def test_volume_rejects_unsafe_or_changed_sources(workspace,tmp_path):
+    store,volume,_,_=workspace
+    data=pdf_bytes()
+    stage(volume,"source.pdf",data)
+    (volume/"inbox"/"alias.pdf").symlink_to(volume/"inbox"/"source.pdf")
+    with TestClient(api_v2.app) as c:
+        assert c.post("/api/volume/inspect",json={"name":"../source.pdf"}).status_code==400
+        assert c.post("/api/volume/inspect",json={"name":"alias.pdf"}).status_code==400
+        digest=hashlib.sha256(data).hexdigest()
+        (volume/"inbox"/"source.pdf").write_bytes(pdf_bytes("Different input."))
+        assert c.post("/api/volume/process",json={"name":"source.pdf","sha256":digest,"strategy":"layout"}).status_code==400
+        assert store.list_documents()==[]
+        assert c.post("/api/sessions",json={"allow_ingest":True,"document_ids":[]}).status_code==422
+        assert c.post("/api/sessions",json={"allow_vision_ingest":True}).status_code==422
+
+
+def call(name,args):
+    return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(role="model",parts=[
+        types.Part(function_call=types.FunctionCall(name=name,args=args))]))])
+
+
+def test_agent_selects_actual_method_and_queues(workspace,monkeypatch):
+    store,volume,_,_=workspace
+    data=pdf_bytes()
+    stage(volume,"digital.pdf",data)
+    digest=hashlib.sha256(data).hexdigest()
+    monkeypatch.setattr(api_v2,"model_config",lambda:{"chat":True,"vision":True})
+    original=api_v2.run_agent
+    seen=[]
+    async def generate(**kwargs):
+        names=[f.name for f in kwargs["config"].tools[0].function_declarations]
+        assert "inspect_volume_source" in names
+        step=len(seen)
+        prev=kwargs["contents"][-1].parts[0].function_response if step else None
+        v=prev.response["result"] if prev else None
+        seen.append(v)
+        args={"name":"digital.pdf","sha256":digest,"strategy":"pdf_text","reason":"Embedded text is sufficient."}
+        if step==0:return call("queue_document_processing",args)
+        if step==1:
+            assert "Inspect the inbox source" in v["error"]
+            return call("list_volume_files",{})
+        if step==2:
+            assert v["results"][0]["name"]=="digital.pdf"
+            return call("inspect_volume_source",{"name":"digital.pdf"})
+        if step==3:
+            assert v["sample_pages"][0]["text_characters"]>0
+            assert not next(m for m in v["methods"] if m["value"]=="vision")["available"]
+            return call("queue_document_processing",args|{"strategy":"vision"})
+        if step==4:
+            assert "not authorized" in v["error"]
+            return call("queue_document_processing",args)
+        if step==5:
+            assert v["status"]=="queued" and v["strategy"]=="pdf_text"
+            return call("document_processing_status",{"document_id":v["id"]})
+        assert v["status"]=="queued"
+        return call("finish_analysis",{"answer":"Queued PDF text extraction; export will follow."})
+    async def runner(*args,**kwargs):return await original(*args,**kwargs,generate=generate)
+    monkeypatch.setattr(api_v2,"run_agent",runner)
+    with TestClient(api_v2.app) as c:
+        sid=c.post("/api/sessions",json={"allow_ingest":True}).json()["id"]
+        r=c.post(f"/api/sessions/{sid}/messages",json={"question":"Process the staged PDF locally."})
+        final=[json.loads(e.split("\ndata: ",1)[1]) for e in r.text.split("\n\n") if e.startswith("event: final\n")]
+        assert final,r.text
+        assert final[0]["grounding_status"]=="processing_job"
+        job=final[0]["processing_jobs"][0]
+        assert job["status"]=="queued" and job["reason"]=="Embedded text is sufficient."
+        assert job["markdown"]["status"]=="not_exported"
+        assert len(store.list_documents())==1

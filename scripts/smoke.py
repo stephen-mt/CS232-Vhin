@@ -9,7 +9,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--url",default="http://127.0.0.1:8000")
     p.add_argument("--document",type=Path)
-    p.add_argument("--processing",choices=["layout","vision","raster"],default="layout")
+    p.add_argument("--processing",choices=["pdf_text","layout","ocr","vision","raster"],default="layout")
     p.add_argument("--query",default="return policy")
     p.add_argument("--chat",action="store_true")
     p.add_argument("--index",action="store_true",help="Build and test real configured dense text embeddings")

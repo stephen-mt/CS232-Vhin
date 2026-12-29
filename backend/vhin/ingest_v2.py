@@ -9,8 +9,9 @@ import sys
 import time
 from pathlib import Path
 from PIL import Image,ImageOps
-from .documents import uid, DocumentStore, PROCESSING, ID
-from .provider import model_config
+from .documents import uid, DocumentStore, ID
+from .processing import validate_method
+from .volume import VOLUME, export_document
 
 UPLOADS=Path(os.getenv("VHIN_UPLOADS","/tmp/vhin-v3/uploads"))
 EVIDENCE=Path(os.getenv("VHIN_EVIDENCE","/tmp/vhin-v3/evidence"))
@@ -43,8 +44,7 @@ def extract(job):
     os.environ["DO_NOT_TRACK"]="1"
     import pymupdf
     strategy=job.get("strategy","layout")
-    if strategy not in PROCESSING:raise ValueError("Unknown processing strategy")
-    if strategy=="vision" and not model_config()["vision"]:raise ValueError("Configure Gemini vision before requesting enrichment")
+    validate_method(strategy,job["mime"])
     started=time.perf_counter()
     ident=job["id"]
     if not ID.fullmatch(ident):raise ValueError("Invalid document ID")
@@ -80,21 +80,56 @@ def extract(job):
         anchors=page_anchors(raster)
         if strategy=="raster":
             return {"pages":len(raster),"evidence":anchors,"processing":{"quality":"complete",
-                "strategy":strategy,"raster_seconds":round(raster_seconds,4),"asset_bytes":sum(p.stat().st_size for folder in ("pages","crops") for p in (root/folder).glob("*.png")),"layout_seconds":0,"vision_seconds":0,
+                "strategy":strategy,"parser":"PyMuPDF / Pillow","ocr_mode":"disabled","raster_seconds":round(raster_seconds,4),"asset_bytes":sum(p.stat().st_size for folder in ("pages","crops") for p in (root/folder).glob("*.png")),"layout_seconds":0,"vision_seconds":0,
                 "elapsed_seconds":round(time.perf_counter()-started,4),"elements":0,"pages_with_evidence":len(raster),
                 "visual_elements":0,"vision_attempted":0,"vision_enriched":0,"vision_enabled":False}}
+        if strategy=="pdf_text":
+            # Native PDF text blocks. These are not inferred tables or OCR output.
+            # PyMuPDF coordinates are unrotated; transform to the upright page.
+            started_text=time.perf_counter();entries=[];skipped=0
+            with pymupdf.open(local) as pdf:
+                for n,page in enumerate(pdf,1):
+                    name,w,h=raster[n]
+                    for block in page.get_text("blocks",sort=True):
+                        if block[6]!=0 or not block[4].strip():continue
+                        if len(entries)>=1500:raise ValueError("Document exceeds 1500 evidence elements")
+                        rect=pymupdf.Rect(block[:4])*page.rotation_matrix
+                        try:bbox=normalized_bbox(tuple(rect),page.rect.width,page.rect.height,"TOPLEFT")
+                        except ValueError:skipped+=1;continue
+                        raw=block[4].strip()
+                        if len(raw)>12000:skipped+=1
+                        entries.append({"id":uid(),"page_num":n,"element_type":"text","bbox":bbox,
+                            "page_width":w,"page_height":h,"page_image_path":name,"crop_image_path":None,
+                            "raw_text":raw[:12000],"table_markdown":None,"table_html":None,
+                            "summary":None,"vision_enriched":False})
+            if not entries:raise ValueError("PDF has no usable embedded text; choose OCR or raster")
+            with_text=len({e["page_num"] for e in entries})
+            return {"pages":len(raster),"evidence":entries+anchors,"processing":{
+                "quality":"partial" if skipped or with_text<len(raster) else "complete",
+                "strategy":strategy,"ocr_mode":"disabled","parser":"PyMuPDF text blocks",
+                "raster_seconds":round(raster_seconds,4),"layout_seconds":0,"vision_seconds":0,
+                "text_seconds":round(time.perf_counter()-started_text,4),
+                "elapsed_seconds":round(time.perf_counter()-started,4),
+                "asset_bytes":sum(p.stat().st_size for p in (root/"pages").glob("*.png")),
+                "elements":len(entries),"pages_with_evidence":with_text,"pages_without_text":len(raster)-with_text,
+                "skipped_text_blocks":skipped,"visual_elements":0,"vision_attempted":0,
+                "vision_enriched":0,"vision_enabled":False}}
         import onnxruntime
         onnxruntime.disable_telemetry_events()
         from .media_ingest import embedded_image_boxes, extend_linked_caption, enrich_visuals, bbox_union
         from docling.datamodel.base_models import InputFormat
-        from docling.datamodel.pipeline_options import PdfPipelineOptions,AcceleratorOptions,AcceleratorDevice
+        from docling.datamodel.pipeline_options import PdfPipelineOptions,AcceleratorOptions,AcceleratorDevice,RapidOcrOptions
         from docling.document_converter import DocumentConverter,PdfFormatOption,ImageFormatOption
         from docling_core.types.doc import TableItem,PictureItem,TextItem
         layout_started=time.perf_counter()
         opts=PdfPipelineOptions(do_ocr=True,do_table_structure=True,enable_remote_services=False,
             accelerator_options=AcceleratorOptions(num_threads=4,device=AcceleratorDevice.CPU),document_timeout=360)
         if os.getenv("VHIN_DOCLING_MODELS"):opts.artifacts_path=Path(os.environ["VHIN_DOCLING_MODELS"])
-        if os.getenv("VHIN_OCR","on")=="off":opts.do_ocr=False
+        if strategy=="ocr":
+            opts.ocr_options=RapidOcrOptions(force_full_page_ocr=True)
+        elif os.getenv("VHIN_OCR","on")=="off":
+            opts.do_ocr=False
+        ocr_mode="full_page" if strategy=="ocr" else "auto" if opts.do_ocr else "disabled"
         converter=DocumentConverter(format_options={InputFormat.PDF:PdfFormatOption(pipeline_options=opts),InputFormat.IMAGE:ImageFormatOption(pipeline_options=opts)})
         result=converter.convert(local,max_num_pages=60,max_file_size=20*1024*1024,raises_on_error=False)
         if result.status.value not in ("success","partial_success"):
@@ -170,7 +205,7 @@ def extract(job):
         partial=result.status.value!="success" or bool(skipped) or (vision_enabled and report["vision_enriched"]<visual_count)
         return {"pages":len(raster),"evidence":entries+anchors,"processing":{"quality":"partial" if partial else "complete",
             "strategy":strategy,"raster_seconds":round(raster_seconds,4),"asset_bytes":sum(p.stat().st_size for folder in ("pages","crops") for p in (root/folder).glob("*.png")),"layout_seconds":round(layout_seconds,4),"vision_seconds":round(time.perf_counter()-vision_started,4) if vision_enabled else 0,"elapsed_seconds":round(time.perf_counter()-started,4),
-            "conversion_status":result.status.value,"pages_with_evidence":len({e["page_num"] for e in entries}),
+            "parser":"Docling","ocr_mode":ocr_mode,"conversion_status":result.status.value,"pages_with_evidence":len({e["page_num"] for e in entries}),
             "elements":len(entries),"skipped":skipped,"visual_elements":visual_count,"vision_enabled":vision_enabled,
             "embedded_images_recovered":fallback_count,"linked_captions_included":caption_count,**report}}
     finally:local.unlink(missing_ok=True)
@@ -201,6 +236,14 @@ def main():
             anchors=[e["page_num"] for e in extracted["evidence"] if e["element_type"]=="page_image"]
             if sorted(anchors)!=list(range(1,extracted["pages"]+1)):raise ValueError("Incomplete original page anchors")
             store.complete(ident,extracted)
+            # Export only persisted, validated evidence. Failure is independent
+            # of successful extraction and can be retried from the library.
+            try:
+                export=export_document(VOLUME,EVIDENCE,store,ident)
+            except Exception as exc:
+                export={"status":"failed","error":type(exc).__name__}
+                print(f"Markdown export failed for {ident}: {type(exc).__name__}",flush=True)
+            store.record_export(ident,export)
         except Exception as exc:
             if isinstance(exc,subprocess.TimeoutExpired):message="Processing exceeded the configured ingestion timeout."
             elif out.exists():

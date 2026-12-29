@@ -22,6 +22,7 @@ services:
       VHIN_SESSIONS_DB: /data/sessions/sessions.db
       VHIN_UPLOADS: /data/uploads
       VHIN_EVIDENCE: /data/evidence
+      VHIN_VOLUME: /data/volume
       VHIN_EMBEDDING_CACHE: /data/models/embeddings
       VHIN_WAREHOUSE_URL: http://duckdb-worker:8012
     volumes:
@@ -30,6 +31,7 @@ services:
       - v3-uploads:/data/uploads
       - v3-evidence:/data/evidence:ro
       - v3-models:/data/models
+      - v3-volume:/data/volume
     networks: [app_net, exec_internal]
     healthcheck:
       test: ["CMD","python","-c","import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=8))['ready']"]
@@ -44,6 +46,7 @@ services:
       VHIN_DOCUMENT_DB: /data/documents/documents.db
       VHIN_UPLOADS: /data/uploads
       VHIN_EVIDENCE: /data/evidence
+      VHIN_VOLUME: /data/volume
       VHIN_OCR: "${VHIN_OCR:-on}"
       VHIN_VISION_BATCH_SIZE: "${VHIN_VISION_BATCH_SIZE:-4}"
       VHIN_VISION_MAX_REGIONS: "${VHIN_VISION_MAX_REGIONS:-0}"
@@ -54,6 +57,7 @@ services:
       - v3-uploads:/data/uploads:ro
       - v3-evidence:/data/evidence
       - v3-models:/data/models
+      - v3-volume:/data/volume
     networks: [app_net]
     mem_limit: 4g
   duckdb-worker:
@@ -81,3 +85,4 @@ volumes:
   v3-evidence:
   v3-uploads:
   v3-models:
+  v3-volume:

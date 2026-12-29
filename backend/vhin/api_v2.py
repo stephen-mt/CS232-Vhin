@@ -13,11 +13,13 @@ from typing import Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
-from fastapi.responses import StreamingResponse, JSONResponse, FileResponse
+from fastapi.responses import StreamingResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 
 from .documents import DocumentStore, uid
+from .processing import methods, validate_method
+from .volume import VOLUME, MAX_BYTES, validate_source, stage, list_sources, inspect_source, read_source, preview_source, export_document, export_path
 from . import retrieval
 from .workspace import Workspace
 from .metrics import compile_metric, MetricQuery
@@ -70,6 +72,19 @@ class Selection(BaseModel):
         return self
 
 
+class SessionSettings(Selection):
+    allow_ingest:bool=False
+    allow_vision_ingest:bool=False
+
+    @model_validator(mode="after")
+    def processing_scope(self):
+        if self.allow_vision_ingest and not self.allow_ingest:
+            raise ValueError("Enable volume processing before authorizing Gemini enrichment")
+        if self.allow_ingest and self.document_ids is not None:
+            raise ValueError("Volume processing requires an all-documents conversation")
+        return self
+
+
 class Search(Selection):
     query:str=Field(min_length=1,max_length=2000)
     top_k:int=Field(default=5,ge=1,le=50)
@@ -119,21 +134,88 @@ async def health():
 def documents():return store.list_documents()
 
 
+def queue_source(name,data,strategy):
+    mime=validate_source(name,data)
+    validate_method(strategy,mime)
+    ident=uid();path=uploads/ident;path.write_bytes(data)
+    try:
+        out=store.register(ident,name,hashlib.sha256(data).hexdigest(),mime,strategy)
+        if out["duplicate"]:path.unlink()
+        return out|{"strategy":strategy,"status":store.document(out["id"])["status"]}
+    except Exception:path.unlink(missing_ok=True);raise
+
+
+@app.get("/api/processing/methods")
+def processing_methods():return methods()
+
+
 @app.post("/api/documents")
 async def upload(file:UploadFile=File(...),strategy:str=Form("layout")):
     name=Path(file.filename or "").name
-    mime={".pdf":"application/pdf",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg"}.get(Path(name).suffix.lower())
-    if not mime:raise ValueError("Upload a PDF, PNG or JPEG")
-    if strategy=="vision" and not model_config()["vision"]:raise ValueError("Configure Gemini vision before choosing visual enrichment")
-    data=await file.read(20*1024*1024+1)
-    if not data or len(data)>20*1024*1024:raise ValueError("File limit: 20 MiB")
-    if not ((mime=="application/pdf" and data[:5]==b"%PDF-") or (mime=="image/png" and data[:8]==b"\x89PNG\r\n\x1a\n") or (mime=="image/jpeg" and data[:2]==b"\xff\xd8")):raise ValueError("File signature does not match its extension")
-    ident=uid();path=uploads/ident;path.write_bytes(data)
+    data=await file.read(MAX_BYTES+1)
+    return await asyncio.to_thread(queue_source,name,data,strategy)
+
+
+class VolumeSource(BaseModel):
+    name:str=Field(min_length=1,max_length=200)
+
+
+class VolumePage(VolumeSource):
+    page:int=Field(default=1,ge=1,le=60)
+
+
+class VolumeProcess(VolumeSource):
+    sha256:str=Field(pattern=r"^[a-f0-9]{64}$")
+    strategy:Literal["pdf_text","layout","ocr","vision","raster"]
+    reason:str=Field(default="",max_length=500)
+
+
+@app.get("/api/volume/files")
+def volume_files(offset:int=0):
+    return list_sources(VOLUME,store.list_documents(),offset)
+
+
+@app.post("/api/volume/files")
+async def stage_file(file:UploadFile=File(...)):
+    data=await file.read(MAX_BYTES+1)
+    return await asyncio.to_thread(stage,VOLUME,Path(file.filename or "").name,data)
+
+
+@app.post("/api/volume/inspect")
+def volume_inspect(q:VolumeSource):
+    return inspect_source(VOLUME,q.name,store.list_documents())
+
+
+@app.get("/api/volume/preview")
+def volume_preview(name:str,sha256:str,page:int=1):
+    return Response(preview_source(VOLUME,name,sha256,page),media_type="image/png",
+                    headers={"Cache-Control":"no-store"})
+
+
+@app.post("/api/volume/process")
+def volume_process(q:VolumeProcess):
+    data,_,digest=read_source(VOLUME,q.name)
+    if digest!=q.sha256:raise ValueError("Inbox source changed; inspect the current file first")
+    return queue_source(q.name,data,q.strategy)
+
+
+@app.post("/api/documents/{ident}/markdown")
+def create_markdown(ident:str):
     try:
-        out=store.register(ident,name[:200],hashlib.sha256(data).hexdigest(),mime,strategy)
-        if out["duplicate"]:path.unlink()
-        return out
-    except Exception:path.unlink(missing_ok=True);raise
+        result=export_document(VOLUME,evidence_root,store,ident)
+    except (OSError,ValueError) as exc:
+        if store.document(ident)["status"]=="ready":
+            store.record_export(ident,{"status":"failed","error":type(exc).__name__})
+        raise ValueError("Markdown export unavailable: "+str(exc)[:180]) from exc
+    store.record_export(ident,result)
+    return result
+
+
+@app.get("/api/documents/{ident}/markdown")
+def download_markdown(ident:str):
+    d=store.document(ident);path=export_path(VOLUME,ident)
+    if d["status"]!="ready" or not path.is_file() or path.is_symlink():raise KeyError(ident)
+    return FileResponse(path,media_type="text/markdown",filename=d["filename"]+".md")
 
 
 @app.post("/api/documents/{ident}/retry")
@@ -242,7 +324,7 @@ def sessions():return state.sessions()
 
 
 @app.post("/api/sessions")
-def create_session(q:Selection):
+def create_session(q:SessionSettings):
     if q.document_ids is not None:
         known={d["id"] for d in store.list_documents()}
         if not set(q.document_ids).issubset(known):raise ValueError("Unknown document scope")
@@ -347,7 +429,7 @@ class Finish(BaseModel):
 
 @app.post("/api/sessions/{s}/messages")
 async def message(s:str,q:Message):
-    sess=state.session(s);settings=Selection(**sess["settings"])
+    sess=state.session(s);settings=SessionSettings(**sess["settings"])
     if not q.question.strip():raise ValueError("Enter a question")
     if not model_config()["chat"]:raise HTTPException(503,"Configure Gemini chat to use the Data Agent. Document search and SQL work independently.")
     catalog=await ontology_for(settings.document_ids)
@@ -356,9 +438,12 @@ async def message(s:str,q:Message):
              "tools":["ontology_search","ontology_get_asset","ontology_read_evidence","search_documents","inspect_document_evidence","inspect_visual_evidence","inspect_result"]}
     if catalog.tables:profile["tools"].append("execute_sql")
     if catalog.metrics:profile["tools"].append("execute_metric")
+    if settings.allow_ingest:
+        profile["tools"].extend(["list_volume_files","inspect_volume_source","queue_document_processing","document_processing_status","export_document_markdown"])
+        if settings.allow_vision_ingest:profile["tools"].append("inspect_volume_page")
     history=[t for t in sess["turns"] if t["status"]=="done" and t.get("answer")]
     turn=state.start(s,q.question);events=asyncio.Queue(maxsize=60)
-    retrieved={};seen_evidence={};results={};inspected=set();image_calls=[];observed_assets={};trace=[]
+    retrieved={};seen_evidence={};results={};inspected=set();image_calls=[];observed_assets={};trace=[];observed_sources={};jobs={};queued_count=0
 
     async def emit(kind,data):
         trace.append({"type":kind,**data});await events.put((kind,data))
@@ -393,7 +478,58 @@ async def message(s:str,q:Message):
             k:(ev.get(k) or "")[:700] for k in ("raw_text","table_markdown","summary")} | {
             "has_page":bool(ev.get("page_image_path")),"has_crop":bool(ev.get("crop_image_path"))}
 
+    def job_status(ident):
+        d=store.document(ident);report=d.get("processing") or {}
+        return {k:d[k] for k in ("id","filename","strategy","status","stage","progress","error","pages")}|{
+            "markdown":report.get("markdown_export",{"status":"not_exported"}),
+            "quality":report.get("quality")}
+
     async def dispatch(name,args):
+        nonlocal queued_count
+        if name in ("list_volume_files","inspect_volume_source","queue_document_processing","document_processing_status","export_document_markdown","inspect_volume_page"):
+            if not settings.allow_ingest:raise ValueError("Enable volume processing in an all-documents conversation")
+            if name=="list_volume_files":
+                return compact(await asyncio.to_thread(volume_files,args.get("offset",0)))
+            if name=="inspect_volume_source":
+                info=await asyncio.to_thread(volume_inspect,VolumeSource(**args))
+                if not settings.allow_vision_ingest:
+                    for method in info["methods"]:
+                        if method["value"]=="vision":
+                            method.update(available=False,unavailable_reason="Not authorized for this conversation")
+                observed_sources[info["name"]]=info["sha256"]
+                return compact(info)
+            if name=="inspect_volume_page":
+                if not settings.allow_vision_ingest:raise ValueError("Sending preview pixels to Gemini is not authorized")
+                src=VolumePage(**args)
+                digest=observed_sources.get(src.name)
+                if not digest:raise ValueError("Inspect the source first")
+                if len(image_calls)>=3:raise ValueError("Three image previews per turn")
+                page=src.page
+                pixels=await asyncio.to_thread(preview_source,VOLUME,src.name,digest,page)
+                image_calls.append(src.name)
+                return VisualToolResult({"name":src.name,"sha256":digest,"page":page},pixels,"image/png")
+            if name=="queue_document_processing":
+                request=VolumeProcess(**args)
+                if observed_sources.get(request.name)!=request.sha256:
+                    raise ValueError("Inspect the inbox source with matching SHA-256 before choosing a method")
+                if request.strategy=="vision" and not settings.allow_vision_ingest:
+                    raise ValueError("Gemini visual enrichment is not authorized in this conversation")
+                if not request.reason.strip():raise ValueError("Explain why this processing method fits the file and task")
+                if queued_count>=5:raise ValueError("At most five queue requests per turn; continue in a later turn")
+                result=await asyncio.to_thread(volume_process,request)
+                queued_count+=1
+                jobs[result["id"]]=job_status(result["id"])|{"reason":request.reason,"duplicate":result["duplicate"]}
+                return jobs[result["id"]]
+            ident=args.get("document_id")
+            if name=="document_processing_status":
+                status=job_status(ident)
+                jobs[ident]=jobs.get(ident,{})|status
+                return jobs[ident]
+            if ident not in jobs and "document:"+str(ident) not in observed_assets:
+                raise ValueError("Inspect the registered document or processing job first")
+            result=await asyncio.to_thread(create_markdown,ident)
+            jobs[ident]=jobs.get(ident,{})|job_status(ident)
+            return result
         if name=="ontology_search":
             request=CatalogSearch(**args)
             return compact(catalog.lookup(request.query,request.kind,10,request.offset))
@@ -422,7 +558,7 @@ async def message(s:str,q:Message):
                 if "document:"+request.document_id not in catalog.nodes:raise ValueError("Document outside current conversation or not ready")
                 scope=[request.document_id]
             if len(scope)>500:raise ValueError("Choose a narrower document scope (maximum 500 ready documents)")
-            out=await asyncio.to_thread(perform_search,Search(**(settings.model_dump()|{"document_ids":scope}),query=request.query,top_k=request.top_k))
+            out=await asyncio.to_thread(perform_search,Search(**(settings.model_dump(exclude={"allow_ingest","allow_vision_ingest"})|{"document_ids":scope}),query=request.query,top_k=request.top_k))
             hits=[]
             for ev in out["results"]:
                 retrieved[ev["id"]]=ev
@@ -475,10 +611,12 @@ async def message(s:str,q:Message):
             if final.chart_kind and not rid:raise ValueError("A chart requires an executed result")
             spec=chart(results[rid],ChartRequest(result_id=rid,kind=final.chart_kind,x=final.x,y=final.y)) if rid and final.chart_kind else None
             warning="Result belongs to an older snapshot." if rid and results[rid].get("snapshot_id")!=catalog.snapshot_id else None
+            job_reports=[old|job_status(ident) for ident,old in jobs.items()]
             return {"answer":answer,"evidence_ids":ids,"ontology_ids":ontology_ids,
+                    "processing_jobs":job_reports,
                     "ontology_citations":[observed_assets[i] for i in ontology_ids],"result_id":rid,"chart":spec,
                     "retrieved_ids":list(retrieved),"seen_evidence_ids":list(seen_evidence),"warning":warning,
-                    "grounding_status":"executed_result" if rid else "cited_sources" if ids else "ontology_context" if ontology_ids else "unverified","trace":trace}
+                    "grounding_status":"executed_result" if rid else "cited_sources" if ids else "ontology_context" if ontology_ids else "processing_job" if job_reports else "unverified","trace":trace}
         else:raise ValueError("Unsupported tool")
         await emit("result",{"result_id":r["id"],"row_count":r["row_count"]})
         return preview(r,offset)

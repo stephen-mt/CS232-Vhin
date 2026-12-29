@@ -5,10 +5,10 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "fastapi>=0.115", "uvicorn>=0.30", "pydantic>=2.10", "httpx>=0.28",
   "google-genai>=1.55", "numpy>=1.26", "duckdb>=1.4",
-  "sqlglot>=27", "pyyaml>=6", "python-multipart>=0.0.20", "pillow>=11",
+  "sqlglot>=27", "pyyaml>=6", "python-multipart>=0.0.20", "pillow>=11", "pymupdf>=1.26",
 ]
 [project.optional-dependencies]
-ingest = ["docling>=2.75", "pymupdf>=1.26", "torch", "torchvision"]
+ingest = ["docling>=2.75", "torch", "torchvision"]
 local-embedding = ["fastembed>=0.6", "socksio>=1.0"]
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.25", "reportlab>=4"]
