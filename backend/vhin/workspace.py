@@ -1,4 +1,4 @@
-"""Local downstream analysis session and read-only query artifacts."""
+"""Local downstream analysis sessions, query artifacts and workspace knowledge."""
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -13,6 +13,7 @@ class Workspace:
             db.executescript("""CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,title TEXT NOT NULL,settings TEXT NOT NULL,created_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS turns(id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES sessions(id),question TEXT NOT NULL,status TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES sessions(id),data TEXT NOT NULL,created_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS knowledge(id TEXT PRIMARY KEY,data TEXT NOT NULL,revision INTEGER NOT NULL,updated_at TEXT NOT NULL);
             CREATE UNIQUE INDEX IF NOT EXISTS one_running_turn ON turns(session_id) WHERE status='running';""")
             db.execute("UPDATE turns SET status='failed',data=? WHERE status='running'",(dump({"error":"Interrupted by API restart"}),))
     @contextmanager
@@ -59,3 +60,28 @@ class Workspace:
         self.session(s)
         with self.db() as db:
             return [{k:d[k] for k in ("id","sql","row_count","snapshot_id","truncated") if k in d}|{"created_at":r["created_at"]} for r in db.execute("SELECT data,created_at FROM results WHERE session_id=? ORDER BY created_at DESC LIMIT 100",(s,)) for d in [json.loads(r["data"])]]
+
+    def knowledge(self):
+        with self.db() as db:
+            return [json.loads(r["data"])|{k:r[k] for k in ("id","revision","updated_at")}
+                    for r in db.execute("SELECT * FROM knowledge ORDER BY updated_at DESC,id")]
+
+    def save_knowledge(self,data,ident=None,revision=None):
+        with self.db(True) as db:
+            if ident is None:
+                if db.execute("SELECT COUNT(*) FROM knowledge").fetchone()[0]>=50:
+                    raise ValueError("Workspace limit: 50 knowledge entries")
+                ident=uid();revision=1;updated=now()
+                db.execute("INSERT INTO knowledge VALUES(?,?,?,?)",(ident,dump(data),revision,updated))
+            else:
+                updated=now()
+                if not db.execute("UPDATE knowledge SET data=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?",
+                                  (dump(data),updated,ident,revision)).rowcount:
+                    raise ValueError("Knowledge was changed or removed; refresh and try again")
+                revision+=1
+        return data|{"id":ident,"revision":revision,"updated_at":updated}
+
+    def delete_knowledge(self,ident,revision):
+        with self.db(True) as db:
+            if not db.execute("DELETE FROM knowledge WHERE id=? AND revision=?",(ident,revision)).rowcount:
+                raise ValueError("Knowledge was changed or removed; refresh and try again")

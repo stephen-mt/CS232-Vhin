@@ -22,7 +22,7 @@ from . import retrieval
 from .workspace import Workspace
 from .metrics import compile_metric, MetricQuery
 from .warehouse import guard
-from .ontology import Ontology, KINDS
+from .ontology import Ontology, KINDS, KnowledgeInput, knowledge_record, same_evidence
 from .charts import ChartRequest, chart
 from .agent import run_agent, VisualToolResult, compact
 from .provider import model_config, embedding_model, embed
@@ -185,6 +185,7 @@ async def ontology_for(document_ids=None, *, require_warehouse=False):
         current={}
         unavailable=True
     catalog=Ontology(current,store.list_documents(),document_ids=document_ids)
+    catalog.attach_knowledge(state.knowledge(),store.evidence)
     if unavailable:catalog.warnings.append("Warehouse unavailable; only document assets are shown.")
     return catalog
 
@@ -200,6 +201,35 @@ async def ontology(query:str="",kind:str|None=None,limit:int=50,offset:int=0):
 @app.get("/api/ontology/assets/{ident}")
 async def ontology_asset(ident:str):
     return (await ontology_for()).get(ident)
+
+
+class KnowledgeUpdate(KnowledgeInput):
+    revision:int=Field(ge=1)
+
+
+@app.get("/api/ontology/knowledge")
+async def knowledge():
+    catalog=await ontology_for()
+    return [r|{"active":"knowledge:"+r["id"] in catalog.nodes} for r in state.knowledge()]
+
+
+@app.post("/api/ontology/knowledge")
+async def create_knowledge(q:KnowledgeInput):
+    catalog=await ontology_for()
+    return state.save_knowledge(knowledge_record(q,catalog,store.evidence))
+
+
+@app.put("/api/ontology/knowledge/{ident}")
+async def update_knowledge(ident:str,q:KnowledgeUpdate):
+    catalog=await ontology_for()
+    data=KnowledgeInput.model_validate(q.model_dump(exclude={"revision"}))
+    return state.save_knowledge(knowledge_record(data,catalog,store.evidence),ident,q.revision)
+
+
+@app.delete("/api/ontology/knowledge/{ident}")
+def delete_knowledge(ident:str,revision:int):
+    state.delete_knowledge(ident,revision)
+    return {"deleted":True}
 
 
 @app.get("/api/metrics")
@@ -277,7 +307,7 @@ class Message(BaseModel):
 
 class CatalogSearch(BaseModel):
     query:str=Field(default="",max_length=500)
-    kind:Literal["dataset","metric","concept","document"]|None=None
+    kind:Literal["domain","dataset","metric","concept","document","knowledge"]|None=None
     offset:int=Field(default=0,ge=0,le=1000)
 
 
@@ -290,6 +320,11 @@ class DocumentSearch(BaseModel):
 class ResultRead(BaseModel):
     result_id:str
     offset:int=Field(default=0,ge=0,le=500)
+
+
+class LinkedEvidenceRead(BaseModel):
+    asset_id:str
+    evidence_id:str
 
 
 class EvidenceRead(BaseModel):
@@ -318,7 +353,7 @@ async def message(s:str,q:Message):
     catalog=await ontology_for(settings.document_ids)
     profile={"snapshot_id":catalog.snapshot_id,
              "asset_counts":{k:sum(n["kind"]==k for n in catalog.nodes.values()) for k in KINDS},
-             "tools":["ontology_search","ontology_get_asset","search_documents","inspect_document_evidence","inspect_visual_evidence","inspect_result"]}
+             "tools":["ontology_search","ontology_get_asset","ontology_read_evidence","search_documents","inspect_document_evidence","inspect_visual_evidence","inspect_result"]}
     if catalog.tables:profile["tools"].append("execute_sql")
     if catalog.metrics:profile["tools"].append("execute_metric")
     history=[t for t in sess["turns"] if t["status"]=="done" and t.get("answer")]
@@ -353,6 +388,11 @@ async def message(s:str,q:Message):
                     }
         return out
 
+    def evidence_preview(ev):
+        return {k:ev.get(k) for k in ("id","document_id","filename","page_num","element_type","bbox","score")} | {
+            k:(ev.get(k) or "")[:700] for k in ("raw_text","table_markdown","summary")} | {
+            "has_page":bool(ev.get("page_image_path")),"has_crop":bool(ev.get("crop_image_path"))}
+
     async def dispatch(name,args):
         if name=="ontology_search":
             request=CatalogSearch(**args)
@@ -362,6 +402,19 @@ async def message(s:str,q:Message):
             out=compact(catalog.get(ident,tool_view=True))
             if "error" not in out:observed_assets[ident]=out
             return out
+        if name=="ontology_read_evidence":
+            request=LinkedEvidenceRead(**args)
+            asset=observed_assets.get(request.asset_id,{})
+            ref=next((e for e in asset.get("evidence_links",[]) if e["id"]==request.evidence_id),None)
+            if ref is None:
+                raise ValueError("Inspect a knowledge asset with this linked evidence first")
+            if "document:"+ref["document_id"] not in catalog.nodes:
+                raise ValueError("Document outside current conversation")
+            ev=store.evidence(request.evidence_id)
+            if not same_evidence(ev,ref):
+                raise ValueError("Linked source evidence no longer matches")
+            seen_evidence[ev["id"]]=ev
+            return evidence_preview(ev)|{"reference":"Explicit user-authored knowledge link; not a retrieval rank"}
         if name=="search_documents":
             request=DocumentSearch(**args)
             scope=[n["document_id"] for n in catalog.nodes.values() if n["kind"]=="document"]
@@ -373,15 +426,13 @@ async def message(s:str,q:Message):
             hits=[]
             for ev in out["results"]:
                 retrieved[ev["id"]]=ev
-                hits.append({k:ev.get(k) for k in ("id","document_id","filename","page_num","element_type","bbox","score")}|
-                    {k:(ev.get(k) or "")[:700] for k in ("raw_text","table_markdown","summary")}|
-                    {"has_page":bool(ev.get("page_image_path")),"has_crop":bool(ev.get("crop_image_path"))})
+                hits.append(evidence_preview(ev))
             payload=compact({"results":hits,"strategy":out["strategy"],"ranker":out["ranker"],"warning":out.get("warning")})
             for hit in payload.get("results",[]):seen_evidence[hit["id"]]=retrieved[hit["id"]]
             return payload
         if name=="inspect_document_evidence":
             request=EvidenceRead(**args)
-            if request.evidence_id not in seen_evidence:raise ValueError("Select evidence returned by search_documents")
+            if request.evidence_id not in seen_evidence:raise ValueError("Select evidence returned by search_documents or ontology_read_evidence")
             ev=seen_evidence[request.evidence_id];field={"text":"raw_text","table":"table_markdown","vision":"summary"}[request.representation]
             value=ev.get(field) or ""
             if not value:raise ValueError("Requested representation is unavailable; inspect the original image when appropriate")

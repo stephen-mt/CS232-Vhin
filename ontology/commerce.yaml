@@ -80,6 +80,22 @@ concepts:
     description: Aggregate completed sales at month and region before joining finance_plan. Divide total matched actual revenue by total matched revenue target, not the average of regional percentages.
     aliases: [target attainment, plan variance, budget, "chỉ tiêu"]
     assets: [dataset:sales, dataset:finance_plan, metric:net_revenue]
+domains:
+  - id: commerce-sales
+    title: Sales and customer analytics
+    description: Order performance, product mix and purchasing customers.
+    aliases: [sales, customers, "bán hàng"]
+    assets: [dataset:sales, dataset:products, dataset:customers, metric:net_revenue, concept:active-purchasers, concept:repeat-purchasers]
+  - id: commerce-operations
+    title: Fulfillment and returns
+    description: Shipping performance, delivery costs and refund events.
+    aliases: [operations, delivery, returns, "vận hành"]
+    assets: [dataset:fulfillment, dataset:refund_events, metric:on_time_delivery, metric:cash_refunded, concept:delivery-performance, concept:refund-grain]
+  - id: commerce-finance
+    title: Finance and planning
+    description: Recognized revenue, cash reversals, supplier terms and monthly targets.
+    aliases: [finance, budget, "tài chính"]
+    assets: [dataset:finance_plan, dataset:supplier_terms, metric:net_revenue, metric:cash_refunded, concept:recognized-revenue, concept:target-attainment, concept:reporting-period]
 relationships:
   - from: sales
     to: customers

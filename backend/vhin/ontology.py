@@ -1,4 +1,4 @@
-"""A small, read-only semantic ontology over live assets.
+"""A small, explicit semantic ontology over live assets.
 
 Definitions are explicit, snapshot-bound YAML. Catalog lookup never augments or
 re-ranks document evidence, and relationships do not execute SQL automatically.
@@ -13,13 +13,13 @@ from pathlib import Path
 import sqlglot
 from sqlglot import exp
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from .documents import normalize
 from .metrics import definitions, compile_metric, MetricQuery
 from .retrieval import bm25
 
-KINDS = ("dataset", "metric", "concept", "document")
+KINDS = ("domain", "dataset", "metric", "concept", "document", "knowledge")
 MAX_ASSETS = 1000
 
 
@@ -43,6 +43,35 @@ class Concept(Strict):
     assets: list[str] = Field(default_factory=list,max_length=30)
 
 
+class KnowledgeInput(Strict):
+    """User-authored context; links are references, not a certification."""
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=3000)
+    aliases: list[str] = Field(default_factory=list, max_length=10)
+    asset_ids: list[str] = Field(default_factory=list, max_length=10)
+    evidence_ids: list[str] = Field(default_factory=list, max_length=5)
+
+    @field_validator("title", "description")
+    @classmethod
+    def nonempty(cls, value):
+        if not value.strip():
+            raise ValueError("Enter a title and context")
+        return value.strip()
+
+    @field_validator("aliases", "asset_ids", "evidence_ids")
+    @classmethod
+    def unique_values(cls, values):
+        if any(not v.strip() or len(v)>220 for v in values):
+            raise ValueError("Invalid alias or reference")
+        return list(dict.fromkeys(v.strip() for v in values))
+
+    @model_validator(mode="after")
+    def linked(self):
+        if not self.asset_ids and not self.evidence_ids:
+            raise ValueError("Link at least one semantic asset or source evidence")
+        return self
+
+
 class Relation(Strict):
     left: str = Field(alias="from")
     right: str = Field(alias="to")
@@ -63,6 +92,7 @@ class CatalogConfig(Strict):
     snapshot_id: str | None = None
     demo_version: str | None = None
     datasets: dict[str,DatasetMetadata] = Field(default_factory=dict,max_length=64)
+    domains: list[Concept] = Field(default_factory=list,max_length=30)
     concepts: list[Concept] = Field(default_factory=list,max_length=100)
     relationships: list[Relation] = Field(default_factory=list,max_length=100)
     document_links: list[DocumentLink] = Field(default_factory=list,max_length=100)
@@ -199,6 +229,46 @@ class Ontology:
                                 "note":link.get("note","Related source; read evidence before making claims."),"source":path})
                         else:self.warnings.append(f"{path}: missing linked asset {link['asset']}")
 
+        # Domains organize declared assets; they never expand retrieval candidates.
+        for path, config in configs:
+            for group in config.get("domains", []):
+                ident = "domain:"+group["id"]
+                refs = group["assets"]
+                if ident in self.nodes or not refs or any(ref not in self.nodes or
+                        self.nodes[ref]["kind"] in ("domain","knowledge") for ref in refs):
+                    self.warnings.append(f"{path}: unresolved or duplicate domain {ident}")
+                    continue
+                self._put(ident, "domain", group["title"], group["description"],
+                          {"aliases":group["aliases"],"source":path})
+                for ref in refs:
+                    self._link(ident,ref,"contains")
+
+    def attach_knowledge(self, records, evidence_lookup):
+        """Expose only records whose exact references are available in this scope."""
+        for record in records:
+            if record["bound_snapshot"] and record["bound_snapshot"] != self.snapshot_id:
+                continue
+            if not set(record["asset_ids"]).issubset(self.nodes):
+                continue
+            links = record["evidence_links"]
+            if any("document:"+e["document_id"] not in self.nodes for e in links):
+                continue
+            try:
+                # Ready sources are immutable; also verify the stored evidence still resolves.
+                if any(not same_evidence(evidence_lookup(e["id"]), e) for e in links):
+                    continue
+            except KeyError:
+                continue
+            ident = "knowledge:"+record["id"]
+            self._put(ident, "knowledge", record["title"], record["description"], {
+                "aliases":record["aliases"], "source":"Workspace knowledge (user-authored)",
+                "evidence_links":links, "bound_snapshot":record["bound_snapshot"],
+                "revision":record["revision"], "updated_at":record["updated_at"],
+            })
+            refs = set(record["asset_ids"]) | {"document:"+e["document_id"] for e in links}
+            for ref in sorted(refs):
+                self._link(ident,ref,"context_for")
+
     def _put(self, ident, kind, title, description, extra):
         if len(self.nodes) >= MAX_ASSETS:
             raise ValueError("Ontology exceeds 1,000 assets; narrow document scope")
@@ -248,10 +318,42 @@ class Ontology:
                  "values_complete": bool(col.get("values_complete")) and len(col.get("values",[]))<=8}
                 for col in node["columns"]
             ]
-        return item | {"relationships":links,"related_assets":[self._summary(self.nodes[i]) for i in related],
+        # Give the model linked IDs/titles, not every neighbor's full definition.
+        # A separate explicit get is required to cite a related asset.
+        related_assets=[({k:self.nodes[i][k] for k in ("id","kind","title")}
+                         if tool_view else self._summary(self.nodes[i])) for i in related]
+        return item | {"relationships":links,"related_assets":related_assets,
                        "snapshot_id":self.snapshot_id}
 
     def metric(self, ident):
         if ident not in self.metrics:
             raise ValueError("Metric is not defined for the active snapshot")
         return self.metrics[ident]
+
+
+def evidence_reference(ev):
+    return {k:ev[k] for k in ("id","document_id","sha256","filename","page_num","element_type","bbox")}
+
+
+def same_evidence(ev, reference):
+    return evidence_reference(ev) == reference
+
+
+def knowledge_record(request, catalog, evidence_lookup):
+    for ref in request.asset_ids:
+        if ref not in catalog.nodes or catalog.nodes[ref]["kind"] == "knowledge":
+            raise ValueError("Link an existing dataset, metric, concept, domain or document")
+    links=[]
+    for ident in request.evidence_ids:
+        try:
+            ev=evidence_lookup(ident)
+        except KeyError as exc:
+            raise ValueError("Unknown source evidence") from exc
+        if "document:"+ev["document_id"] not in catalog.nodes:
+            raise ValueError("Source document is not ready")
+        links.append(evidence_reference(ev))
+    structured=any(catalog.nodes[ref]["kind"]!="document" for ref in request.asset_ids)
+    if structured and not catalog.snapshot_id:
+        raise ValueError("Structured context requires an active snapshot")
+    return request.model_dump() | {"evidence_links":links,
+        "bound_snapshot":catalog.snapshot_id if structured else None}

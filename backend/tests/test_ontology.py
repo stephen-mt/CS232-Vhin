@@ -31,6 +31,9 @@ def test_catalog_metadata_and_snapshot_binding(snapshot):
     assert not c.warnings
     assert len(c.tables) == 7 and len(c.metrics) == 6
     assert c.lookup(kind="concept")["total"] == 7
+    domain=c.get("domain:commerce-finance")
+    assert c.lookup(kind="domain")["total"] == 3
+    assert any(r["to"]=="metric:net_revenue" and r["kind"]=="contains" for r in domain["relationships"])
     assert c.lookup("hoàn tiền", "concept")["results"][0]["id"] == "concept:refund-grain"
     assert c.lookup(kind="dataset", limit=3, offset=3)["results"] != c.lookup(kind="dataset", limit=3)["results"]
     sales = c.get("dataset:sales")
@@ -141,8 +144,67 @@ def test_real_api_agent_dispatch_and_warehouse(snapshot, tmp_path, monkeypatch):
         return await original(*args, **kwargs, generate=generate)
     monkeypatch.setattr(api_v2,"run_agent",runner)
     with TestClient(api_v2.app) as client:
-        assert client.get("/api/ontology").json()["counts"] == {"dataset":7,"metric":6,"concept":7,"document":2}
+        assert client.get("/api/ontology").json()["counts"] == {"domain":3,"dataset":7,"metric":6,"concept":7,"document":2,"knowledge":0}
         assert len(client.get("/api/metrics").json()) == 6
+        body={"title":"Returns policy context","description":"Check the policy for the return window.",
+              "aliases":["returns"],"asset_ids":["concept:refund-grain"],"evidence_ids":["allowed-text"]}
+        assert client.post("/api/ontology/knowledge",json=body|{"evidence_ids":["made-up"]}).status_code == 400
+        assert client.post("/api/ontology/knowledge",json=body|{"asset_ids":["metric:made-up"]}).status_code == 400
+        assert client.post("/api/ontology/knowledge",json={"title":"x","description":"x"}).status_code == 422
+        note=client.post("/api/ontology/knowledge",json=body).json()
+        ident="knowledge:"+note["id"]
+        assert note["bound_snapshot"]==manifest["snapshot_id"]
+        assert Workspace(tmp_path/"sessions.db").knowledge()[0]==note
+        assert client.put("/api/ontology/knowledge/"+note["id"],json=body|{"revision":99}).status_code==400
+        note=client.put("/api/ontology/knowledge/"+note["id"],json=body|{"revision":note["revision"],"title":"Return-window context"}).json()
+        assert note["revision"]==2
+        detail=client.get("/api/ontology/assets/"+ident).json()
+        assert detail["evidence_links"][0]["sha256"]=="a"*64
+        assert detail["title"]=="Return-window context"
+        assert client.get("/api/ontology?kind=knowledge&query=returns").json()["results"][0]["id"]==ident
+        excluded=Ontology(manifest,api_v2.store.list_documents(),document_ids=["excluded"])
+        excluded.attach_knowledge([note],api_v2.store.evidence)
+        assert ident not in excluded.nodes
+        changed=Ontology(manifest|{"snapshot_id":"changed"},api_v2.store.list_documents())
+        changed.attach_knowledge([note],api_v2.store.evidence)
+        assert ident not in changed.nodes
+        # Exercise exact linked source access, not a second search or a ranking change.
+        linked_calls=[]
+        async def linked_generate(**kwargs):
+            step=len(linked_calls)
+            prev=kwargs["contents"][-1].parts[0].function_response if step else None
+            v=prev.response["result"] if prev else None
+            linked_calls.append(v)
+            if step==0:
+                return response(("ontology_read_evidence",{"asset_id":ident,"evidence_id":"allowed-text"}))
+            if step==1:
+                assert "Inspect a knowledge asset" in v["error"]
+                return response(("ontology_get_asset",{"asset_id":ident}))
+            if step==2:
+                assert v["evidence_links"][0]["id"]=="allowed-text"
+                return response(("ontology_read_evidence",{"asset_id":ident,"evidence_id":"excluded-text"}))
+            if step==3:
+                assert "Inspect a knowledge asset" in v["error"]
+                return response(("ontology_read_evidence",{"asset_id":ident,"evidence_id":"allowed-text"}))
+            if step==4:
+                assert v["raw_text"]=="Return window is 30 days."
+                return response(("inspect_document_evidence",{"evidence_id":"allowed-text","representation":"text"}))
+            assert v["content"]=="Return window is 30 days."
+            return response(("finish_analysis",{"answer":"The policy states 30 days.","evidence_ids":["allowed-text"],"ontology_ids":[ident]}))
+        async def linked_runner(*args,**kwargs):
+            return await original(*args,**kwargs,generate=linked_generate)
+        monkeypatch.setattr(api_v2,"run_agent",linked_runner)
+        linked_session=client.post("/api/sessions",json={"document_ids":["allowed"]}).json()["id"]
+        linked_response=client.post(f"/api/sessions/{linked_session}/messages",json={"question":"Return policy"})
+        linked_final=[json.loads(x.split("\ndata: ",1)[1]) for x in linked_response.text.split("\n\n") if x.startswith("event: final\n")]
+        assert linked_final,linked_response.text
+        assert linked_final[0]["evidence_ids"]==["allowed-text"]
+        assert linked_final[0]["retrieved_ids"]==[]
+        assert linked_final[0]["ontology_citations"][0]["id"]==ident
+        assert client.delete("/api/ontology/knowledge/"+note["id"]+"?revision=1").status_code==400
+        assert client.delete("/api/ontology/knowledge/"+note["id"]+"?revision=2").json()["deleted"]
+        assert not client.get("/api/ontology/knowledge").json()
+        monkeypatch.setattr(api_v2,"run_agent",runner)
         s = client.post("/api/sessions",json={"document_ids":["allowed"]}).json()["id"]
         r = client.post(f"/api/sessions/{s}/messages",json={"question":"Revenue by region"})
         assert r.status_code == 200
