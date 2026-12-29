@@ -13,6 +13,6 @@ test('text strategies preserve independent ranking and page selection',()=>{
   assert.equal(selection('text','bm25',false,'doc').ranker,'bm25')
 })
 test('processing choices are not automatic routing methods',()=>{
-  assert.deepEqual(processing.map(x=>x.value),['layout','vision','raster'])
+  assert.deepEqual(processing.map(x=>x.value),['pdf_text','layout','ocr','vision','raster'])
   assert.deepEqual(methods.map(x=>x.value),['text','structure','vision','native'])
 })

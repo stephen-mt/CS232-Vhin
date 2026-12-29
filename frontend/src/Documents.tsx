@@ -2,10 +2,13 @@ import {useEffect,useRef,useState} from 'react'
 import {FileText,Upload,Download,RefreshCw,Files,Eye,X,ArrowRight} from 'lucide-react'
 import {api} from './api'
 import {Select} from './Select'
-import {Badge,Empty,ErrorMessage,Heading,Spinner,FilterInput,fmt,bytes,type Row} from './ui'
+import {Badge,Empty,ErrorMessage,Heading,Spinner,FilterInput,Tabs,fmt,bytes,type Row} from './ui'
 import {processing} from './methods'
+import {VolumeInbox} from './Volume'
 
-export function Documents({docs,refresh,inspect,health,navigate}:{docs:Row[];refresh:()=>Promise<void>;inspect:(id:string)=>void;health:Row;navigate:(id:string)=>void}){
+export function Documents({docs,refresh,inspect,health,navigate,askAgent}:{docs:Row[];refresh:()=>Promise<void>;inspect:(id:string)=>void;health:Row;navigate:(id:string)=>void;askAgent:()=>void}){
+ const [view,setView]=useState('library'),[methodInfo,setMethodInfo]=useState<Row[]>([]),[exporting,setExporting]=useState(false)
+ useEffect(()=>{api('/processing/methods').then(setMethodInfo).catch(e=>setError(e.message))},[health.providers?.vision])
  const [upload,setUpload]=useState(false),[file,setFile]=useState<File|null>(null),[strategy,setStrategy]=useState('layout')
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[selected,setSelected]=useState(''),[regions,setRegions]=useState<Row[]>([]),[filter,setFilter]=useState(''),[loading,setLoading]=useState(false),[page,setPage]=useState(''),[regionType,setRegionType]=useState('')
  const current=docs.find(d=>d.id===selected),request=useRef(0)
@@ -25,11 +28,13 @@ export function Documents({docs,refresh,inspect,health,navigate}:{docs:Row[];ref
  const filtered=docs.filter(d=>d.filename.toLowerCase().includes(filter.toLowerCase()))
  const displayed=regions.filter(r=>(!page||String(r.page_num)===page)&&(!regionType||r.element_type===regionType))
  return <>
-   <Heading title="Documents" description="Upload, process and inspect source files." action={<button className="primary" onClick={()=>setUpload(v=>!v)}><Upload size={16}/> Upload document</button>}/>
+   <Heading title="Documents" description="Manage source files, processing methods and extracted evidence." action={<button className="primary" onClick={()=>{setView('library');setUpload(v=>!v)}}><Upload size={16}/> Upload document</button>}/>
+   <Tabs label="Document workspace" value={view} onChange={setView} tabs={[{id:'library',label:'Library'},{id:'volume',label:'Volume inbox'},{id:'methods',label:'Processing methods'}]}/>
+   {view==='volume'?<VolumeInbox onQueued={id=>{setSelected(id);setView('library');setUpload(false);void refresh()}} askAgent={askAgent} chatAvailable={!!health.providers?.chat}/>:view==='methods'?<section className="panel"><div className="toolbar"><h2>Extraction methods</h2></div><div className="table-wrap"><table><thead><tr><th>Method</th><th>Transformation</th><th>Execution</th><th>Status</th></tr></thead><tbody>{methodInfo.map(m=><tr key={m.value}><td><strong>{m.label}</strong></td><td>{m.description}</td><td>{m.compute==='gemini'?'Gemini + local':'Local CPU'}</td><td><Badge value={m.available?'ready':'unavailable'}/>{m.unavailable_reason&&<small>{m.unavailable_reason}</small>}</td></tr>)}</tbody></table></div><p className="notice">Processing methods create evidence; retrieval strategies rank that evidence independently. No method is chosen automatically unless you ask the Data Agent.</p></section>:<>
    {upload&&<form className="panel upload-panel" onSubmit={submit}>
      <div className="actions"><h2>New document</h2><button className="iconbtn" style={{marginLeft:'auto'}} type="button" aria-label="Close upload" onClick={()=>setUpload(false)}><X size={18}/></button></div>
-     <label className="upload-preview">Source file<input required type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={e=>setFile(e.target.files?.[0]||null)} /><small>PDF, PNG or JPEG · up to 20 MiB</small></label>
-     <label>Processing method<Select aria-label="Processing method" value={strategy} options={processing.map(p=>({...p,disabled:p.value==='vision'&&!health.providers?.vision,description:p.value==='vision'&&!health.providers?.vision?'Gemini vision is not configured.':p.description}))} rich onChange={e=>setStrategy(e.target.value)}/></label>
+     <label className="upload-preview">Source file<input required type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={e=>{const f=e.target.files?.[0]||null;setFile(f);if(f&&!f.name.toLowerCase().endsWith('.pdf')&&strategy==='pdf_text')setStrategy('layout')}} /><small>PDF, PNG or JPEG · up to 20 MiB</small></label>
+     <label>Processing method<Select aria-label="Processing method" value={strategy} options={processing.map(p=>({...p,disabled:(p.value==='vision'&&!health.providers?.vision)||(p.value==='pdf_text'&&!!file&&!file.name.toLowerCase().endsWith('.pdf')),description:p.value==='vision'&&!health.providers?.vision?'Gemini vision is not configured.':p.description}))} rich onChange={e=>setStrategy(e.target.value)}/></label>
      <div className="actions"><button type="button" onClick={()=>setUpload(false)}>Cancel</button><button className="primary" disabled={!file||busy||(strategy==='vision'&&!health.providers?.vision)}>{busy?'Uploading…':'Process document'}</button></div>
    </form>}
    <ErrorMessage message={error}/>
@@ -48,9 +53,20 @@ export function Documents({docs,refresh,inspect,health,navigate}:{docs:Row[];ref
    {current&&<section className="panel document-detail">
      <div className="document-detail-head"><FileText size={22}/><div><h2>{current.filename}</h2><small>{processing.find(p=>p.value===current.strategy)?.label}</small></div><Badge value={current.status}/><button className="iconbtn" aria-label="Close document details" onClick={()=>setSelected('')}><X size={17}/></button></div>
      <div className="document-meta"><span><strong>{fmt(current.pages)}</strong> pages</span><span><strong>{fmt(current.evidence_count)}</strong> evidence items</span>{current.processing&&<><span><strong>{fmt(current.processing.elapsed_seconds)} s</strong> processing</span><span><strong>{bytes(current.processing.asset_bytes)}</strong> assets</span></>}</div>
-     {current.processing?.quality==='partial'&&<p className="notice">Some regions could not be extracted or enriched. Available evidence remains inspectable.</p>}
+     {current.status==='ready'&&<details className="processing-details"><summary>Extraction details</summary><dl className="meta-grid">
+       <div><dt>Parser</dt><dd>{current.processing?.parser||(current.strategy==='raster'?'PyMuPDF / Pillow':current.strategy==='pdf_text'?'PyMuPDF':'Docling')}</dd></div>
+       <div><dt>OCR</dt><dd>{current.processing?.ocr_mode||'Not recorded'}</dd></div>
+       <div><dt>Text regions</dt><dd>{loading?'…':regions.filter(r=>r.raw_text&&r.element_type!=='table').length}</dd></div>
+       <div><dt>Structured tables</dt><dd>{loading?'…':regions.filter(r=>r.table_markdown).length}</dd></div>
+       <div><dt>Visual crops</dt><dd>{loading?'…':regions.filter(r=>r.crop_image_path).length}</dd></div>
+       <div><dt>Vision descriptions</dt><dd>{loading?'…':regions.filter(r=>r.vision_enriched).length}</dd></div>
+       {current.processing?.markdown_export?.bundle_bytes!=null&&<div><dt>Markdown bundle</dt><dd>{bytes(current.processing.markdown_export.bundle_bytes)}</dd></div>}
+     </dl></details>}
+     {current.status==='ready'&&<div className="document-export"><div><strong>Markdown bundle</strong><small>{current.processing?.markdown_export?.status==='ready'?current.processing.markdown_export.path:current.processing?.markdown_export?.status==='failed'?'Export failed; retry without reprocessing.':'Export is available after processing.'}</small></div><div className="actions">{current.processing?.markdown_export?.status==='ready'&&<a className="subtle-link" href={'/api/documents/'+current.id+'/markdown'}><Download size={15}/> Markdown</a>}<button disabled={exporting} onClick={async()=>{setExporting(true);setError('');try{await api('/documents/'+current.id+'/markdown',{});await refresh()}catch(e:any){setError(e.message)}finally{setExporting(false)}}}>{exporting?'Exporting…':current.processing?.markdown_export?.status==='ready'?'Check export':'Export Markdown'}</button></div></div>}
+     {current.processing?.quality==='partial' &&<p className="notice">Some regions could not be extracted or enriched. Available evidence remains inspectable.</p>}
      {current.status==='ready'&&<div className="fields" style={{padding:'0 16px'}}><label>Page<Select aria-label="Filter page" value={page} options={[{value:'',label:'All pages'},...Array.from(new Set(regions.map(r=>r.page_num))).sort((a,b)=>a-b).map(n=>({value:String(n),label:'Page '+n}))]} onChange={e=>setPage(e.target.value)}/></label><label>Evidence type<Select aria-label="Evidence type" value={regionType} options={[{value:'',label:'All types'},...Array.from(new Set(regions.map(r=>r.element_type))).sort().map(t=>({value:t,label:t.replaceAll('_',' ')}))]} onChange={e=>setRegionType(e.target.value)}/></label><div className="actions"><button onClick={()=>navigate('search')}>Search library <ArrowRight size={15}/></button></div></div>}
      {loading?<Spinner label="Loading evidence…"/>:!displayed.length?<Empty title={current.status==='ready'?'No evidence in this view':'Waiting for evidence'}>{current.status==='failed'?'Retry processing from the library.':current.status==='ready'?'Change the page or type filter.':'Evidence appears when processing finishes.'}</Empty>:<div className="table-wrap"><table><thead><tr><th>Page</th><th>Type</th><th>Content</th><th aria-label="Inspect"/></tr></thead><tbody>{displayed.map(r=><tr key={r.id}><td>{r.page_num}</td><td>{r.element_type.replaceAll('_',' ')}</td><td className="snippet">{r.table_markdown||r.summary||r.raw_text||'Original page image'}</td><td><button onClick={()=>inspect(r.id)}><Eye size={15}/> Inspect</button></td></tr>)}</tbody></table></div>}
    </section>}
+   </>}
  </>
 }

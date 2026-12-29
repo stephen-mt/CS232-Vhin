@@ -42,7 +42,7 @@ docker compose -f compose.yaml -f compose.visual.yaml up -d --build
 
 | View | Workflow |
 |---|---|
-| **Documents** | Upload a PDF or image, choose processing, inspect source regions. |
+| **Documents** | Stage sources in the volume inbox, choose extraction, inspect evidence and export Markdown. |
 | **Ontology** | Explore domains, datasets and metrics; add business knowledge linked to source evidence. |
 | **Search** | Choose representation and ranking; build a vector index if required. |
 | **Data Agent** | Ask questions with citations, run SQL and visualize results. |
@@ -54,7 +54,19 @@ Generate a small demo PDF with a table and chart:
 python3 scripts/generate_demo_pdf.py data/retail-policy.pdf --visual
 ```
 
-Upload the file through Documents. Search for return policy or fulfillment performance.
+Upload the file through Documents or stage it in the shared volume:
+
+```sh
+docker compose cp data/retail-policy.pdf api:/data/volume/inbox/
+```
+
+In **Documents → Volume inbox**, inspect the source and choose an extraction method, or select **Process with agent** to delegate the choice. Successful jobs produce a Markdown bundle under `/data/volume/processed/<document-id>/`. Copy the bundles to your machine:
+
+```sh
+docker compose cp api:/data/volume/processed ./data/exports
+```
+
+See [processing methods and volume workflow](docs/deployment.md#document-processing).
 
 ## Documentation
 

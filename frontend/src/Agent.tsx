@@ -7,9 +7,9 @@ import {Select} from './Select'
 import {methods,rankers,selection} from './methods'
 import {Chart} from './visuals'
 import {AssetDetail} from './Ontology'
-import {Empty,ErrorMessage,Heading,Spinner,FilterInput,Tabs,fmt,type Row} from './ui'
+import {Badge,Empty,ErrorMessage,Heading,Spinner,FilterInput,Tabs,fmt,type Row} from './ui'
 
-const toolNames:Record<string,string>={ontology_search:'Find semantic assets',ontology_get_asset:'Inspect asset',ontology_read_evidence:'Read linked source',search_documents:'Search documents',inspect_document_evidence:'Read evidence',inspect_visual_evidence:'Inspect image',execute_sql:'Query data',execute_metric:'Run metric',inspect_result:'Read result',finish_analysis:'Prepare answer'}
+const toolNames:Record<string,string>={list_volume_files:'List inbox files',inspect_volume_source:'Inspect source',inspect_volume_page:'Inspect source pixels',queue_document_processing:'Queue extraction',document_processing_status:'Check processing',export_document_markdown:'Export Markdown',ontology_search:'Find semantic assets',ontology_get_asset:'Inspect asset',ontology_read_evidence:'Read linked source',search_documents:'Search documents',inspect_document_evidence:'Read evidence',inspect_visual_evidence:'Inspect image',execute_sql:'Query data',execute_metric:'Run metric',inspect_result:'Read result',finish_analysis:'Prepare answer'}
 
 function QueryResult({sessionId,resultId,initialChart,initialResult}:{sessionId:string;resultId:string;initialChart?:Row;initialResult?:Row}){
  const [result,setResult]=useState<Row|null>(initialResult||null),[spec,setSpec]=useState<Row|null>(initialChart||null),[error,setError]=useState(''),[tab,setTab]=useState('table')
@@ -47,6 +47,7 @@ function Turn({t,sessionId,inspect,latest}:{t:Row;sessionId:string;inspect:(id:s
    <div className="answer-label"><img src="/vhin.svg" alt="" width="23" height="23"/> Vhin</div>
    {t.answer?<div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{t.answer}</ReactMarkdown></div>:t.status==='running'?<Spinner label="Analyzing…"/>:<ErrorMessage message={t.error||'The turn did not complete.'}/>}
    {t.grounding_status==='unverified'&&<p className="notice">This answer does not cite an inspected source or executed result.</p>}
+   {!!t.processing_jobs?.length&&<div className="processing-jobs">{t.processing_jobs.map((job:Row)=><div className="processing-job" key={job.id}><div><strong>{job.filename}</strong><small>{job.strategy} · {job.stage}</small>{job.reason&&<small>{job.reason}</small>}</div><Badge value={job.status}/>{job.markdown?.status==='ready'&&<a className="subtle-link" href={'/api/documents/'+job.id+'/markdown'}><Download size={14}/> Markdown</a>}</div>)}<small>Job status at response time. Refresh in Documents or ask for current status.</small></div>}
    {t.warning&&<p className="notice">{t.warning}</p>}
    {!!t.evidence_ids?.length&&<div className="actions wrap">{t.evidence_ids.map((id:string,i:number)=><button key={id} onClick={()=>inspect(id)}><FileText size={14}/> Source {i+1}</button>)}</div>}
    {t.result_id&&<><button className="link-button" style={{justifySelf:'start'}} onClick={()=>setShowResult(v=>!v)}><ChartNoAxesCombined size={16}/>{showResult?'Hide query result':'View query result'}</button>{showResult&&<QueryResult sessionId={sessionId} resultId={t.result_id} initialChart={t.chart}/>}</>}
@@ -55,8 +56,9 @@ function Turn({t,sessionId,inspect,latest}:{t:Row;sessionId:string;inspect:(id:s
  </article>
 }
 
-export function Agent({docs,inspect,health,navigate}:{docs:Row[];inspect:(id:string)=>void;health:Row;navigate:(id:string)=>void}){
+export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row[];inspect:(id:string)=>void;health:Row;navigate:(id:string)=>void;processingRequest:number}){
  const [sessions,setSessions]=useState<Row[]>([]),[session,setSession]=useState<Row|null>(null),[historyFilter,setHistoryFilter]=useState(''),[settings,setSettings]=useState(false)
+ const [allowIngest,setAllowIngest]=useState(false),[allowVisionIngest,setAllowVisionIngest]=useState(false),lastProcessingRequest=useRef(0)
  const [document,setDocument]=useState(''),[strategy,setStrategy]=useState('structure'),[ranker,setRanker]=useState('bm25'),[pageAware,setPageAware]=useState(false)
  const [question,setQuestion]=useState(''),[pending,setPending]=useState(''),[activity,setActivity]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('chat')
  const [sql,setSql]=useState(''),[manifest,setManifest]=useState<Row|null>(null),[metrics,setMetrics]=useState<Row[]>([]),[metric,setMetric]=useState(''),[dimension,setDimension]=useState('')
@@ -73,10 +75,17 @@ export function Agent({docs,inspect,health,navigate}:{docs:Row[];inspect:(id:str
  },[health.services?.warehouse])
  useEffect(()=>{if(!session?.id||!serverRunning||busy)return;const id=session.id;let active=true;const timer=setInterval(()=>api('/sessions/'+id).then(s=>{if(active)setSession(s)}).catch(()=>{}),2500);return()=>{active=false;clearInterval(timer)}},[session?.id,serverRunning,busy])
  useEffect(()=>{if(chatRef.current)chatRef.current.scrollTop=chatRef.current.scrollHeight},[session?.turns?.length,pending,activity,tab])
- const cfg=session?.settings||selection(strategy,ranker,pageAware,document)
+ useEffect(()=>{
+   if(!processingRequest||lastProcessingRequest.current===processingRequest||running.current||serverRunning)return
+   lastProcessingRequest.current=processingRequest
+   void load('')
+   setDocument('');setStrategy('structure');setRanker('bm25');setPageAware(false);setAllowIngest(true);setAllowVisionIngest(false);setSettings(true)
+   setQuestion('Inspect pending files in the volume inbox, choose appropriate extraction methods and queue processing. Explain each choice; use local methods unless I explicitly authorize Gemini visual enrichment.')
+ },[processingRequest,busy,serverRunning])
+ const cfg=session?.settings||{...selection(strategy,ranker,pageAware,document),allow_ingest:allowIngest&&!document,allow_vision_ingest:allowIngest&&!document&&allowVisionIngest}
  const metricDefinition=metrics.find(m=>m.id===metric)
  const unavailable=cfg.ranker==='maxsim'?!health.native_visual?.enabled:cfg.ranker!=='bm25'&&!health.providers?.embedding
- async function getSession(){if(session)return session.id;const s=await api('/sessions',selection(strategy,ranker,pageAware,document));setSession({...s,turns:[]});return s.id}
+ async function getSession(){if(session)return session.id;const s=await api('/sessions',{...selection(strategy,ranker,pageAware,document),allow_ingest:allowIngest&&!document,allow_vision_ingest:allowIngest&&!document&&allowVisionIngest});setSession({...s,turns:[]});return s.id}
  async function reload(id:string){
    const [s,ss,rs]=await Promise.all([api('/sessions/'+id),api('/sessions'),api('/sessions/'+id+'/results')]);setSession(s);setSessions(ss);setResults(rs)
  }
@@ -101,6 +110,7 @@ export function Agent({docs,inspect,health,navigate}:{docs:Row[];inspect:(id:str
    catch(e:any){setError(e.message)}finally{running.current=false;setBusy(false)}
  }
  const starters:string[]=[]
+ if(cfg.allow_ingest)starters.push('Inspect the volume inbox and suggest processing methods without queuing files.')
  if(manifest&&Object.keys(manifest.tables||{}).length)starters.push('Which datasets and metrics are available?')
  if(metrics.length)starters.push('Show '+metrics[0].name.toLowerCase()+(metrics[0].allowed_dimensions?.[0]?' by '+metrics[0].allowed_dimensions[0]:'')+'.')
  if(readyDocs.length)starters.push('Summarize the key information in the documents and cite the original evidence.','Find relevant tables or figures and explain what they show.')
@@ -118,6 +128,7 @@ export function Agent({docs,inspect,health,navigate}:{docs:Row[];inspect:(id:str
      <section className="agent-main">
        <div className="agent-top"><Tabs label="Data Agent mode" value={tab} onChange={setTab} tabs={[{id:'chat',label:'Conversation'},{id:'sql',label:'SQL & metrics'}]}/><button className="iconbtn" aria-label="Conversation settings" title="Conversation settings" onClick={()=>setSettings(v=>!v)} aria-expanded={settings}><SlidersHorizontal size={18}/></button><small title={scopedName} style={{maxWidth:200,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{scopedName} · {cfg.ranker}</small></div>
        {settings&&<div className="agent-settings"><div className="fields"><label>Document scope<Select aria-label="Document scope" disabled={!!session||busy} searchable value={cfg.document_ids?.[0]||''} options={[{value:'',label:'All ready documents'},...readyDocs.map(d=>({value:d.id,label:d.filename}))]} onChange={e=>setDocument(e.target.value)}/></label><label>Representation<Select aria-label="Retrieval method" disabled={!!session||busy} options={methods} value={cfg.strategy} onChange={e=>setStrategy(e.target.value)}/></label><label>Ranking<Select aria-label="Ranking" disabled={!!session||busy} options={cfg.strategy==='native'?[{value:'maxsim',label:'MaxSim'}]:rankers} value={cfg.ranker} onChange={e=>setRanker(e.target.value)}/></label></div>
+         <label className="checkbox"><input type="checkbox" checked={!!cfg.allow_ingest} disabled={!!session||busy||!!document} onChange={e=>setAllowIngest(e.target.checked)}/> Enable volume processing tools</label>{cfg.allow_ingest&&<small>Allows source inspection, queuing and Markdown export when requested. Source excerpts may be passed to the configured chat model.</small>}{cfg.allow_ingest&&<label className="checkbox"><input type="checkbox" checked={!!cfg.allow_vision_ingest} disabled={!!session||busy||!health.providers?.vision} onChange={e=>setAllowVisionIngest(e.target.checked)}/> Allow Gemini page previews and crop enrichment (external API)</label>}
          {cfg.strategy!=='native'&&<label className="checkbox"><input type="checkbox" checked={cfg.page_aware} disabled={!!session||busy} onChange={e=>setPageAware(e.target.checked)}/> Rank by distinct page</label>}{session&&<small>Start a new conversation to change retrieval settings.</small>}
        </div>}
        {error&&<div style={{padding:'12px 16px 0'}}><ErrorMessage message={error}/></div>}

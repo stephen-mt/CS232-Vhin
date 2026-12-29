@@ -1,7 +1,9 @@
 export const processing=[
- {value:'layout',label:'Layout and OCR',description:'Extract text, reading order, tables and image regions.'},
- {value:'vision',label:'Layout + visual descriptions',description:'Also interpret figures with the configured Gemini model.'},
- {value:'raster',label:'Raster only',description:'Render source pages for native visual retrieval; no OCR.'}
+ {value:'pdf_text',label:'PDF text layer',description:'PyMuPDF embedded text and page coordinates; no OCR or table reconstruction.'},
+ {value:'layout',label:'Docling layout',description:'Layout, reading order, configured OCR, Markdown/HTML tables and figure crops.'},
+ {value:'ocr',label:'Docling full-page OCR',description:'RapidOCR on whole pages, then layout, table structure and crops. For scans and photos.'},
+ {value:'vision',label:'Docling + vision',description:'Layout and tables plus Gemini descriptions of visual regions; uses the configured provider.'},
+ {value:'raster',label:'Original page pixels',description:'Rasterize pages without OCR for optional native visual indexing.'}
 ]
 export const methods=[
  {value:'text',label:'Text only',description:'Extracted text without table structure or visual descriptions.'},
