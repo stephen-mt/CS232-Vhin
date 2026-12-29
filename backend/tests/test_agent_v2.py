@@ -118,3 +118,35 @@ def test_restart_preserves_running_turn_receipts(tmp_path):
     current=Workspace(path).session(s)["turns"][0]
     assert current["status"]=="failed"
     assert current["processing_jobs"][0]["id"]=="job1"
+
+
+@pytest.mark.asyncio
+async def test_public_execution_events_are_real_and_do_not_expose_thought_or_draft():
+    from vhin.agent import public_outcome
+    def response(name,args):
+        return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(role="model",parts=[
+            types.Part(text="PRIVATE THOUGHT",thought=True),
+            types.Part(function_call=types.FunctionCall(name=name,args=args))]))])
+    sequence=iter([response("execute_sql",{"sql":"SELECT z FROM sales"}),
+                   response("execute_sql",{"sql":"SELECT 1 FROM sales"}),
+                   response("finish_analysis",{"answer":"Validated answer","result_id":"r1"})])
+    async def generate(**kwargs):return next(sequence)
+    async def dispatch(name,args):
+        if name=="finish_analysis":return {"answer":args["answer"]}
+        if " z " in args["sql"]:raise ValueError("Unknown column")
+        return {"id":"r1","row_count":1,"rows":[["not public in activity"]]}
+    events=[]
+    async def emit(kind,data):events.append((kind,data))
+    result=await run_agent({"tools":["execute_sql"]},[],"count",dispatch,emit,generate)
+    assert result["answer"]=="Validated answer"
+    assert "PRIVATE THOUGHT" not in repr(events)
+    assert "Validated answer" not in repr(events)
+    assert "not public in activity" not in repr(events)
+    starts=[v for k,v in events if k=="tool"]
+    receipts=[v for k,v in events if k=="tool_result"]
+    assert [v["call_id"] for v in starts]==[v["call_id"] for v in receipts]
+    assert [v["ok"] for v in receipts]==[False,True,True]
+    assert receipts[0]["outcome"]["error"]=="Unknown column"
+    assert receipts[1]["outcome"]["row_count"]==1
+    assert len([k for k,_ in events if k=="model_request"])==3
+    assert all(v["elapsed_ms"]>=0 for k,v in events if k=="model_response")

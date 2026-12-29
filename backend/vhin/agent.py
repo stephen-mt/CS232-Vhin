@@ -1,6 +1,7 @@
 """Native Gemini function calling; semantic discovery is explicit, not a router."""
 import json
 import os
+import time
 from dataclasses import dataclass
 from google.genai import types
 from fastapi import HTTPException
@@ -95,6 +96,33 @@ def compact(value, limit=22000):
 
 
 
+def public_arguments(name,args):
+    # The structured final answer is not visible until validation succeeds.
+    # Display actual tool inputs, never provider thoughts.
+    if name=="finish_analysis":
+        return {k:v for k,v in args.items() if k in ("evidence_ids","ontology_ids","result_id","chart_kind","x","y")}
+    declaration=next((t for t in TOOLS if t.name==name),None)
+    allowed=(declaration.parameters_json_schema or {}).get("properties",{}) if declaration else {}
+    return {k:v[:18000 if k=="sql" else 500] if isinstance(v,str) else v
+            for k,v in args.items() if k in allowed}
+
+
+def public_outcome(name,result):
+    """Small receipt from actual tool output, without pixels, document excerpts,
+    provider thoughts or unvalidated draft answers."""
+    if not isinstance(result,dict):return {}
+    if "error" in result:return {"error":str(result["error"])[:400]}
+    out={k:result[k] for k in ("total","next_offset","row_count","truncated","filename","page","page_num",
+        "status","quality","strategy","ranker","path","kind","title","id","document_id","evidence_id","view","stored_rows",
+        "context_limited","warning") if k in result}
+    if isinstance(result.get("results"),list):
+        out["count"]=len(result["results"])
+        out["items"]=[{k:v[k] for k in ("id","title","kind","name","filename","page_num","element_type","error") if k in v}
+                      for v in result["results"][:10] if isinstance(v,dict)]
+    if isinstance(result.get("markdown"),dict):out["markdown_status"]=result["markdown"].get("status")
+    return out
+
+
 async def run_agent(profile,history,question,dispatch,emit,generate=None,max_steps=12,artifacts=None):
     if generate is None:
         generate=client().aio.models.generate_content
@@ -117,7 +145,10 @@ async def run_agent(profile,history,question,dispatch,emit,generate=None,max_ste
     )
     used_tools=False
     for step in range(max_steps):
+        started=time.monotonic()
+        await emit("model_request",{"step":step+1})
         response=await generate(model=os.getenv("GEMINI_MODEL",""),contents=contents,config=cfg)
+        await emit("model_response",{"step":step+1,"elapsed_ms":round((time.monotonic()-started)*1000)})
         if not response.candidates or not response.candidates[0].content:
             raise RuntimeError("Provider did not return an answer")
         content=response.candidates[0].content
@@ -138,17 +169,20 @@ async def run_agent(profile,history,question,dispatch,emit,generate=None,max_ste
             raise RuntimeError("Too many parallel tool calls")
         used_tools=True
         parts=[]
-        for call in calls:
-            name=call.name; args=dict(call.args or {})
+        for i,call in enumerate(calls,1):
+            name=call.name; args=dict(call.args or {});call_id=f"{step+1}:{i}"
+            started=time.monotonic()
+            await emit("tool",{"name":name,"call_id":call_id,"arguments":public_arguments(name,args)})
             if name=="finish_analysis" and len(calls)>1:
                 result={"error":"Call finish_analysis alone after receiving the other tool results."}
             elif name!="finish_analysis" and name not in allowed:
                 result={"error":"Tool outside current conversation"}
             else:
-                await emit("tool",{"name":name,"arguments":args})
                 try:
                     result=await dispatch(name,args)
                     if name=="finish_analysis":
+                        await emit("tool_result",{"name":name,"call_id":call_id,"ok":True,
+                                                 "elapsed_ms":round((time.monotonic()-started)*1000)})
                         return result
                 except (ValueError,KeyError,TypeError) as exc:
                     result={"error":str(exc)[:400]}
@@ -159,7 +193,9 @@ async def run_agent(profile,history,question,dispatch,emit,generate=None,max_ste
                 image_parts=[types.FunctionResponsePart.from_bytes(data=result.data,mime_type=result.mime)]
                 result=result.result
             result=compact(result)
-            await emit("tool_result",{"name":name,"ok":not (isinstance(result,dict) and "error" in result)})
+            await emit("tool_result",{"name":name,"call_id":call_id,
+                "ok":not (isinstance(result,dict) and "error" in result),
+                "elapsed_ms":round((time.monotonic()-started)*1000),"outcome":public_outcome(name,result)})
             parts.append(types.Part(function_response=types.FunctionResponse(name=name,id=call.id,response={"result":result},parts=image_parts)))
         contents.append(types.Content(role="user",parts=parts))
     raise RuntimeError("Agent reached its tool budget without a final answer")

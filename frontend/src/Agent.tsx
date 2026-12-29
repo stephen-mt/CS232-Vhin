@@ -1,21 +1,22 @@
 import {useEffect,useRef,useState} from 'react'
-import {Plus,Send,Download,Database,MessageSquare,ArrowRight,SlidersHorizontal,FileText,Network,ChartNoAxesCombined,ChevronRight,CheckCircle2,AlertCircle} from 'lucide-react'
+import {Plus,Send,Download,Database,MessageSquare,ArrowRight,SlidersHorizontal,FileText,Network,ChartNoAxesCombined,Square} from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {api,stream} from './api'
+import {Activity} from './Activity'
 import {Select} from './Select'
 import {methods,rankers,selection} from './methods'
 import {Chart} from './visuals'
 import {AssetDetail} from './Ontology'
 import {Badge,Empty,ErrorMessage,Heading,Spinner,FilterInput,Tabs,fmt,type Row} from './ui'
 
-const toolNames:Record<string,string>={list_volume_files:'List inbox files',inspect_volume_source:'Inspect source',inspect_volume_page:'Inspect source pixels',queue_document_processing:'Queue extraction',document_processing_status:'Check processing',export_document_markdown:'Export Markdown',ontology_search:'Find semantic assets',ontology_get_asset:'Inspect asset',ontology_read_evidence:'Read linked source',search_documents:'Search documents',inspect_document_evidence:'Read evidence',inspect_visual_evidence:'Inspect image',execute_sql:'Query data',execute_metric:'Run metric',inspect_result:'Read result',finish_analysis:'Prepare answer'}
+
 
 function QueryResult({sessionId,resultId,initialChart,initialResult}:{sessionId:string;resultId:string;initialChart?:Row;initialResult?:Row}){
- const [result,setResult]=useState<Row|null>(initialResult||null),[spec,setSpec]=useState<Row|null>(initialChart||null),[error,setError]=useState(''),[tab,setTab]=useState('table')
+ const [result,setResult]=useState<Row|null>(initialResult||null),[spec,setSpec]=useState<Row|null>(initialChart||null),[error,setError]=useState(''),[tab,setTab]=useState(initialChart&&initialChart.kind!=='table'?'chart':'table')
  const [x,setX]=useState(''),[y,setY]=useState(''),[kind,setKind]=useState('bar'),[chartBusy,setChartBusy]=useState(false)
  useEffect(()=>{
-   let active=true;setError('');setResult(initialResult||null);setSpec(initialChart||null);setTab('table');setX('');setY('')
+   let active=true;setError('');setResult(initialResult||null);setSpec(initialChart||null);setTab(initialChart&&initialChart.kind!=='table'?'chart':'table');setX('');setY('')
    if(!initialResult)api('/sessions/'+sessionId+'/results/'+resultId).then(r=>{if(active)setResult(r)}).catch(e=>{if(active)setError(e.message)})
    return()=>{active=false}
  },[sessionId,resultId,initialResult,initialChart])
@@ -45,14 +46,15 @@ function Turn({t,sessionId,inspect,latest}:{t:Row;sessionId:string;inspect:(id:s
  return <article className="turn">
    <div className="question">{t.question}</div>
    <div className="answer-label"><img src="/vhin.svg" alt="" width="23" height="23"/> Vhin</div>
-   {t.answer?<div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{t.answer}</ReactMarkdown></div>:t.status==='running'?<Spinner label="Analyzing…"/>:<ErrorMessage message={t.error||'The turn did not complete.'}/>}
+   <Activity events={t.trace||[]} running={t.status==='running'} complete={t.status==='done'} showResult={id=><QueryResult sessionId={sessionId} resultId={id}/>}/>
+   {t.answer?<div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{t.answer}</ReactMarkdown></div>:t.status==='running'?null:<ErrorMessage message={t.error||'The turn did not complete.'}/>}
    {t.grounding_status==='unverified'&&<p className="notice">This answer does not cite an inspected source or executed result.</p>}
    {!!t.processing_jobs?.length&&<div className="processing-jobs">{t.processing_jobs.map((job:Row)=><div className="processing-job" key={job.id}><div><strong>{job.filename}</strong><small>{job.strategy} · {job.stage}</small>{job.reason&&<small>{job.reason}</small>}</div><Badge value={job.status}/>{job.markdown?.status==='ready'&&<a className="subtle-link" href={'/api/documents/'+job.id+'/markdown'}><Download size={14}/> Markdown</a>}</div>)}<small>Job status at response time. Refresh in Documents or ask for current status.</small></div>}
    {t.warning&&<p className="notice">{t.warning}</p>}
    {!!t.evidence_ids?.length&&<div className="actions wrap">{t.evidence_ids.map((id:string,i:number)=><button key={id} onClick={()=>inspect(id)}><FileText size={14}/> Source {i+1}</button>)}</div>}
    {t.result_id&&<><button className="link-button" style={{justifySelf:'start'}} onClick={()=>setShowResult(v=>!v)}><ChartNoAxesCombined size={16}/>{showResult?'Hide query result':'View query result'}</button>{showResult&&<QueryResult sessionId={sessionId} resultId={t.result_id} initialChart={t.chart}/>}</>}
    {!!t.ontology_citations?.length&&<details className="citation"><summary><Network size={14} style={{verticalAlign:'middle',marginRight:5}}/> Semantic context ({t.ontology_citations.length})</summary>{t.ontology_citations.map((a:Row)=><details className="citation" key={a.id}><summary>{a.title}</summary><AssetDetail asset={a} inspect={inspect}/></details>)}</details>}
-   {!!t.trace?.length&&<details className="citation"><summary>Tool activity</summary><div className="tool-trace">{t.trace.filter((x:Row)=>x.type==='tool'||x.type==='tool_result').map((x:Row,i:number)=><div className="actions" key={i}>{x.type==='tool_result'?(x.ok?<CheckCircle2 size={13}/>:<AlertCircle size={13}/>):<ChevronRight size={13}/>} {toolNames[x.name]||x.name}{x.type==='tool_result'?(x.ok?' · completed':' · error'):''}</div>)}</div></details>}
+
  </article>
 }
 
@@ -60,10 +62,10 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
  const [sessions,setSessions]=useState<Row[]>([]),[session,setSession]=useState<Row|null>(null),[historyFilter,setHistoryFilter]=useState(''),[settings,setSettings]=useState(false)
  const [allowIngest,setAllowIngest]=useState(false),[allowVisionIngest,setAllowVisionIngest]=useState(false),lastProcessingRequest=useRef(0)
  const [document,setDocument]=useState(''),[strategy,setStrategy]=useState('structure'),[ranker,setRanker]=useState('bm25'),[pageAware,setPageAware]=useState(false)
- const [question,setQuestion]=useState(''),[pending,setPending]=useState(''),[activity,setActivity]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('chat')
+ const [question,setQuestion]=useState(''),[live,setLive]=useState<Row|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('chat')
  const [sql,setSql]=useState(''),[manifest,setManifest]=useState<Row|null>(null),[metrics,setMetrics]=useState<Row[]>([]),[metric,setMetric]=useState(''),[dimension,setDimension]=useState('')
  const [results,setResults]=useState<Row[]>([]),[resultId,setResultId]=useState(''),[manualResult,setManualResult]=useState<Row|null>(null)
- const chatRef=useRef<HTMLDivElement>(null),composer=useRef<HTMLTextAreaElement>(null),request=useRef(0),running=useRef(false)
+ const chatRef=useRef<HTMLDivElement>(null),composer=useRef<HTMLTextAreaElement>(null),request=useRef(0),running=useRef(false),controller=useRef<AbortController|null>(null),follow=useRef(true)
  const readyDocs=docs.filter(d=>d.status==='ready')
  const serverRunning=!!session?.turns?.some((t:Row)=>t.status==='running')
  useEffect(()=>{api('/sessions').then(setSessions).catch(e=>setError(e.message))},[])
@@ -74,7 +76,7 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
    return()=>{active=false}
  },[health.services?.warehouse])
  useEffect(()=>{if(!session?.id||!serverRunning||busy)return;const id=session.id;let active=true;const timer=setInterval(()=>api('/sessions/'+id).then(s=>{if(active)setSession(s)}).catch(()=>{}),2500);return()=>{active=false;clearInterval(timer)}},[session?.id,serverRunning,busy])
- useEffect(()=>{if(chatRef.current)chatRef.current.scrollTop=chatRef.current.scrollHeight},[session?.turns?.length,pending,activity,tab])
+ useEffect(()=>{if(follow.current&&chatRef.current)chatRef.current.scrollTop=chatRef.current.scrollHeight},[session?.turns?.length,live,tab])
  useEffect(()=>{
    if(!processingRequest||lastProcessingRequest.current===processingRequest||running.current||serverRunning)return
    lastProcessingRequest.current=processingRequest
@@ -91,21 +93,39 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
  }
  async function load(id:string){
    if(running.current)return
-   const seq=++request.current;setError('');setPending('');setQuestion('');setResultId('');setManualResult(null);setResults([])
-   if(!id){setLoading(false);setSession(null);setTab('chat');composer.current?.focus();return}
-   setLoading(true)
+   const seq=++request.current;setError('');setLive(null);setQuestion('');follow.current=true;setResultId('');setManualResult(null);setResults([])
+   if(!id){setLoading(false);setSession(null);setTab('chat');setDocument('');setStrategy('structure');setRanker('bm25');setPageAware(false);setAllowIngest(false);setAllowVisionIngest(false);setSettings(false);composer.current?.focus();return}
+   setLoading(true);setSession(null)
    try{const [s,rs]=await Promise.all([api('/sessions/'+id),api('/sessions/'+id+'/results')]);if(seq===request.current){setSession(s);setResults(rs);setTab('chat')}}
    catch(e:any){if(seq===request.current)setError(e.message)}finally{if(seq===request.current)setLoading(false)}
  }
  async function ask(e?:React.FormEvent){
    e?.preventDefault();const q=question.trim();if(running.current||loading||serverRunning||!q||!health.providers?.chat)return
-   running.current=true;setBusy(true);setError('');setPending(q);setQuestion('');setActivity('Preparing context…');let id=''
-   try{id=await getSession();await stream('/sessions/'+id+'/messages',q,(kind,data)=>{if(kind==='error')setError(data.error);if(kind==='tool')setActivity(toolNames[data.name]||data.name);if(kind==='final')setActivity('Completing answer…')});await reload(id)}
-   catch(e:any){setError(e.message);if(id)try{await reload(id)}catch{}}
-   finally{setPending('');setActivity('');running.current=false;setBusy(false);composer.current?.focus()}
+   running.current=true;setBusy(true);setError('');setQuestion('');follow.current=true
+   setLive({question:q,status:'running',trace:[]});let id='',terminal=false,turnId=''
+   const abort=new AbortController();controller.current=abort
+   try{
+     id=await getSession()
+     await stream('/sessions/'+id+'/messages',q,(kind,data)=>{
+       if(kind==='start'){turnId=data.turn_id;setLive(v=>v?{...v,id:turnId}:v)}
+       else if(kind==='final'||kind==='error'){
+         terminal=true
+         setLive(v=>v?{...v,...data,id:data.turn_id||v.id,status:kind==='final'?'done':'failed'}:v)
+       }else if(['model_request','model_response','tool','tool_result','sql','result'].includes(kind)){
+         setLive(v=>v?{...v,trace:[...(v.trace||[]),{type:kind,...data}]}:v)
+       }
+     },abort.signal)
+   }catch(e:any){
+     const message=abort.signal.aborted?'Response stream stopped. Any submitted jobs or saved results may still be available.':e.message
+     if(!terminal)setLive(v=>v?{...v,status:'failed',error:message}:v)
+     if(!turnId&&!abort.signal.aborted){setQuestion(q);setError(message)}
+   }finally{
+     if(id&&turnId)try{await reload(id);setLive(null)}catch{setError('Could not refresh the saved conversation. The received activity is shown below; reopen the conversation to refresh.')}
+     controller.current=null;running.current=false;setBusy(false);composer.current?.focus()
+   }
  }
  async function runQuery(metricRun=false){
-   if(running.current||loading)return;running.current=true;setBusy(true);setError('')
+   if(running.current||loading||serverRunning)return;running.current=true;setBusy(true);setError('')
    try{const id=await getSession();const r=await api('/sessions/'+id+(metricRun?'/metric':'/sql'),metricRun?{metric_id:metric,dimensions:dimension?[dimension]:[]}:{sql:sql.trim()});await reload(id);setManualResult(r);setResultId(r.id)}
    catch(e:any){setError(e.message)}finally{running.current=false;setBusy(false)}
  }
@@ -114,6 +134,8 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
  if(manifest&&Object.keys(manifest.tables||{}).length)starters.push('Which datasets and metrics are available?')
  if(metrics.length)starters.push('Show '+metrics[0].name.toLowerCase()+(metrics[0].allowed_dimensions?.[0]?' by '+metrics[0].allowed_dimensions[0]:'')+'.')
  if(readyDocs.length)starters.push('Summarize the key information in the documents and cite the original evidence.','Find relevant tables or figures and explain what they show.')
+ const visibleTurns=(session?.turns||[]).filter((t:Row)=>!live?.id||t.id!==live.id)
+ const displayTurns=live?[...visibleTurns,live]:visibleTurns
  const scopedName=cfg.document_ids==null?'All documents':cfg.document_ids.length===0?'No documents':cfg.document_ids.length===1?(readyDocs.find(d=>d.id===cfg.document_ids[0])?.filename||'Selected document'):cfg.document_ids.length+' documents'
  return <>
    <Heading title="Data Agent" description="Explore your documents and data with natural language."/>
@@ -133,21 +155,20 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
        </div>}
        {error&&<div style={{padding:'12px 16px 0'}}><ErrorMessage message={error}/></div>}
        {loading?<Spinner label="Opening conversation…"/>:tab==='chat'?<div className="chat">
-         <div className="conversation" ref={chatRef}><div className="chat-inner">
-           {!session?.turns?.length&&!pending?<div className="starters"><img src="/vhin.svg" alt="" width="42" height="42"/><h2>What would you like to find out?</h2><p className="muted">Ask about a document, metric or dataset.</p>{!!starters.length&&<div className="starter-list">{starters.map(q=><button key={q} onClick={()=>{setQuestion(q);composer.current?.focus()}}><span>{q}</span><ArrowRight size={16}/></button>)}</div>}{!readyDocs.length&&<div><button className="link-button" onClick={()=>navigate('documents')}><FileText size={15}/> Add source documents</button></div>}</div>:session?.turns.map((t:Row,i:number)=><Turn key={t.id} t={t} sessionId={session.id} inspect={inspect} latest={i===session.turns.length-1}/>)}
-           {pending&&<article className="turn"><div className="question">{pending}</div><div className="answer-label"><img src="/vhin.svg" alt="" width="23" height="23"/> Vhin</div><Spinner label={activity||'Analyzing sources…'}/></article>}
+         <div className="conversation" ref={chatRef} onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<100}}><div className="chat-inner">
+           {!displayTurns.length?<div className="starters"><img src="/vhin.svg" alt="" width="42" height="42"/><h2>What would you like to find out?</h2><p className="muted">Ask about a document, metric or dataset.</p>{!!starters.length&&<div className="starter-list">{starters.map(q=><button key={q} onClick={()=>{setQuestion(q);composer.current?.focus()}}><span>{q}</span><ArrowRight size={16}/></button>)}</div>}{!readyDocs.length&&<div><button className="link-button" onClick={()=>navigate('documents')}><FileText size={15}/> Add source documents</button></div>}</div>:displayTurns.map((t:Row,i:number)=><Turn key={t.id||'pending'} t={t} sessionId={session?.id||''} inspect={inspect} latest={i===displayTurns.length-1}/>)}
          </div></div>
          <div className="composer-area">
            {!health.providers?.chat&&<p className="notice" style={{maxWidth:790,margin:'0 auto 8px'}}>Gemini chat is not configured. You can still search documents and query data.</p>}
            {unavailable&&<p className="notice" style={{maxWidth:790,margin:'0 auto 8px'}}>The selected retrieval model is unavailable. Document search may fail; structured queries remain available.</p>}
-           <form className="composer" onSubmit={ask}><textarea ref={composer} aria-label="Ask a question" placeholder="Ask a question…" value={question} onChange={e=>setQuestion(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void ask()}}} rows={2}/><button type="submit" className="primary" aria-label="Send question" disabled={busy||serverRunning||!question.trim()||!health.providers?.chat}><Send size={17}/></button></form>
+           <form className="composer" onSubmit={ask}><textarea ref={composer} aria-label="Ask a question" placeholder="Ask a question…" value={question} onChange={e=>setQuestion(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void ask()}}} rows={2}/>{busy&&controller.current?<button type="button" aria-label="Stop response" title="Stop response" onClick={()=>controller.current?.abort()}><Square size={15}/> Stop</button>:<button type="submit" className="primary" aria-label="Send question" disabled={busy||serverRunning||loading||!question.trim()||!health.providers?.chat}><Send size={17}/></button>}</form>
            <div className="composer-note">Review source evidence and query results for accuracy.</div>
          </div>
        </div>:<div className="sql-workspace">
          {!manifest?<p className="notice">Warehouse unavailable.</p>:<>
-           {metrics.length>0&&<section className="metric-control"><h2>Run a metric</h2><div className="fields"><label>Metric<Select aria-label="Metric" searchable disabled={busy} value={metric} options={[{value:'',label:'Choose a metric'},...metrics.map(m=>({value:m.id,label:m.name,description:m.description}))]} onChange={e=>{setMetric(e.target.value);setDimension('')}}/></label><label>Group by<Select aria-label="Group by" value={dimension} disabled={!metricDefinition||busy} options={[{value:'',label:'Total'},...(metricDefinition?.allowed_dimensions||[]).map((d:string)=>({value:d,label:d}))]} onChange={e=>setDimension(e.target.value)}/></label><button className="primary" disabled={!metricDefinition||busy} onClick={()=>runQuery(true)}>Run metric</button></div>{metricDefinition&&<small>{metricDefinition.description}</small>}</section>}
+           {metrics.length>0&&<section className="metric-control"><h2>Run a metric</h2><div className="fields"><label>Metric<Select aria-label="Metric" searchable disabled={busy} value={metric} options={[{value:'',label:'Choose a metric'},...metrics.map(m=>({value:m.id,label:m.name,description:m.description}))]} onChange={e=>{setMetric(e.target.value);setDimension('')}}/></label><label>Group by<Select aria-label="Group by" value={dimension} disabled={!metricDefinition||busy} options={[{value:'',label:'Total'},...(metricDefinition?.allowed_dimensions||[]).map((d:string)=>({value:d,label:d}))]} onChange={e=>setDimension(e.target.value)}/></label><button className="primary" disabled={!metricDefinition||busy||serverRunning} onClick={()=>runQuery(true)}>Run metric</button></div>{metricDefinition&&<small>{metricDefinition.description}</small>}</section>}
            <details className="schema"><summary>Registered datasets ({Object.keys(manifest.tables||{}).length})</summary>{Object.entries(manifest.tables||{}).map(([k,v]:any)=><details key={k}><summary>{k} <span className="muted">· {fmt(v.row_count)} rows</span></summary><div className="table-wrap"><table><thead><tr><th>Column</th><th>Type</th><th>Examples</th></tr></thead><tbody>{v.columns?.map((c:Row)=><tr key={c.name}><td>{c.name}</td><td>{c.type}</td><td>{c.values?.slice(0,4).join(', ')||'—'}</td></tr>)}</tbody></table></div></details>)}</details>
-           <label>SQL query<textarea className="mono" value={sql} onChange={e=>setSql(e.target.value)} rows={6} placeholder="SELECT … FROM …" spellCheck={false}/></label><div className="actions"><button className="primary" disabled={busy||!sql.trim()} onClick={()=>runQuery()}>{busy?'Running…':'Run query'}</button><small>Read-only DuckDB query</small></div>
+           <label>SQL query<textarea className="mono" value={sql} onChange={e=>setSql(e.target.value)} rows={6} placeholder="SELECT … FROM …" spellCheck={false}/></label><div className="actions"><button className="primary" disabled={busy||serverRunning||!sql.trim()} onClick={()=>runQuery()}>{busy?'Running…':'Run query'}</button><small>Read-only DuckDB query</small></div>
          </>}
          {!!results.length&&<label>Previous results<Select searchable aria-label="Previous results" value={resultId} options={[{value:'',label:'Choose a result'},...results.map(r=>({value:r.id,label:r.sql?.slice(0,90)||r.id,description:fmt(r.row_count)+' rows'}))]} onChange={e=>{setManualResult(null);setResultId(e.target.value)}}/></label>}
          {session&&resultId&&<QueryResult key={resultId} sessionId={session.id} resultId={resultId} initialResult={manualResult||undefined}/>}

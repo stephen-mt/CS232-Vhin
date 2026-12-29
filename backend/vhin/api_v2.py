@@ -355,10 +355,11 @@ async def run_sql(s,sql,params=None,metric=None,catalog=None):
     return state.save_result(s,r|{"sql_params":params or [],"metric":metric})
 
 
-async def run_metric(s,q,catalog=None):
+async def run_metric(s,q,catalog=None,on_sql=None):
     if catalog is None:catalog=await ontology_for([],require_warehouse=True)
     m=catalog.metric(q.metric_id)
     sql,params=compile_metric(m,q,list(catalog.tables))
+    if on_sql:await on_sql("sql",{"sql":sql,"sql_params":params,"metric":m["name"]})
     return await run_sql(s,sql,params,{"definition":m,"query":q.model_dump(),
         "ontology_id":"metric:"+q.metric_id},catalog=catalog)
 
@@ -459,7 +460,11 @@ async def message(s:str,q:Message):
     retrieved={};seen_evidence={};results={};inspected=set();image_calls=[];observed_assets={};trace=[];observed_sources={};jobs={};queued_count=0
 
     async def emit(kind,data):
-        trace.append({"type":kind,**data});await events.put((kind,data))
+        trace.append({"type":kind,**data})
+        # The same activity is visible to the live stream and a later session
+        # reload. No provider thought parts or unvalidated answer text are stored.
+        state.checkpoint(turn,{"trace":trace})
+        await events.put((kind,data))
 
     def preview(r,offset=0):
         # Preserve only actual rows, bounded to provider context.
@@ -623,7 +628,7 @@ async def message(s:str,q:Message):
             if missing:raise ValueError("Inspect dataset assets with ontology_get_asset first: "+", ".join(missing))
             r=await run_sql(s,sql,catalog=catalog)
         elif name=="execute_metric":
-            r=await run_metric(s,MetricQuery(**args),catalog=catalog)
+            r=await run_metric(s,MetricQuery(**args),catalog=catalog,on_sql=emit)
         elif name=="inspect_result":
             request=ResultRead(**args)
             r=state.result(s,request.result_id)
@@ -648,7 +653,9 @@ async def message(s:str,q:Message):
                     "retrieved_ids":list(retrieved),"seen_evidence_ids":list(seen_evidence),"warning":warning,
                     "grounding_status":"executed_result" if rid else "cited_sources" if ids else "ontology_context" if ontology_ids else "processing_job" if job_reports else "unverified","trace":trace}
         else:raise ValueError("Unsupported tool")
-        await emit("result",{"result_id":r["id"],"row_count":r["row_count"]})
+        await emit("result",{"result_id":r["id"],"row_count":r["row_count"],
+            "sql":r.get("sql"),"sql_params":r.get("sql_params",[]),"truncated":r.get("truncated",False),
+            "metric":(r.get("metric") or {}).get("definition",{}).get("name")})
         return preview(r,offset)
 
     async def work():
