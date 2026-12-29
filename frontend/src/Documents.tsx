@@ -26,6 +26,7 @@ export function Documents({
   health,
   navigate,
   askAgent,
+  openDataset,
 }: {
   docs: Row[]
   refresh: () => Promise<void>
@@ -33,6 +34,7 @@ export function Documents({
   health: Row
   navigate: (id: string) => void
   askAgent: () => void
+  openDataset: (table:string) => void
 }) {
   const [initialExtraction,setInitialExtraction]=useState<{ids:string[];label:string}|null>(null)
   const [view, setView] = useState('library'),
@@ -202,7 +204,7 @@ export function Documents({
           initial={initialExtraction}
           health={health}
           inspect={inspect}
-          navigate={navigate}
+          openDataset={openDataset}
           refresh={refresh}
         />
       ) : view === 'volume' ? (
@@ -241,7 +243,7 @@ export function Documents({
                     <td>{m.description}</td>
                     <td>{m.compute === 'gemini' ? 'Gemini + local' : 'Local CPU'}</td>
                     <td>
-                      <Badge value={m.available ? 'ready' : 'unavailable'} />
+                      <Badge value={m.available ? 'configured' : 'unavailable'} />
                       {m.unavailable_reason && <small>{m.unavailable_reason}</small>}
                     </td>
                   </tr>

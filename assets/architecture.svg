@@ -162,7 +162,7 @@
 <text x="940" y="151" font-size="16" font-weight="700" fill="#183840" text-anchor="start">Workspace</text>
 <text x="872" y="191" font-size="15" font-weight="600" fill="#183840" text-anchor="start">Documents</text>
 <text x="872" y="222" font-size="15" font-weight="600" fill="#183840" text-anchor="start">Search</text>
-<text x="872" y="253" font-size="15" font-weight="600" fill="#183840" text-anchor="start">Ontology</text>
+<text x="872" y="253" font-size="15" font-weight="600" fill="#183840" text-anchor="start">Ontology · context</text>
 <text x="872" y="284" font-size="15" font-weight="600" fill="#183840" text-anchor="start">Data Agent</text>
 <text x="872" y="315" font-size="15" font-weight="600" fill="#183840" text-anchor="start">Evaluation</text>
 <path d="M146 170H174" fill="none" stroke="#57747A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
@@ -172,5 +172,5 @@
 <path d="M508 224V250" fill="none" stroke="#57747A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <path d="M608 304H632" fill="none" stroke="#57747A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <path d="M832 278H856" fill="none" stroke="#57747A" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
-<text x="174" y="378" font-size="13" font-weight="400" fill="#566B70" text-anchor="start">Local storage · Persistent volumes</text>
+<text x="174" y="378" font-size="13" font-weight="400" fill="#566B70" text-anchor="start">Persistent volumes · Source provenance</text>
 </g></svg>

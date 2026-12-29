@@ -1,6 +1,6 @@
 # Vhin
 
-Multimodal document processing, document classification, evidence retrieval and data analysis.
+Process multimodal documents, retrieve source evidence and turn extracted fields into queryable data.
 
 ![Architecture](assets/architecture.svg)
 

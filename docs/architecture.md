@@ -12,13 +12,13 @@ Vhin processes documents into inspectable evidence and queryable data. The works
 | Ingestion worker | PDF/image processing, OCR, visual enrichment, classification, schema extraction and Markdown export |
 | DuckDB worker | Read-only queries against the base snapshot and published tables |
 
-SQLite stores document metadata, evidence, lexical/vector indexes, classification/extraction runs and sessions. Original files, page images, crops, exports and published databases live in persistent volumes. The SQL worker has read-only access to published datasets and no public port.
+SQLite stores document metadata, evidence, lexical/vector indexes, classification/extraction runs and sessions. One worker serves the oldest queued ingestion, classification or extraction job; completed documents are checkpointed. Original files, page images, crops, exports and published databases live in persistent volumes. The SQL worker has read-only access to published datasets and no public port.
 
 ## Document processing
 
 A user or explicitly authorized agent chooses a processing method. PyMuPDF/Pillow render original page images; Docling handles layout, reading order, OCR and table structure. Optional Gemini enrichment transcribes figures and charts. Unreadable chart values remain null.
 
-Evidence retains source hash, page, normalized bounding box, raw text, Markdown/HTML tables, visual descriptions and image paths. Chart data is stored separately. Duplicate source bytes and method reuse the existing job. Different methods may coexist for comparison; select one version per source when searching.
+Evidence retains source hash, page, normalized bounding box, raw text, Markdown/HTML tables, visual descriptions and image paths. Chart data is stored separately. Partial processing is reported if a page has no extracted regions, a representation exceeds its size limit, or requested visual enrichment is incomplete. Oversized tables are omitted rather than cut into invalid Markdown/HTML. Duplicate source bytes and method reuse the existing job. Different methods may coexist for comparison; select one version per source when searching.
 
 The worker exports Markdown with linked page/crop images and a SHA-256 manifest. Export can be repaired independently of ingestion.
 
@@ -39,20 +39,20 @@ These exact-scoring methods target small workloads and reproducible comparisons.
 
 Classify ready documents using a user-defined taxonomy. Gemini predicts one class or abstains, with an exact source quote. Completed results become searchable document metadata in Ontology, scoped to the same processed source. A failed prediction does not erase an earlier annotation; explicit abstention does. No label changes retrieval scores.
 
-Choose a classified group, define a typed extraction schema, and publish accepted records. Previous runs supply reusable taxonomies and schemas. Identical source versions and matching model/configuration can reuse prior results; rejected extraction records are evaluated again. Both workflows checkpoint per document.
+Choose a classified group, define a typed extraction schema, and publish accepted records. Previous runs supply reusable taxonomies and schemas. Identical source versions and matching model/configuration can reuse prior source-checked results; rejected extraction records are evaluated again. Both workflows checkpoint per document.
 
 Long documents are packed into bounded reading-order evidence batches without splitting evidence regions. Results are merged only when fields agree; conflicting values are rejected, and conflicting type predictions abstain. An oversized region or more than eight batches produces an explicit limit error. This is not arbitrary-length reasoning.
 
 ## Structured extraction
 
-Choose ready documents and define a schema. Gemini proposes one record per source, with a literal, quote and evidence ID for each field. The system validates evidence membership, quoted values, types and required fields; unsupported or ambiguous data is rejected. This does not establish semantic correctness. Visual transcriptions require explicit opt-in.
+Choose ready documents and define a schema. Gemini proposes one record per source, with a literal, quote and evidence ID for each field. Every requested field must be returned; an optional missing field requires an explicit null. The system validates evidence membership, quoted values, types and required fields; unsupported or ambiguous data is rejected. This does not establish semantic correctness. Visual transcriptions require explicit opt-in.
 
-Accepted rows publish to an immutable DuckDB table and a companion field-evidence table. Original data remains unchanged. The warehouse checks the combined snapshot ID, dataset allowlist and document scope before executing SQL.
+Before reuse or publication, source hashes, quotes, typed values and schema are checked again. Legacy unpublished runs require re-extraction under the current validator; already published tables remain unchanged. Accepted rows publish to an immutable DuckDB table and a companion field-evidence table. Original data remains unchanged. The warehouse checks the combined snapshot ID, dataset allowlist and document scope before executing SQL.
 
 ## Ontology and Data Agent
 
 Ontology connects real datasets, columns, grain, keys, business metrics, documents and user-authored knowledge and source-linked document types. Definitions are bound to an applicable snapshot or evidence source. There is no automatic knowledge learning or graph ranking.
 
-The Gemini agent chooses tools for document search, visual inspection, ontology lookup, metric execution and guarded SQL. When enabled, it can inspect staged sources and queue processing. Tool calls, SQL, results and model timings stream to the workspace; final answers retain source citations. Private model reasoning is not displayed.
+The Gemini agent chooses tools for document search, visual inspection, ontology lookup, metric execution and guarded SQL. When enabled, it can inspect staged sources and queue processing. Tool calls, SQL, results and model timings stream to the workspace; final answers retain source citations. These are execution receipts and reference checks, not semantic answer verification. Private model reasoning is not displayed.
 
 Vhin is a local analytical workspace, not a multi-tenant security boundary. Source citations and field validation support verification but do not guarantee answer accuracy.

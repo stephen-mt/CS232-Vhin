@@ -8,11 +8,12 @@ type Field={name:string;type:string;description:string;required:boolean}
 const emptyField=():Field=>({name:'',type:'text',description:'',required:true})
 const namePattern=/^[a-z][a-z0-9_]{0,47}$/
 const reserved=new Set(['document_id','source_sha256','filename'])
-export function Extraction({docs,health,inspect,refresh,navigate,initial}:{initial?:{ids:string[];label:string}|null;docs:Row[];health:Row;inspect:(id:string)=>void;refresh:()=>Promise<void>;navigate:(id:string)=>void}){
+export function Extraction({docs,health,inspect,refresh,openDataset,initial}:{initial?:{ids:string[];label:string}|null;docs:Row[];health:Row;inspect:(id:string)=>void;refresh:()=>Promise<void>;openDataset:(table:string)=>void}){
  const [name,setName]=useState(initial?.label||''),[fields,setFields]=useState<Field[]>([emptyField()]),[ids,setIds]=useState<string[]>(initial?.ids||[]),[visual,setVisual]=useState(false),[reuse,setReuse]=useState(false)
  const [runs,setRuns]=useState<Row[]>([]),[selected,setSelected]=useState(''),[run,setRun]=useState<Row|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[loading,setLoading]=useState(true),[version,setVersion]=useState(0)
  const ready=docs.filter(d=>d.status==='ready'),chosen=ready.filter(d=>ids.includes(d.id))
- const valid=namePattern.test(name)&&chosen.length===ids.length&&ids.length>0&&fields.every(f=>namePattern.test(f.name)&&!reserved.has(f.name)&&f.description.trim())&&new Set(fields.map(f=>f.name)).size===fields.length
+ const eligible=(d:Row)=>!!d.text_evidence_count||(visual&&!!d.visual_evidence_count)
+ const valid=namePattern.test(name)&&chosen.length===ids.length&&ids.length>0&&new Set(chosen.map(d=>d.sha256)).size===chosen.length&&chosen.every(eligible)&&fields.every(f=>namePattern.test(f.name)&&!reserved.has(f.name)&&f.description.trim())&&new Set(fields.map(f=>f.name)).size===fields.length
  useEffect(()=>{let active=true,pending=false;async function poll(){if(pending)return;pending=true;try{
    const items=await api<Row[]>('/extractions');if(!active)return;setRuns(items)
    if(selected){const details=await api('/extractions/'+selected);if(active)setRun(details)}
@@ -37,9 +38,9 @@ export function Extraction({docs,health,inspect,refresh,navigate,initial}:{initi
    <div><h3>Source documents <small className="muted">{ids.length}/20 selected</small></h3>
    {!ready.length?<p className="muted">Process a document in Library or Volume inbox first.</p>:<div className="extraction-docs">{ready.map(d=>{
      const checked=ids.includes(d.id),duplicate=chosen.some(c=>c.id!==d.id&&c.sha256===d.sha256)
-     return <label className="extraction-check" key={d.id}><input type="checkbox" checked={checked} disabled={!checked&&(duplicate||ids.length>=20)} onChange={e=>setIds(prev=>e.target.checked?[...prev,d.id]:prev.filter(i=>i!==d.id))}/><FileText size={15}/><span>{d.filename}<small>{d.strategy}{d.classification?.label?' · '+d.classification.label:''}{d.processing?.quality==='partial'?' · partial evidence':''}</small></span></label>
+     return <label className="extraction-check" key={d.id}><input type="checkbox" checked={checked} disabled={!checked&&(duplicate||ids.length>=20||!eligible(d))} onChange={e=>setIds(prev=>e.target.checked?[...prev,d.id]:prev.filter(i=>i!==d.id))}/><FileText size={15}/><span>{d.filename}<small>{d.strategy}{!eligible(d)?' · no eligible text or selected visual evidence':''}{d.classification?.label?' · '+d.classification.label:''}{d.processing?.quality==='partial'?' · partial evidence':''}</small></span></label>
    })}</div>}
-   <small className="muted">Select only one processing version of each source.</small></div>
+   {chosen.some(d=>!eligible(d))&&<p className="error-text">Deselect sources without eligible evidence or enable visual transcriptions.</p>}<small className="muted">Select only one processing version of each source.</small></div>
    <div><h3>Fields</h3><div className="extraction-fields">{fields.map((f,i)=><div className="extraction-field" key={i}>
      <label>Name<input value={f.name} onChange={e=>update(i,{name:e.target.value})} placeholder="total_amount" pattern="[a-z][a-z0-9_]{0,47}" required maxLength={48}/></label>
      <label>Type<Select value={f.type} aria-label={'Field '+(i+1)+' type'} options={['text','integer','decimal','date'].map(t=>({value:t,label:t[0].toUpperCase()+t.slice(1)}))} onChange={e=>update(i,{type:e.target.value})}/></label>
@@ -50,8 +51,9 @@ export function Extraction({docs,health,inspect,refresh,navigate,initial}:{initi
    {(fields.some(f=>reserved.has(f.name))||new Set(fields.filter(f=>f.name).map(f=>f.name)).size!==fields.filter(f=>f.name).length)&&<p className="error-text">Use unique field names; source metadata names are reserved.</p>}</div>
    <label className="extraction-check"><input type="checkbox" checked={visual} onChange={e=>setVisual(e.target.checked)}/><span>Include model-transcribed charts and visual descriptions<small>Values will be marked as visual transcriptions, not verified against original pixels.</small></span></label>
    <label className="extraction-check"><input type="checkbox" checked={reuse} onChange={e=>setReuse(e.target.checked)}/><span>Reuse validated records<small>Reuse prior accepted results only for the same document version, schema and model. Rejected records are evaluated again.</small></span></label>
-   {!health.providers?.chat&&<p className="notice">Configure Gemini chat to run schema extraction.</p>}
-   <div className="actions"><button className="primary" disabled={!valid||!health.providers?.chat||busy}>{busy?'Working…':'Run extraction'}</button></div>
+   {!health.services?.ingest&&<p className="notice">Processing worker is offline. Existing results remain available.</p>}
+       {!health.providers?.chat&&<p className="notice">Configure Gemini chat to run schema extraction.</p>}
+   <div className="actions"><button className="primary" disabled={!valid||!health.providers?.chat||!health.services?.ingest||busy}>{busy?'Working…':'Run extraction'}</button></div>
    </div>
  </form>
  <section className="panel">
@@ -61,10 +63,10 @@ export function Extraction({docs,health,inspect,refresh,navigate,initial}:{initi
  {run&&selected===run.id&&<section className="panel">
    <div className="toolbar"><h2>{run.request.name}</h2><Badge value={run.publication?'published':run.status}/></div>
    <div className="extraction-body"><p className="muted">{run.model} · {run.processed}/{run.total} processed · {run.accepted} accepted · {run.processed-run.accepted} rejected · {run.rows.filter((r:Row)=>r.reused_from).length} reused</p>
-   {['queued','running'].includes(run.status)&&<Spinner label="Waiting for extraction worker…"/>}
+   {['queued','running'].includes(run.status)&&<Spinner label={run.status==="running"?"Extracting fields…":"Queued for processing…"}/>}
    <p className="muted">Source-matched values pass literal, citation and type checks, not semantic verification. Rejected records are excluded from the dataset.</p>
    {run.rows.map((r:Row)=><details key={r.document_id} className="extraction-record"><summary>{r.filename} {r.reused_from&&<small className="muted">· reused</small>} <Badge value={r.status}/>{r.source_quality==='partial'&&<small className="muted"> · partial source evidence</small>}</summary>{r.error&&<p className="error-text">{r.error}</p>}{r.fields.length>0&&<div className="table-wrap"><table><thead><tr><th>Field</th><th>Value</th><th>Validation</th><th>Evidence</th></tr></thead><tbody>{r.fields.map((f:Row)=><tr key={f.name}><td>{f.name}</td><td>{f.value??'NULL'}</td><td>{f.status.replaceAll('_',' ')}{f.reason&&<small>{f.reason}</small>}</td><td>{f.source&&<><button className="link-button" onClick={()=>inspect(f.source.evidence_id)}>Page {f.source.page} <ArrowRight size={13}/></button><small className="break">{f.source.quote}</small></>}</td></tr>)}</tbody></table></div>}</details>)}
-   {run.publication?<div className="extraction-published"><h3><Database size={16}/> Published dataset</h3><code className="break">{run.publication.table}</code><small>Field provenance: {run.publication.evidence_table}</small><small>{run.publication.visual_fields} model-transcribed fields included.</small><pre className="sql">SELECT * FROM {run.publication.table} LIMIT 20;</pre><button onClick={()=>navigate('agent')}>Open Data Agent <ArrowRight size={15}/></button></div>:<div className="actions"><button className="primary" disabled={busy||run.status!=='completed'||!run.accepted} onClick={publish}><Database size={15}/> Publish accepted records</button></div>}
+   {run.publication?<div className="extraction-published"><h3><Database size={16}/> Published dataset</h3><code className="break">{run.publication.table}</code><small>Field provenance: {run.publication.evidence_table}</small><small>{run.publication.visual_fields} model-transcribed fields included.</small><pre className="sql">SELECT * FROM {run.publication.table} LIMIT 20;</pre><button onClick={()=>openDataset(run.publication.table)}>Open Data Agent <ArrowRight size={15}/></button></div>:<div className="actions"><button className="primary" disabled={busy||!run.publishable} onClick={publish}><Database size={15}/> Publish accepted records</button>{run.status==='completed'&&run.accepted>0&&!run.publishable&&<small className="muted">Run extraction again to apply current source validation.</small>}</div>}
    </div>
  </section>}
  </div>

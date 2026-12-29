@@ -10,7 +10,7 @@ export const toolNames:Record<string,string>={
  queue_document_processing:'Queue extraction',document_processing_status:'Check processing',export_document_markdown:'Export Markdown',
  ontology_search:'Find semantic assets',ontology_get_asset:'Inspect asset',ontology_read_evidence:'Read linked source',
  search_documents:'Search documents',inspect_document_evidence:'Read evidence',inspect_visual_evidence:'Inspect image',
- execute_sql:'Run SQL query',execute_metric:'Run metric',inspect_result:'Read query result',finish_analysis:'Validate answer'
+ execute_sql:'Run SQL query',execute_metric:'Run metric',inspect_result:'Read query result',read_extracted_field_evidence:'Read extracted field source',finish_analysis:'Check answer references'
 }
 export function buildActivity(events:ActivityEvent[],running:boolean,complete=false) {
  const steps:ActivityStep[]=[]

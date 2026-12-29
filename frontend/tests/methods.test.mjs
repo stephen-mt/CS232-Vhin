@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { selection, methods, processingOptions } from '../src/methods.ts'
+import { selection, methods, processingOptions, addDocumentVersion } from '../src/methods.ts'
 test('native method has an explicit MaxSim-only contract', () => {
   assert.deepEqual(selection('native', 'rrf', true, 'document-a'), {
     strategy: 'native',
@@ -63,4 +63,11 @@ test('processing choices are not automatic routing methods', () => {
 })
 test('switching from native to text never submits MaxSim for text', () => {
   assert.equal(selection('structure', 'maxsim', true, '').ranker, 'bm25')
+})
+
+test('document selection preserves independent sources and replaces duplicate versions', () => {
+ const docs=[{id:'a',sha256:'same'},{id:'a-ocr',sha256:'same'},{id:'b',sha256:'other'}]
+ assert.deepEqual(addDocumentVersion(['a','b'],'a-ocr',docs),['b','a-ocr'])
+ assert.deepEqual(addDocumentVersion(['b'],'unknown',docs),['b'])
+ assert.deepEqual(selection('structure','bm25',false,['b','a-ocr']).document_ids,['b','a-ocr'])
 })

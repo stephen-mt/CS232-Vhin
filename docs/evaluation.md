@@ -51,3 +51,5 @@ cd frontend && npm ci && npm test && npm run build
 ```
 
 For a running stack, use `python3 scripts/smoke.py --document data/retail-policy.pdf --processing layout` with httpx installed. Add `--index` or `--chat` only with configured models. Unit/integration tests are not live-model benchmarks.
+
+Imported schema-v2 reports are checked for basic shape and valid metric ranges. The interface never runs an experiment by importing a file; archived results remain historical measurements.

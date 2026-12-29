@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {Upload,ChartNoAxesCombined} from 'lucide-react'
 import {Select} from './Select'
+import {validateReport} from './evaluationReport'
 import {ErrorMessage,Heading,fmt,type Row,Empty,Tabs,Badge,Spinner} from './ui'
 
 const archives:Record<string,()=>Promise<{default:any}>>={
@@ -38,7 +39,7 @@ export function Evaluation(){
  const cols=Object.keys(measures).filter(f=>entries.some(([,v]:any)=>typeof v[f]==='number'))
  const answerFields=['attempted','strict_answer_match_rate','mean_citation_recall','all_evidence_cited_rate','answer_metric','status_counts']
  const rawStatuses={...(current?.status&&typeof current.status==='object'?current.status:{}),...(current?.native_visual?.status?{'Native visual':{status:current.native_visual.status,reason:current.native_visual.reason}}:{})}
- async function load(f?:File){if(!f)return;setError('');try{const parsed=JSON.parse(await f.text());if(!parsed||parsed.schema_version!==2||!['TAT-QA','MMLongBench-Doc'].includes(parsed.benchmark))throw Error('Choose a schema v2 Vhin benchmark report.');setImported(parsed);setName('');setTab('quality')}catch(e:any){setError(e.message)}finally{if(input.current)input.current.value=''}}
+ async function load(f?:File){if(!f)return;setError('');try{if(f.size>50*1024*1024)throw Error('Benchmark report exceeds 50 MiB. Use the summary export.');const parsed=validateReport(JSON.parse(await f.text()));setImported(parsed);setName('');setTab('quality')}catch(e:any){setError(e.message)}finally{if(input.current)input.current.value=''}}
  return <>
    <Heading title="Evaluation" description="Review recorded experiments and import new benchmark runs." action={<><input ref={input} hidden type="file" accept=".json,application/json" onChange={e=>load(e.target.files?.[0])}/><button className="primary" onClick={()=>input.current?.click()}><Upload size={16}/> Import report</button></>}/>
    <ErrorMessage message={error}/>

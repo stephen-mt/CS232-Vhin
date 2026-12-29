@@ -25,7 +25,7 @@ function currentPage(){const id=location.hash.slice(1);return routes.some(r=>r.i
 function App(){
  const [page,setPage]=useState(currentPage),[visited,setVisited]=useState(()=>new Set([currentPage()]))
  const [docs,setDocs]=useState<Row[]>([]),[health,setHealth]=useState<Row>({}),[error,setError]=useState(''),[evidence,setEvidence]=useState(''),[mobile,setMobile]=useState(false)
- const [processingRequest,setProcessingRequest]=useState(0)
+ const [agentRequest,setAgentRequest]=useState<{id:number;table?:string}|null>(null)
  const [refreshing,setRefreshing]=useState(false),inFlight=useRef(false)
  const refresh=useCallback(async()=>{
    if(inFlight.current)return;inFlight.current=true;setRefreshing(true)
@@ -43,10 +43,10 @@ function App(){
  function navigate(id:string){if(id===page){setMobile(false);return}location.hash=id}
  const title=routes.find(r=>r.id===page)?.label
  const pages:Record<string,ReactNode>={
-   documents:<Documents docs={docs} refresh={refresh} inspect={setEvidence} health={health} navigate={navigate} askAgent={()=>{setProcessingRequest(v=>v+1);navigate("agent")}}/>,
+   documents:<Documents docs={docs} refresh={refresh} inspect={setEvidence} health={health} navigate={navigate} openDataset={table=>{setAgentRequest(v=>({id:(v?.id||0)+1,table}));navigate("agent")}} askAgent={()=>{setAgentRequest(v=>({id:(v?.id||0)+1}));navigate("agent")}}/>,
    ontology:<Ontology docs={docs} inspect={setEvidence} snapshotId={health.snapshot_id}/>,
    search:<Retrieval docs={docs} inspect={setEvidence} health={health} navigate={navigate}/>,
-   agent:<Agent docs={docs} inspect={setEvidence} health={health} navigate={navigate} processingRequest={processingRequest}/>,
+   agent:<Agent docs={docs} inspect={setEvidence} health={health} navigate={navigate} agentRequest={agentRequest}/>,
    evaluation:<Evaluation/>
  }
  return <div className="shell">

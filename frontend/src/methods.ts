@@ -55,3 +55,10 @@ export function selection(strategy: string, ranker: string, page: boolean, doc: 
     document_ids: Array.isArray(doc) ? (doc.length ? doc : null) : doc ? [doc] : null,
   }
 }
+
+// Explicit source scope: choosing a new processing version replaces the old one.
+export function addDocumentVersion(ids: string[], id: string, docs: {id:string;sha256:string}[]) {
+  const chosen=docs.find(d=>d.id===id)
+  if(!chosen)return ids
+  return [...ids.filter(i=>i!==id&&docs.find(d=>d.id===i)?.sha256!==chosen.sha256),id]
+}

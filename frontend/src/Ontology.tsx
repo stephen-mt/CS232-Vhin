@@ -52,7 +52,7 @@ export function Ontology({docs,inspect,snapshotId}:{docs:Row[];inspect:(id:strin
  const [kind,setKind]=useState(''),[query,setQuery]=useState(''),[offset,setOffset]=useState(0),[report,setReport]=useState<Row|null>(null),[asset,setAsset]=useState<Row|null>(null)
  const [loading,setLoading]=useState(true),[detailLoading,setDetailLoading]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0)
  const [editor,setEditor]=useState<{entry?:Row;initialAsset?:Row|null}|null>(null),[records,setRecords]=useState<Row[]>([]),[confirmDelete,setConfirmDelete]=useState<Row|null>(null),[deleting,setDeleting]=useState(false)
- const request=useRef(0),selected=useRef(''),readyIds=docs.filter(d=>d.status==='ready').map(d=>d.id).join(',')
+ const request=useRef(0),selected=useRef(''),readyIds=docs.filter(d=>d.status==='ready').map(d=>d.id+':'+(d.classification?.run_id||'')).join(',')
  async function choose(id:string){
    const seq=++request.current;selected.current=id;setEditor(null);setConfirmDelete(null);setError('');setDetailLoading(true);setAsset(null)
    try{const item=await api('/ontology/assets/'+encodeURIComponent(id));if(seq===request.current)setAsset(item)}
@@ -63,11 +63,12 @@ export function Ontology({docs,inspect,snapshotId}:{docs:Row[];inspect:(id:strin
    const timer=setTimeout(()=>{
      const params=new URLSearchParams({query:query.trim(),limit:'30',offset:String(offset)})
      if(kind)params.set('kind',kind)
-     api('/ontology?'+params).then(d=>{if(active){setReport(d);setError('');if(!selected.current&&d.results.length)void choose(d.results[0].id)}}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)})
+     api('/ontology?'+params).then(d=>{if(active){setReport(d);setError('');if(!d.results.some((r:Row)=>r.id===selected.current)){if(d.results.length)void choose(d.results[0].id);else{selected.current='';setAsset(null)}}}}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)})
    },180)
    return()=>{active=false;clearTimeout(timer)}
  },[query,kind,offset,readyIds,revision,snapshotId])
  useEffect(()=>{let active=true;api('/ontology/knowledge').then(rows=>{if(active)setRecords(rows)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[readyIds,revision,snapshotId])
+ useEffect(()=>{if(selected.current&&!editor)void choose(selected.current)},[readyIds,revision,snapshotId])
  async function remove(entry:Row){
    setDeleting(true);setError('')
    try{await api('/ontology/knowledge/'+entry.id+'?revision='+entry.revision,undefined,'DELETE');setConfirmDelete(null);if(asset?.id==='knowledge:'+entry.id){selected.current='';setAsset(null)}setRevision(v=>v+1)}

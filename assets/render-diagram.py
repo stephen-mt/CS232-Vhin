@@ -99,7 +99,7 @@ text(940, 151, "Workspace", 16, 700)
 for title, y in [
     ("Documents", 191),
     ("Search", 222),
-    ("Ontology", 253),
+    ("Ontology · context", 253),
     ("Data Agent", 284),
     ("Evaluation", 315),
 ]:
@@ -112,7 +112,7 @@ connector("M832 214H856")
 connector("M508 224V250")
 connector("M608 304H632")
 connector("M832 278H856")
-text(174, 378, "Local storage · Persistent volumes", 13, color=MUTED)
+text(174, 378, "Persistent volumes · Source provenance", 13, color=MUTED)
 parts.append("</g></svg>")
 
 (ROOT / "architecture.svg").write_text("\n".join(parts) + "\n", encoding="utf-8")

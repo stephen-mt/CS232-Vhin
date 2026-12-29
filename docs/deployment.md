@@ -54,7 +54,7 @@ docker compose cp data/retail-policy.pdf api:/data/volume/inbox/
 | Docling + vision | Layout and Gemini visual descriptions / chart data |
 | Original page pixels | Raster-only evidence for native visual search |
 
-In **Documents → Volume inbox**, inspect files and queue a method. **Process with agent** opens a draft instruction; review it and send. Sending images to the model requires separate permission. Processing is asynchronous; the library shows progress, failures, and retry controls. Restart the ingestion worker if it is offline.
+In **Documents → Volume inbox**, inspect files and queue a method. **Process with agent** opens a draft instruction; review it and send. Sending images to the model requires separate permission. Processing is asynchronous; the library shows progress, failures, and retry controls. Restart the ingestion worker if it is offline. A raster-only document has no text for classification or schema extraction; use OCR first or choose native visual retrieval.
 
 Successful jobs export portable Markdown bundles to `/data/volume/processed/<document-id>/`. Copy them out when needed:
 
@@ -66,7 +66,7 @@ docker compose cp api:/data/volume/processed ./data/exports
 
 1. Open Search, select documents, a representation and ranker. Build the index first for dense, RRF or native visual retrieval.
 2. Inspect returned source pages and crops.
-3. Open Data Agent, select the desired retrieval scope, and ask a question. The activity timeline shows tools and SQL. Use Ontology to inspect schemas and add linked context.
+3. Open Data Agent, select one or more document versions (or all ready documents), and ask a question. Scope is fixed for an existing conversation. The activity timeline shows tools and SQL. Use Ontology to inspect schemas and add linked context.
 
 ## Document intelligence demo
 
@@ -86,10 +86,10 @@ docker compose exec -T api python - /data/volume/inbox --mixed < scripts/generat
 | total | Decimal | Invoice total, without currency |
 | due_date | Date | Payment due date |
 
-4. Run extraction; inspect values, rejected records and their source quotes. The third invoice deliberately lacks a total. Publish accepted records, locate the tables in Ontology, then ask Data Agent to sum amounts and cite their source.
+4. Run extraction; inspect values, rejected records and their source quotes. The third invoice deliberately lacks a total. Publish accepted records, locate the tables in Ontology, then choose **Open Data Agent**. A new SQL workspace opens with a preview query; run it or switch to Conversation to ask questions.
 5. Repeat for contract (`agreement_id`, `renewal_date`, `annual_fee`) or claim (`claim_id`, `policy_id`, `requested_reimbursement`). To classify another batch, reuse a selected taxonomy; reuse a selected extraction schema for additional documents. Exact version/model/configuration matches can skip repeat calls when enabled.
 
-The worker handles up to 20 documents per run, 20 labels/fields, and eight 100,000-character evidence batches per document. Evidence regions are not split. Extraction publishes one record per document; line-item extraction is not supported. Visual transcriptions require explicit opt-in and pixel verification. Published datasets are immutable and limited to 32 per workspace. Dates and amounts use unambiguous formats; conflicting field values are rejected.
+The worker handles up to 20 documents per run, 20 labels/fields, and eight 100,000-character evidence batches per document. Evidence regions are not split. Extraction publishes one record per document; line-item extraction is not supported. Visual transcriptions require explicit opt-in and pixel verification. Published datasets are immutable and limited to 32 per workspace. Dates and amounts use unambiguous formats; conflicting field values are rejected. Optional fields must be explicitly returned as null when missing. Older unpublished runs must be repeated to use the current validator.
 
 ## Custom structured data
 
