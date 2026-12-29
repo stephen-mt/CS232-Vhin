@@ -4,7 +4,7 @@ WORKDIR /src/frontend
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
-COPY evaluation/tatqa_manifest.json evaluation/tatqa_lexical_result.json evaluation/tatqa_dense_result.json evaluation/tatqa_agent_pilot.json evaluation/multimedia_manifest.json evaluation/multimedia_baseline.json evaluation/tatqa_v3_lexical_summary.json /src/evaluation/
+COPY evaluation/*.json /src/evaluation/
 RUN npm run build
 
 FROM python:3.12-slim-bookworm AS base

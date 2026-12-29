@@ -5,10 +5,9 @@ literals; type and evidence checks are deterministic, not semantic certification
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 import json
-import os
 import re
 import time
 from typing import Literal

@@ -5,7 +5,7 @@ import re
 import time
 import numpy as np
 
-from .documents import TEXT_STRATEGIES, STRATEGIES, dump, normalize, representation
+from .documents import STRATEGIES, normalize, representation
 from .visual_retrieval import matrix, maxsim, asset_path, digest, save_visual
 
 RANKERS = ('bm25', 'dense', 'rrf')

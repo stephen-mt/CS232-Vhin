@@ -14,7 +14,7 @@ from pathlib import Path
 import time
 
 from typing import Literal
-from pydantic import BaseModel, Field, ConfigDict, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 
 def bbox_union(a, b):

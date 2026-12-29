@@ -8,7 +8,7 @@ import {Select} from './Select'
 import {methods,rankers,selection} from './methods'
 import {Chart} from './visuals'
 import {AssetDetail} from './Ontology'
-import {Badge,Empty,ErrorMessage,Heading,Spinner,FilterInput,Tabs,fmt,type Row} from './ui'
+import {Badge,ErrorMessage,Heading,Spinner,FilterInput,Tabs,fmt,type Row} from './ui'
 
 
 

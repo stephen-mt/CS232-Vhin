@@ -2,6 +2,7 @@
 .local
 .venv
 .pytest_cache
+.ruff_cache
 **/__pycache__
 **/*.pyc
 **/node_modules
@@ -13,7 +14,10 @@
 *.key
 *.pem
 *.log
+assets
 docs
+backend/tests
+frontend/tests
+evaluation/archive
 AGENTS.md
-
 data

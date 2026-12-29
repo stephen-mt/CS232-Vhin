@@ -1,9 +1,8 @@
 """Independent native page retrieval over exactly the frozen original PDFs."""
-import os
 import tempfile
 import time
 from pathlib import Path
-from vhin.documents import DocumentStore,uid
+from vhin.documents import DocumentStore
 from vhin.visual_retrieval import encoder
 from vhin.retrieval import index,search
 

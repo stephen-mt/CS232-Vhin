@@ -5,7 +5,6 @@ published atomically only after extraction, geometry validation and lexical inde
 """
 from contextlib import contextmanager
 from datetime import datetime, timezone
-import hashlib
 import json
 from pathlib import Path
 import re
