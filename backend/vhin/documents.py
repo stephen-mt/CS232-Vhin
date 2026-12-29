@@ -78,6 +78,13 @@ CREATE TABLE IF NOT EXISTS extraction_runs(
  id TEXT PRIMARY KEY, request TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL,
  rows TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS classification_runs(
+ id TEXT PRIMARY KEY, request TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL,
+ rows TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS classification_annotations(
+ document_id TEXT PRIMARY KEY REFERENCES documents(id), taxonomy TEXT NOT NULL, result TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ingestion_heartbeat(singleton INTEGER PRIMARY KEY CHECK(singleton=1), seen_at REAL NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS lexical USING fts5(
  evidence_id UNINDEXED,strategy UNINDEXED,content,tokenize='unicode61 remove_diacritics 2'

@@ -40,6 +40,7 @@ class ExtractionRequest(Strict):
     document_ids: list[str] = Field(min_length=1, max_length=MAX_DOCUMENTS)
     fields: list[ExtractionField] = Field(min_length=1, max_length=MAX_FIELDS)
     include_visual: bool = False
+    reuse_results: bool = False
 
     @model_validator(mode="after")
     def unique(self):
@@ -240,11 +241,33 @@ def validate_candidates(fields, entries, candidates, include_visual=False):
     return out, accepted
 
 
+def reusable_records(store, request, model):
+    if not request.reuse_results:
+        return {}
+    def signature(q):
+        return q.model_dump(exclude={"document_ids", "reuse_results"})
+    expected = signature(request)
+    remaining = set(request.document_ids)
+    found = {}
+    with store.connect() as db:
+        for record in db.execute("SELECT id,request,rows FROM extraction_runs WHERE status='completed' AND model=? ORDER BY updated_at DESC,id DESC", (model,)):
+            if signature(ExtractionRequest.model_validate_json(record["request"])) != expected:
+                continue
+            for row in json.loads(record["rows"]):
+                if row["status"] == "accepted" and row["document_id"] in remaining:
+                    found[row["document_id"]] = (record["id"], row)
+                    remaining.remove(row["document_id"])
+            if not remaining:
+                break
+    return found
+
+
 def process_run(store, run, request_model=propose):
     """Checkpoint per document. Never retry completed model calls on restart."""
     request = ExtractionRequest.model_validate(run["request"])
     rows = list(run["rows"])
     completed = {r["document_id"] for r in rows}
+    cached = reusable_records(store, request, run["model"])
     for ident in request.document_ids:
         if ident in completed:
             continue
@@ -252,6 +275,13 @@ def process_run(store, run, request_model=propose):
         d = store.document(ident)
         row = {"document_id":ident,"source_sha256":d["sha256"],"filename":d["filename"],
                "status":"rejected","fields":[],"error":None,"source_quality":(d.get("processing") or {}).get("quality")}
+        previous = cached.get(ident)
+        if previous and d["status"] == "ready" and previous[1]["source_sha256"] == d["sha256"]:
+            row.update(fields=previous[1]["fields"], status="accepted", reused_from=previous[0],
+                       elapsed_seconds=round(time.perf_counter()-started,3))
+            rows.append(row)
+            _save(store,run["id"],rows,"running")
+            continue
         try:
             entries = store.document_evidence(ident,reading_order=True)
             context = context_for(entries,request.include_visual)

@@ -23,7 +23,7 @@ from .extraction import ExtractionRequest, new_run, get_run, list_runs
 from .publication import publication_root, read_publication, publish, quoted
 from .processing import methods, validate_method
 from .volume import VOLUME, MAX_BYTES, validate_source, stage, list_sources, inspect_source, read_source, preview_source, export_document, export_path, bundle_status
-from . import retrieval
+from . import retrieval, classification
 from .workspace import Workspace
 from .metrics import compile_metric, MetricQuery
 from .warehouse import guard
@@ -146,7 +146,9 @@ async def health():
 @app.get("/api/documents")
 def documents():
     docs=store.list_documents()
+    annotations=classification.annotations(store)
     for d in docs:
+        d["classification"]=annotations.get(d["id"])
         if d["status"]=="ready":
             d["processing"]=(d.get("processing") or {})|{"markdown_export":bundle_status(VOLUME,d)}
     return docs
@@ -296,6 +298,23 @@ def extraction_status(run):
     return run|{"publication":{k:v for k,v in publication.items() if k!="tables"} if publication else None}
 
 
+@app.get("/api/classifications")
+def classifications():return classification.list_runs(store)
+
+
+@app.post("/api/classifications")
+def start_classification(q:classification.ClassificationRequest):
+    if not model_config()["chat"]:
+        raise HTTPException(503,"Configure Gemini chat for document classification")
+    model=os.getenv("GEMINI_MODEL")
+    if not model:raise ValueError("Configure a specific Gemini model")
+    return classification.new_run(store,q,model)
+
+
+@app.get("/api/classifications/{ident}")
+def classification_run(ident:str):return classification.get_run(store,ident)
+
+
 @app.get("/api/extractions")
 def extractions():return [extraction_status(r) for r in list_runs(store)]
 
@@ -335,6 +354,7 @@ async def ontology_for(document_ids=None, *, require_warehouse=False):
         current=current|{"tables":{name:meta for name,meta in current.get("tables",{}).items()
                     if not meta.get("publication_id") or set(meta["source_document_ids"]).issubset(scope)}}
     catalog=Ontology(current,store.list_documents(),document_ids=document_ids)
+    catalog.attach_classifications(classification.annotations(store),store.evidence)
     catalog.attach_knowledge(state.knowledge(),store.evidence)
     if unavailable:catalog.warnings.append("Warehouse unavailable; only document assets are shown.")
     return catalog
@@ -646,14 +666,14 @@ async def message(s:str,q:Message):
             asset=observed_assets.get(request.asset_id,{})
             ref=next((e for e in asset.get("evidence_links",[]) if e["id"]==request.evidence_id),None)
             if ref is None:
-                raise ValueError("Inspect a knowledge asset with this linked evidence first")
+                raise ValueError("Inspect a knowledge asset or classified document with this linked evidence first")
             if "document:"+ref["document_id"] not in catalog.nodes:
                 raise ValueError("Document outside current conversation")
             ev=store.evidence(request.evidence_id)
             if not same_evidence(ev,ref):
                 raise ValueError("Linked source evidence no longer matches")
             seen_evidence[ev["id"]]=ev
-            return evidence_preview(ev)|{"reference":"Explicit user-authored knowledge link; not a retrieval rank"}
+            return evidence_preview(ev)|{"reference":"Model-classified document source; not semantic verification" if asset.get("classification") else "Explicit user-authored knowledge link; not a retrieval rank"}
         if name=="read_extracted_field_evidence":
             request=ExtractionEvidenceRead(**args)
             asset=observed_assets.get(request.asset_id,{})

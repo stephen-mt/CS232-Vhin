@@ -17,6 +17,7 @@ import {
 import { processingOptions, type ProcessingMethod } from './methods'
 import { VolumeInbox } from './Volume'
 import { Extraction } from './Extraction'
+import { Classification } from './Classification'
 
 export function Documents({
   docs,
@@ -33,6 +34,7 @@ export function Documents({
   navigate: (id: string) => void
   askAgent: () => void
 }) {
+  const [initialExtraction,setInitialExtraction]=useState<{ids:string[];label:string}|null>(null)
   const [view, setView] = useState('library'),
     [methodInfo, setMethodInfo] = useState<ProcessingMethod[]>([]),
     [methodError, setMethodError] = useState(''),
@@ -137,7 +139,7 @@ export function Documents({
       setBusy(false)
     }
   }
-  const filtered = docs.filter((d) => d.filename.toLowerCase().includes(filter.toLowerCase()))
+  const filtered = docs.filter((d) => (d.filename+' '+(d.classification?.label||'')).toLowerCase().includes(filter.toLowerCase()))
   const displayed = regions.filter(
     (r) => (!page || String(r.page_num) === page) && (!regionType || r.element_type === regionType),
   )
@@ -166,6 +168,7 @@ export function Documents({
         onChange={(v) => {
           if (!busy) {
             setView(v)
+            setInitialExtraction(null)
             closeUpload()
             setError('')
             setNotice('')
@@ -174,6 +177,7 @@ export function Documents({
         tabs={[
           { id: 'library', label: 'Library' },
           { id: 'volume', label: 'Volume inbox' },
+          { id: 'classify', label: 'Classify' },
           { id: 'extract', label: 'Extract data' },
           { id: 'methods', label: 'Processing methods' },
         ]}
@@ -190,9 +194,12 @@ export function Documents({
           <button onClick={() => setMethodRevision((v) => v + 1)}>Retry</button>
         </div>
       )}
-      {view === 'extract' ? (
+      {view === 'classify' ? (
+        <Classification docs={docs} health={health} inspect={inspect} refresh={refresh} extract={(ids,label)=>{setInitialExtraction({ids,label});setView('extract')}}/>
+      ) : view === 'extract' ? (
         <Extraction
           docs={docs}
+          initial={initialExtraction}
           health={health}
           inspect={inspect}
           navigate={navigate}
@@ -315,7 +322,7 @@ export function Documents({
               </h2>
               <FilterInput
                 label="Filter documents"
-                placeholder="Filter by name"
+                placeholder="Filter by name or type"
                 value={filter}
                 onChange={setFilter}
               />
@@ -348,6 +355,7 @@ export function Documents({
                   <thead>
                     <tr>
                       <th>Name</th>
+                      <th>Document type</th>
                       <th>Processing</th>
                       <th>Status</th>
                       <th>Pages</th>
@@ -364,6 +372,7 @@ export function Documents({
                             {d.filename}
                           </button>
                         </td>
+                        <td>{d.classification?.label?.replaceAll("_"," ")|| (d.classification?"Unknown":"—")}</td>
                         <td>
                           {methodInfo.find((p) => p.value === d.strategy)?.label || d.strategy}
                         </td>

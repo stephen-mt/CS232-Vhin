@@ -15,6 +15,7 @@ from .documents import uid, DocumentStore, ID
 from .processing import validate_method
 from .volume import VOLUME, export_document
 from .extraction import recover_runs, claim_run, process_run
+from . import classification
 
 UPLOADS=Path(os.getenv("VHIN_UPLOADS","/tmp/vhin-v3/uploads"))
 EVIDENCE=Path(os.getenv("VHIN_EVIDENCE","/tmp/vhin-v3/evidence"))
@@ -240,6 +241,7 @@ def main():
     store=DocumentStore(os.getenv("VHIN_DOCUMENT_DB","/tmp/vhin-v3/documents.db"))
     store.recover()  # Compose runs one worker.
     recover_runs(store)
+    classification.recover_runs(store)
     store.heartbeat()
     threading.Thread(target=heartbeat_loop,args=(store,threading.Event()),daemon=True).start()
     while True:
@@ -248,7 +250,10 @@ def main():
             run=claim_run(store)
             if run:
                 process_run(store,run)
-            else:time.sleep(2)
+            else:
+                run=classification.claim_run(store)
+                if run:classification.process_run(store,run)
+                else:time.sleep(2)
             continue
         ident=job["id"];out=Path("/tmp")/("vhin-"+ident+".json")
         try:

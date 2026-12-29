@@ -254,6 +254,25 @@ class Ontology:
                 for ref in refs:
                     self._link(ident,ref,"contains")
 
+    def attach_classifications(self, annotations, evidence_lookup):
+        """Add source-backed metadata to in-scope document assets, not ranking."""
+        for document_id, record in annotations.items():
+            node = self.nodes.get("document:"+document_id)
+            if not node or record["source_sha256"] != node["sha256"]:
+                continue
+            if record["status"] != "classified":
+                continue
+            try:
+                ev = evidence_lookup(record["source"]["evidence_id"])
+            except KeyError:
+                continue
+            if ev["document_id"] != document_id or ev["sha256"] != node["sha256"]:
+                continue
+            node["classification"] = {k: record[k] for k in ("label","taxonomy_name","model","run_id","source","label_description")}
+            node["description"] = f"Model-classified as {record['label']} ({record['taxonomy_name']}); inspect the supporting evidence."
+            node["aliases"] = [record["label"], record["label"].replace("_"," "),record["taxonomy_name"],record.get("label_description") or ""]
+            node["evidence_links"] = [evidence_reference(ev)]
+
     def attach_knowledge(self, records, evidence_lookup):
         """Expose only records whose exact references are available in this scope."""
         for record in records:
