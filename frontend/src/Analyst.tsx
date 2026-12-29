@@ -1,5 +1,5 @@
 import { Select } from './Select'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
   ArrowUpRight,
@@ -74,7 +74,23 @@ function Markdown({ text }: { text: string }) {
     </div>
   )
 }
-function ResultTable({ result }: { result: Row }) {
+const QUESTION_LIMIT = 9000
+function displayName(value: string) {
+  return value.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase())
+}
+function ResultTable({
+  result,
+  business = false,
+}: {
+  result: Row
+  business?: boolean
+}) {
+  const numeric = (result.columns || []).map((_: string, i: number) => {
+    const values = (result.rows || [])
+      .map((row: any[]) => row[i])
+      .filter((v: any) => v != null)
+    return values.length > 0 && values.every((v: any) => typeof v === 'number')
+  })
   return (
     <div
       className="table-scroll result-table"
@@ -84,20 +100,31 @@ function ResultTable({ result }: { result: Row }) {
       <table>
         <thead>
           <tr>
-            <th>#</th>
-            {result.columns?.map((c: string) => (
-              <th key={c}>{c}</th>
+            <th scope="col" className="row-number" aria-label="Row number">
+              #
+            </th>
+            {result.columns?.map((c: string, i: number) => (
+              <th
+                key={c}
+                scope="col"
+                className={numeric[i] ? 'numeric' : ''}
+                title={c}
+              >
+                {business ? displayName(c) : c}
+              </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {result.rows?.map((r: any[], i: number) => (
             <tr key={i}>
-              <td>{i + 1}</td>
+              <td className="row-number">{i + 1}</td>
               {r.map((v, j) => (
-                <td key={j}>
+                <td key={j} className={numeric[j] ? 'numeric' : ''}>
                   {v === null ? (
-                    <span className="muted">NULL</span>
+                    <span className="muted" title="Missing value">
+                      {business ? '—' : 'NULL'}
+                    </span>
                   ) : typeof v === 'number' ? (
                     v.toLocaleString(undefined, { maximumFractionDigits: 10 })
                   ) : (
@@ -109,7 +136,12 @@ function ResultTable({ result }: { result: Row }) {
           ))}
         </tbody>
       </table>
-      {!result.rows?.length && <Empty title="No matching rows" />}
+      {!result.rows?.length && (
+        <Empty
+          title="No matching rows"
+          description="Try a different filter or date range."
+        />
+      )}
     </div>
   )
 }
@@ -157,20 +189,31 @@ function Result({
           <CheckCircle2 className="ok-icon" size={15} />
           <strong>{business ? 'Results' : 'Query result'}</strong>
           <small>
-            {result.row_count?.toLocaleString()} rows
-            {!business && ' · ' + result.execution_ms + ' ms'}
+            {result.row_count?.toLocaleString()}{' '}
+            {result.row_count === 1 ? 'row' : 'rows'}
+            {!business &&
+              typeof result.execution_ms === 'number' &&
+              ' · ' +
+                (result.execution_ms >= 1000
+                  ? (result.execution_ms / 1000).toFixed(1) + ' s'
+                  : result.execution_ms + ' ms')}
           </small>
-          {result.truncated && <Badge status="truncated" />}
         </div>
         <a
-          className="iconbtn"
+          className="result-download"
           title="Download CSV"
           aria-label="Download CSV"
           href={'/api/sessions/' + sid + '/results/' + result.id + '/csv'}
         >
-          <Download size={16} />
+          <Download size={15} /> <span>CSV</span>
         </a>
       </div>
+      {result.truncated && (
+        <div className="result-limit" role="status">
+          Results are limited to the returned rows. Narrow your query to see
+          more.
+        </div>
+      )}
       {!total && (
         <Tabs
           items={[
@@ -212,11 +255,11 @@ function Result({
           )}
           <details>
             <summary>View data</summary>
-            <ResultTable result={result} />
+            <ResultTable result={result} business={business} />
           </details>
         </div>
       ) : currentTab === 'table' ? (
-        <ResultTable result={result} />
+        <ResultTable result={result} business={business} />
       ) : currentTab === 'sql' ? (
         <div>
           <pre className="sql-code">{result.sql}</pre>
@@ -310,7 +353,7 @@ function Result({
                 </Select>
               </label>
               <button className="primary" disabled={a.busy || !x || !y}>
-                Build chart
+                {a.busy ? 'Updating…' : 'Apply'}
               </button>
             </form>
           )}
@@ -319,8 +362,8 @@ function Result({
             <Chart spec={spec} />
           ) : (
             <Empty
-              title="Choose chart fields"
-              description="Select a dimension and a numerical measure."
+              title="Create a chart"
+              description="Choose the chart type and fields, then select Apply."
             />
           )}
         </div>
@@ -430,6 +473,7 @@ export function Analyst({
     [detail, setDetail] = useState<Detail | null>(null),
     [feedbacks, setFeedbacks] = useState<Record<string, string>>({}),
     [toast, setToast] = useState(''),
+    [composerFocus, setComposerFocus] = useState(false),
     [querySession, setQuerySession] = useState(() =>
       getQuerySession(profile?.id || ''),
     )
@@ -473,15 +517,28 @@ export function Analyst({
       return () => clearTimeout(t)
     }
   }, [toast])
+  useLayoutEffect(() => {
+    const el = input.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = Math.min(el.scrollHeight, 160) + 'px'
+  }, [question, pending, page, loading, session?.id])
   async function submit(text = question) {
     const q = text.trim()
-    if (!q || !health.providers?.chat || !profile || busy.current || loading)
+    if (
+      !q ||
+      q.length > QUESTION_LIMIT ||
+      !health.providers?.chat ||
+      !profile ||
+      busy.current ||
+      loading
+    )
       return
     busy.current = true
     setChatBusy(true)
     setQuestion('')
     setPending(q)
-    setStage('Preparing analysis…')
+    setStage('Reading your question…')
     setError('')
     const ctrl = new AbortController()
     controller.current = ctrl
@@ -496,9 +553,12 @@ export function Analyst({
         '/sessions/' + sid + '/messages',
         q,
         (type, d) => {
-          if (type === 'tool') setStage('Checking data and knowledge…')
+          if (type === 'tool') setStage('Looking up data and sources…')
           if (type === 'result') setStage('Preparing results…')
-          if (type === 'error') setError(d.error || 'Analysis failed')
+          if (type === 'error') {
+            setError(d.error || 'Could not answer this question.')
+            setQuestion(q)
+          }
         },
         ctrl.signal,
       )
@@ -508,7 +568,7 @@ export function Analyst({
           'Stopped waiting for the answer. Reopen the conversation to check its status.',
         )
       } else setError(e.message)
-      setQuestion(q)
+      if (e.name !== 'AbortError') setQuestion(q)
     } finally {
       if (sid) {
         try {
@@ -555,8 +615,8 @@ export function Analyst({
   if (!profile)
     return (
       <Empty
-        title="No data space configured"
-        description="Set up a data space in Studio to start answering questions."
+        title="No data spaces yet"
+        description="Create a data space in Studio to ask questions about your data."
       >
         <button className="primary" onClick={onAgents}>
           Open Studio
@@ -576,10 +636,12 @@ export function Analyst({
         <ErrorMessage message={error} />
         {!health.providers?.chat && (
           <div className="notice">
-            Answers are temporarily unavailable.{' '}
+            {business
+              ? 'Answers are unavailable right now.'
+              : 'Answers are unavailable. Check the chat model configuration.'}{' '}
             {(!business || profile.tools.includes('execute_metric')) && (
               <button className="text-button" onClick={onExplore}>
-                {business ? 'Browse metrics' : 'Explore data manually'}
+                {business ? 'Browse metrics' : 'Open data explorer'}
               </button>
             )}
           </div>
@@ -603,10 +665,17 @@ export function Analyst({
             onChange={(e) => setQuestion(e.target.value)}
             placeholder={
               isWelcome
-                ? 'Ask about your business…'
+                ? 'Ask a question about ' +
+                  profile.name.replace(/ analyst$/i, '') +
+                  '…'
                 : 'Ask a follow-up question…'
             }
-            disabled={!health.providers?.chat}
+            maxLength={QUESTION_LIMIT}
+            rows={isWelcome ? 2 : 1}
+            aria-describedby="composer-hint"
+            disabled={!health.providers?.chat || !!pending || loading}
+            onFocus={() => setComposerFocus(true)}
+            onBlur={() => setComposerFocus(false)}
             onKeyDown={(e) => {
               if (
                 e.key === 'Enter' &&
@@ -618,26 +687,39 @@ export function Analyst({
               }
             }}
           />
-          {pending ? (
-            <button
-              type="button"
-              className="primary send"
-              title="Stop waiting"
-              aria-label="Stop waiting"
-              onClick={() => controller.current?.abort()}
-            >
-              <Square size={17} />
-            </button>
-          ) : (
-            <button
-              className="primary send"
-              title="Send"
-              aria-label="Send"
-              disabled={!question.trim() || loading || !health.providers?.chat}
-            >
-              <ArrowUp size={19} />
-            </button>
-          )}
+          <div className="composer-toolbar">
+            <small id="composer-hint" className="composer-hint">
+              {pending
+                ? 'Working on your question'
+                : question.length >= 8500
+                  ? question.length.toLocaleString() + ' / 9,000 characters'
+                  : composerFocus
+                    ? 'Enter to send · Shift + Enter for a new line'
+                    : 'Answers may be inaccurate. Review important results.'}
+            </small>
+            {pending ? (
+              <button
+                type="button"
+                className="primary send"
+                title="Stop waiting"
+                aria-label="Stop waiting"
+                onClick={() => controller.current?.abort()}
+              >
+                <Square size={17} />
+              </button>
+            ) : (
+              <button
+                className="primary send"
+                title="Send question (Enter)"
+                aria-label="Send question"
+                disabled={
+                  !question.trim() || loading || !health.providers?.chat
+                }
+              >
+                <ArrowUp size={19} />
+              </button>
+            )}
+          </div>
         </form>
       </div>
     </div>
@@ -652,7 +734,7 @@ export function Analyst({
           <header className="chat-header">
             <div className="conversation-heading">
               <Network size={18} />
-              <h1>
+              <h1 title={session?.title || 'New question'}>
                 {session?.title && session?.title !== 'New conversation'
                   ? session.title
                   : 'New question'}
@@ -700,9 +782,9 @@ export function Analyst({
                 {composer}
                 {starterQuestions.length > 0 && (
                   <div className="starter-section">
-                    <h2>Try asking</h2>
+                    <h2>Suggested questions</h2>
                     <div className="suggestions">
-                      {starterQuestions.map((q, i) => (
+                      {starterQuestions.map((q) => (
                         <button
                           key={q}
                           disabled={!health.providers?.chat}
@@ -794,8 +876,8 @@ export function Analyst({
                           !t.knowledge?.length &&
                           !t.evidence_ids?.length)) && (
                         <small>
-                          This answer has no verified data or sources. Check
-                          before relying on it.
+                          No verified sources or data results. Review this
+                          answer before relying on it.
                         </small>
                       )}
                       {t.answer && (
@@ -822,6 +904,7 @@ export function Analyst({
                             }
                             title="Helpful"
                             aria-label="Helpful"
+                            aria-pressed={feedbacks[t.id] === 'up'}
                             onClick={() => vote(t, 'up')}
                           >
                             <ThumbsUp size={15} />
@@ -833,6 +916,7 @@ export function Analyst({
                             }
                             title="Not helpful"
                             aria-label="Not helpful"
+                            aria-pressed={feedbacks[t.id] === 'down'}
                             onClick={() => vote(t, 'down')}
                           >
                             <ThumbsDown size={15} />
@@ -943,7 +1027,13 @@ function EvidenceSource({ id, onOpen }: { id: string; onOpen: () => void }) {
       <FileText size={18} />
       <span>
         <strong>{info?.filename || 'Document evidence'}</strong>
-        <small>{info ? 'Page ' + info.page_num : 'View document'}</small>
+        <small>
+          {info
+            ? 'Page ' +
+              info.page_num +
+              (info.element_type ? ' · ' + displayName(info.element_type) : '')
+            : 'Open source'}
+        </small>
       </span>
       <ChevronRight size={16} />
     </button>
@@ -1040,6 +1130,9 @@ function DetailPanel({
         )}
       {detail.kind === 'sources' ? (
         <div className="source-list">
+          <p className="muted source-intro">
+            Definitions and document evidence used in this answer.
+          </p>
           {detail.turn?.knowledge?.map((i: Row) => (
             <button
               className="source-row"
@@ -1106,7 +1199,7 @@ function DetailPanel({
                 rows={5}
                 value={correction}
                 onChange={(e) => setCorrection(e.target.value)}
-                placeholder="Describe the correct business definition or rule"
+                placeholder="What should the answer say instead?"
               />
             </label>
           )}
@@ -1303,7 +1396,7 @@ function Explorer({
         title={business ? 'Business metrics' : 'Data explorer'}
         description={
           business
-            ? 'Choose a measure and how you want to break it down.'
+            ? 'View a business metric as a total or compare groups.'
             : profile.name.replace(/ analyst$/i, '') +
               ' · ' +
               tables.length +
@@ -1358,7 +1451,7 @@ function Explorer({
             <SearchBox
               value={search}
               onChange={setSearch}
-              placeholder="Find a table"
+              placeholder="Search tables"
             />
             {tables
               .filter(([name]) =>
@@ -1379,7 +1472,18 @@ function Explorer({
                   </span>
                 </button>
               ))}
-            {!tables.length && <Empty title="No scoped tables" />}
+            {!tables.length ? (
+              <Empty title="No tables in this data space" />
+            ) : (
+              !tables.some(([name]) =>
+                name.toLowerCase().includes(search.toLowerCase()),
+              ) && (
+                <Empty
+                  title="No matching tables"
+                  description="Try another table name."
+                />
+              )
+            )}
           </section>
           <section className="panel catalog-detail">
             {selected ? (
@@ -1460,7 +1564,7 @@ function Explorer({
                 </h2>
                 <p className="muted">
                   {tab === 'sql'
-                    ? 'Read-only access to the scoped data snapshot.'
+                    ? 'Run a read-only query on the available tables.'
                     : business
                       ? 'View a total or compare a breakdown.'
                       : 'Use a certified business definition.'}
@@ -1483,10 +1587,31 @@ function Explorer({
                     setSql(e.target.value)
                     setResult(null)
                   }}
-                  placeholder="SELECT …"
+                  placeholder={
+                    selected
+                      ? 'SELECT * FROM "' +
+                        selected[0].replaceAll('"', '""') +
+                        '" LIMIT 100;'
+                      : 'Enter a SELECT statement'
+                  }
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      (e.ctrlKey || e.metaKey) &&
+                      !e.nativeEvent.isComposing &&
+                      !a.busy &&
+                      sql.trim()
+                    ) {
+                      e.preventDefault()
+                      execute()
+                    }
+                  }}
                   spellCheck={false}
                 />
                 <div className="query-actions">
+                  <small className="sql-shortcut">
+                    Ctrl / ⌘ + Enter to run
+                  </small>
                   <button
                     className="primary"
                     onClick={execute}
@@ -1509,7 +1634,7 @@ function Explorer({
                       <SearchBox
                         value={search}
                         onChange={setSearch}
-                        placeholder="Find a metric"
+                        placeholder="Search metrics"
                       />
                     )}
                     <div
@@ -1548,7 +1673,7 @@ function Explorer({
                               <strong>{v.name}</strong>
                               <small>
                                 {v.available === false
-                                  ? 'Currently unavailable'
+                                  ? v.reason || 'Unavailable in this data space'
                                   : v.description}
                               </small>
                             </span>
@@ -1558,6 +1683,17 @@ function Explorer({
                           </button>
                         ))}
                     </div>
+                    {search &&
+                      !metrics.some((v) =>
+                        (v.name + ' ' + v.description)
+                          .toLowerCase()
+                          .includes(search.toLowerCase()),
+                      ) && (
+                        <Empty
+                          title="No matching metrics"
+                          description="Try a different metric name."
+                        />
+                      )}
                     {m && (
                       <div className="metric-breakdown">
                         <div>
@@ -1611,6 +1747,7 @@ function Explorer({
                         disabled={a.busy}
                         placeholder="Choose a metric"
                         menuLabel="Available metrics"
+                        searchPlaceholder="Search metrics"
                         searchable
                         onChange={(e) => {
                           setMetric(e.target.value)
@@ -1737,17 +1874,21 @@ function Explorer({
                   aria-label="Previous results"
                   searchable
                   menuLabel="Query history"
+                  searchPlaceholder="Search previous results"
                   value={result?.id || ''}
                   disabled={a.busy}
-                  placeholder="Select result"
+                  placeholder="Choose a previous result"
                   onChange={(e) => {
                     const id = e.target.value
-                    if (id)
-                      a.run(async () =>
-                        setResult(
-                          await api('/sessions/' + sid + '/results/' + id),
-                        ),
-                      )
+                    if (id) {
+                      a.run(async () => {
+                        const previous = await api(
+                          '/sessions/' + sid + '/results/' + id,
+                        )
+                        setMetricChart(undefined)
+                        setResult(previous)
+                      })
+                    }
                   }}
                   options={history.map((r) => ({
                     value: r.id,
@@ -1788,14 +1929,12 @@ function Explorer({
             <div className="panel">
               <Empty
                 title={
-                  business
-                    ? 'Choose a metric to see results'
-                    : 'Query results will appear here'
+                  business ? 'No results yet' : 'Query results will appear here'
                 }
                 description={
                   business
-                    ? undefined
-                    : 'Run a metric or SQL statement to explore the data.'
+                    ? 'Select a metric and choose Show results.'
+                    : 'Run a query to see the results here.'
                 }
               />
             </div>

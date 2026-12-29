@@ -270,3 +270,51 @@
   text-align: center;
   font-size: 13px;
 }
+
+/* Keep a stable checkmark column for both short and searchable menus. */
+.picker-trigger {
+  line-height: 1.4;
+}
+.picker-chevron {
+  flex: none;
+}
+.picker-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.picker-option {
+  line-height: 1.4;
+}
+.picker-option-copy small {
+  color: #62747d;
+  font-size: 12px;
+}
+.picker-option[data-state='checked'],
+.picker-search-menu .picker-option[data-current] {
+  background: #edf4f5;
+}
+.picker-option[data-highlighted],
+.picker-search-menu .picker-option[data-selected='true'] {
+  background: #e3edef;
+}
+.picker-option[data-state='checked'][data-highlighted],
+.picker-search-menu .picker-option[data-current][data-selected='true'] {
+  background: #dbe9ec;
+}
+.picker-search .iconbtn {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+}
+.picker-search input {
+  min-width: 0;
+  font-size: 13px;
+}
+.picker-search-menu .picker-option:not([data-current]) {
+  padding-right: 35px;
+}
+.picker-search-menu .picker-option[data-current] {
+  padding-right: 9px;
+}

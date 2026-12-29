@@ -79,6 +79,7 @@ export function SearchBox({
     <div className="search-box">
       <Search size={16} />
       <input
+        type="search"
         aria-label={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -86,6 +87,7 @@ export function SearchBox({
       />
       {value && (
         <button
+          type="button"
           className="iconbtn"
           aria-label="Clear search"
           onClick={() => onChange('')}
@@ -126,7 +128,7 @@ export function Tabs({
 }
 export function Spinner({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div className="loading">
+    <div className="loading" role="status">
       <LoaderCircle size={16} className="spin" />
       {label}
     </div>

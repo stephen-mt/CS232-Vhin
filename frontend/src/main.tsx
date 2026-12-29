@@ -51,9 +51,12 @@ function App() {
     [sessionError, setSessionError] = useState(''),
     [historySearch, setHistorySearch] = useState(''),
     [chatReset, setChatReset] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
   const consumer = role !== 'studio'
   const epoch = useRef(0)
   async function refresh() {
+    setRefreshing(true)
     try {
       const [h, p, m, d] = await Promise.all([
         api('/health'),
@@ -75,6 +78,7 @@ function App() {
       setError(e.message)
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }
   useEffect(() => {
@@ -94,7 +98,11 @@ function App() {
     setSessionId('')
     setSessionError('')
     setHistorySearch('')
-    if (!consumer || !profileId) return
+    if (!consumer || !profileId) {
+      setHistoryLoading(false)
+      return
+    }
+    setHistoryLoading(true)
     api<Row[]>('/sessions?profile_id=' + encodeURIComponent(profileId))
       .then((list) => {
         if (epoch.current === generation)
@@ -103,6 +111,9 @@ function App() {
       .catch((e) => {
         if (epoch.current === generation) setSessionError(e.message)
       })
+      .finally(() => {
+        if (epoch.current === generation) setHistoryLoading(false)
+      })
   }, [consumer, profileId])
   async function refreshSessions() {
     const generation = epoch.current
@@ -110,8 +121,10 @@ function App() {
       const list = await api<Row[]>(
         '/sessions?profile_id=' + encodeURIComponent(profileId),
       )
-      if (generation === epoch.current)
+      if (generation === epoch.current) {
         setSessions(list.filter((s) => s.id !== getQuerySession(profileId)))
+        setSessionError('')
+      }
     } catch (e: any) {
       if (epoch.current === generation) setSessionError(e.message)
     }
@@ -237,14 +250,31 @@ function App() {
                 <Search size={14} />
                 <input
                   aria-label="Search conversations"
-                  placeholder="Find a conversation"
+                  placeholder="Search conversations"
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
                 />
+                {historySearch && (
+                  <button
+                    type="button"
+                    className="iconbtn"
+                    aria-label="Clear conversation search"
+                    onClick={() => setHistorySearch('')}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
             )}
             <div className="session-list">
-              {sessionError && <small>{sessionError}</small>}
+              {sessionError && (
+                <div className="history-error">
+                  <small>Could not load conversations.</small>
+                  <button className="text-button" onClick={refreshSessions}>
+                    Retry
+                  </button>
+                </div>
+              )}
               {visibleSessions.map((s) => (
                 <button
                   key={s.id}
@@ -252,7 +282,12 @@ function App() {
                     sessionId === s.id && page === 'Workspace' ? 'active' : ''
                   }
                   disabled={chatBusy}
-                  title={s.title}
+                  title={s.title || 'New conversation'}
+                  aria-current={
+                    sessionId === s.id && page === 'Workspace'
+                      ? 'page'
+                      : undefined
+                  }
                   onClick={() => {
                     setSessionId(s.id)
                     navigate('Workspace')
@@ -264,7 +299,11 @@ function App() {
               ))}
               {!visibleSessions.length && !sessionError && (
                 <small className="history-empty">
-                  {historySearch ? 'No matches' : 'No conversations yet'}
+                  {historyLoading
+                    ? 'Loading conversations…'
+                    : historySearch
+                      ? 'No matching conversations'
+                      : 'Your questions will appear here.'}
                 </small>
               )}
             </div>
@@ -286,8 +325,9 @@ function App() {
             aria-label="Refresh services"
             title="Refresh services"
             onClick={refresh}
+            disabled={refreshing}
           >
-            <RefreshCw size={14} />
+            <RefreshCw size={14} className={refreshing ? 'spin' : ''} />
           </button>
         </div>
       </aside>
@@ -310,6 +350,8 @@ function App() {
               <span>Data space</span>
               <Select
                 aria-label="Data space"
+                searchPlaceholder="Search data spaces"
+                searchable={profiles.length > 6}
                 disabled={chatBusy}
                 value={profileId}
                 menuLabel="Choose data space"

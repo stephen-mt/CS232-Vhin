@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { Database, FileText } from 'lucide-react'
 import { api } from './api'
-import { Badge, type Row } from './ui'
+import { Badge, ErrorMessage, Spinner, type Row } from './ui'
 
 const LazyChart = lazy(() =>
   import('./charts').then((m) => ({ default: m.Chart })),
@@ -40,11 +40,16 @@ export function Graph(props: { graph: Row; select: (id: string) => void }) {
 
 export function Evidence({ id }: { id: string }) {
   const [e, setE] = useState<Row | null>(null),
-    [err, setErr] = useState('')
+    [err, setErr] = useState(''),
+    [attempt, setAttempt] = useState(0),
+    [pageFailed, setPageFailed] = useState(false),
+    [cropFailed, setCropFailed] = useState(false)
   useEffect(() => {
     let active = true
     setE(null)
     setErr('')
+    setPageFailed(false)
+    setCropFailed(false)
     api('/evidence/' + id)
       .then((value) => {
         if (active) setE(value)
@@ -55,42 +60,81 @@ export function Evidence({ id }: { id: string }) {
     return () => {
       active = false
     }
-  }, [id])
-  if (err) return <div className="error">{err}</div>
-  if (!e) return <div className="muted">Loading evidence…</div>
+  }, [id, attempt])
+  if (err)
+    return (
+      <div className="evidence-error">
+        <ErrorMessage message={err} />
+        <button onClick={() => setAttempt((n) => n + 1)}>
+          Retry loading source
+        </button>
+      </div>
+    )
+  if (!e) return <Spinner label="Loading source…" />
   const [x0, y0, x1, y1] = e.bbox || [0, 0, 0, 0]
   return (
     <div className="evidence">
-      <div className="eyebrow">
-        {e.filename} · Page {e.page_num}
+      <div className="evidence-title">
+        <FileText size={17} />
+        <div>
+          <strong>{e.filename}</strong>
+          <small>
+            Page {e.page_num} ·{' '}
+            {String(e.element_type || 'Evidence').replaceAll('_', ' ')}
+          </small>
+        </div>
       </div>
-      <div className="pageimg">
-        <img
-          src={'/api/evidence/' + id + '/image/page'}
-          alt={'Source page ' + e.page_num}
-        />
-        <div
-          className="bounding"
-          style={{
-            left: x0 * 100 + '%',
-            top: y0 * 100 + '%',
-            width: (x1 - x0) * 100 + '%',
-            height: (y1 - y0) * 100 + '%',
-          }}
-        />
-      </div>
-      {e.crop_image_path && (
-        <img
-          className="crop"
-          src={'/api/evidence/' + id + '/image/crop'}
-          alt="Extracted evidence crop"
-        />
+      {pageFailed ? (
+        <div className="notice">
+          The page preview could not load. Extracted evidence is shown below
+          when available.
+        </div>
+      ) : (
+        <>
+          <div className="pageimg">
+            <img
+              src={'/api/evidence/' + id + '/image/page'}
+              alt={'Source page ' + e.page_num}
+              onError={() => setPageFailed(true)}
+            />
+            <div
+              className="bounding"
+              style={{
+                left: x0 * 100 + '%',
+                top: y0 * 100 + '%',
+                width: (x1 - x0) * 100 + '%',
+                height: (y1 - y0) * 100 + '%',
+              }}
+            />
+          </div>
+          <small className="evidence-caption">
+            Highlighted area: cited evidence
+          </small>
+        </>
       )}
-      <small>
-        {e.element_type} ·{' '}
-        {e.vision_enriched ? 'Vision enriched' : 'Original extraction'}
-      </small>
-      <pre>{e.table_markdown || e.summary || e.raw_text}</pre>
+      {e.crop_image_path && !cropFailed && (
+        <>
+          <small className="evidence-caption">Evidence detail</small>
+          <img
+            className="crop"
+            src={'/api/evidence/' + id + '/image/crop'}
+            alt="Extracted evidence crop"
+            onError={() => setCropFailed(true)}
+          />
+        </>
+      )}
+      {(e.table_markdown || e.summary || e.raw_text) && (
+        <div className="evidence-extract">
+          <strong>
+            {e.table_markdown
+              ? 'Extracted table'
+              : e.vision_enriched && e.summary
+                ? 'Visual description'
+                : 'Extracted text'}
+          </strong>
+          <pre>{e.table_markdown || e.summary || e.raw_text}</pre>
+        </div>
+      )}
     </div>
   )
 }

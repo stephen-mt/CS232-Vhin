@@ -111,7 +111,7 @@ export function Admin({
               <SearchBox
                 value={search}
                 onChange={setSearch}
-                placeholder="Find a data space"
+                placeholder="Search data spaces"
               />
             </div>
             {profiles.filter((p) =>
@@ -143,8 +143,16 @@ export function Admin({
               </div>
             ) : (
               <Empty
-                title="No matching data spaces"
-                description="Create a profile or change your search."
+                title={
+                  profiles.length
+                    ? 'No matching data spaces'
+                    : 'No data spaces yet'
+                }
+                description={
+                  profiles.length
+                    ? 'Try another name.'
+                    : 'Create a data space to connect data with business knowledge.'
+                }
               />
             )}
           </section>
@@ -456,6 +464,7 @@ function AgentDialog({
             <input
               required
               value={d.name}
+              placeholder="e.g. Sales analytics"
               onChange={(e) => update('name', e.target.value)}
             />
           </label>
@@ -465,7 +474,7 @@ function AgentDialog({
               required
               value={d.id}
               onChange={(e) => update('id', e.target.value)}
-              placeholder="e.g. finance-analyst"
+              placeholder="e.g. sales-analytics"
             />
             {existingIds.includes(d.id) && (
               <small>This ID already exists. Choose a different ID.</small>
@@ -478,7 +487,7 @@ function AgentDialog({
             rows={4}
             value={d.instructions}
             onChange={(e) => update('instructions', e.target.value)}
-            placeholder="Describe the agent’s responsibility and business context."
+            placeholder="e.g. Answer questions about sales, using net revenue as the default revenue metric."
           />
         </label>
         <fieldset>

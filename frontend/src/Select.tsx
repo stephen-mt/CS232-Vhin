@@ -2,7 +2,7 @@ import { Children, isValidElement, useState, type ReactNode } from 'react'
 import * as Primitive from '@radix-ui/react-select'
 import * as Popover from '@radix-ui/react-popover'
 import { Command } from 'cmdk'
-import { Check, ChevronDown, ChevronUp, Search } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 
 export type SelectOption = {
   value: string
@@ -26,6 +26,7 @@ type Props = {
   className?: string
   rich?: boolean
   searchable?: boolean
+  searchPlaceholder?: string
 }
 
 // Accept simple <option> children for filters; richer pickers use metadata.
@@ -78,6 +79,7 @@ export function Select({
   className = '',
   rich = false,
   searchable = false,
+  searchPlaceholder,
   'aria-label': ariaLabel,
   'aria-labelledby': labelledBy,
 }: Props) {
@@ -92,6 +94,14 @@ export function Select({
         disabled={disabled}
         placeholder={placeholder}
         menuLabel={menuLabel}
+        searchPlaceholder={
+          searchPlaceholder ||
+          (ariaLabel
+            ? 'Search ' +
+              ariaLabel.toLowerCase().replace(/^select |^filter /, '') +
+              ' options'
+            : 'Search options')
+        }
         className={className}
         rich={rich}
         ariaLabel={ariaLabel}
@@ -190,6 +200,7 @@ function SearchableSelect({
   disabled,
   placeholder,
   menuLabel,
+  searchPlaceholder,
   className,
   rich,
   ariaLabel,
@@ -202,6 +213,7 @@ function SearchableSelect({
   disabled?: boolean
   placeholder: string
   menuLabel?: string
+  searchPlaceholder: string
   className: string
   rich: boolean
   ariaLabel?: string
@@ -209,8 +221,16 @@ function SearchableSelect({
   choose: (value: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
   return (
-    <Popover.Root open={open} onOpenChange={setOpen} modal>
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setQuery('')
+      }}
+      modal
+    >
       <Popover.Trigger asChild>
         <button
           type="button"
@@ -261,13 +281,25 @@ function SearchableSelect({
             <div className="picker-search">
               <Search size={16} />
               <Command.Input
-                aria-label="Find options"
-                placeholder="Find an option…"
+                aria-label={searchPlaceholder}
+                placeholder={searchPlaceholder + '…'}
+                value={query}
+                onValueChange={setQuery}
               />
+              {query && (
+                <button
+                  type="button"
+                  className="iconbtn"
+                  aria-label="Clear option search"
+                  onClick={() => setQuery('')}
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
             <Command.List className="picker-options">
               <Command.Empty className="picker-empty">
-                No matching options.
+                No matches. Try a different search.
               </Command.Empty>
               {items.map((item) => (
                 <Command.Item
@@ -281,6 +313,7 @@ function SearchableSelect({
                   onSelect={() => {
                     choose(item.value)
                     setOpen(false)
+                    setQuery('')
                   }}
                 >
                   {item.icon && (

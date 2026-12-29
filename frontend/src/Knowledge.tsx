@@ -184,14 +184,14 @@ export function Knowledge({
           <RefreshCw size={17} />
         </button>
         <button onClick={() => setShowDomain(true)}>
-          <Plus size={15} /> Domain
+          <Plus size={15} /> Create domain
         </button>
         <button
           className="primary"
           disabled={!domains.length}
           onClick={() => newDraft()}
         >
-          <Plus size={16} /> Page
+          <Plus size={16} /> Create page
         </button>
       </Heading>
       <Tabs
@@ -308,7 +308,7 @@ export function Knowledge({
                 <SearchBox
                   value={search}
                   onChange={setSearch}
-                  placeholder="Find knowledge"
+                  placeholder="Search knowledge"
                 />
                 {tab !== 'review' && (
                   <Select
@@ -502,6 +502,7 @@ function DraftDialog({
           <input
             required
             value={d.title}
+            placeholder="e.g. Net revenue"
             onChange={(e) => edit('title', e.target.value)}
           />
         </label>
@@ -536,6 +537,7 @@ function DraftDialog({
             required
             rows={6}
             value={d.body}
+            placeholder="Describe the business meaning, calculation and any exceptions."
             onChange={(e) => edit('body', e.target.value)}
           />
         </label>
@@ -543,6 +545,7 @@ function DraftDialog({
           Linked datasets (comma separated)
           <input
             value={d.assets}
+            placeholder="e.g. orders, customers"
             onChange={(e) => edit('assets', e.target.value)}
           />
         </label>
@@ -550,6 +553,7 @@ function DraftDialog({
           Synonyms (optional)
           <input
             value={d.synonyms}
+            placeholder="e.g. net sales, revenue after refunds"
             onChange={(e) => edit('synonyms', e.target.value)}
           />
         </label>
@@ -1034,7 +1038,7 @@ export function Documents({ domains }: { domains: Row[] }) {
             <SearchBox
               value={search}
               onChange={setSearch}
-              placeholder="Find a document"
+              placeholder="Search documents"
             />
             <Select
               aria-label="Document domain"
@@ -1054,8 +1058,12 @@ export function Documents({ domains }: { domains: Row[] }) {
           <Spinner />
         ) : !visible.length ? (
           <Empty
-            title="No documents"
-            description="Upload a PDF or image to extract text, tables and visual evidence."
+            title={docs.length ? 'No matching documents' : 'No documents yet'}
+            description={
+              docs.length
+                ? 'Try a different search or domain.'
+                : 'Upload a PDF or image to extract text, tables and visual evidence.'
+            }
           >
             {!docs.length && (
               <button
@@ -1085,7 +1093,11 @@ export function Documents({ domains }: { domains: Row[] }) {
                     <progress max={100} value={d.progress} />
                   )}
                 </div>
-                <Badge status={d.processing?.quality === "partial" ? "partial" : d.status} />
+                <Badge
+                  status={
+                    d.processing?.quality === 'partial' ? 'partial' : d.status
+                  }
+                />
                 <ChevronRight size={16} />
               </button>
             ))}
@@ -1181,6 +1193,14 @@ function UploadDialog({
           <Upload size={25} />
           <strong>{file?.name || 'Choose a PDF or image'}</strong>
           <small>PDF, PNG, JPG, JPEG</small>
+          {file && (
+            <small>
+              {file.size < 1024 * 1024
+                ? Math.max(1, Math.round(file.size / 1024)) + ' KB'
+                : (file.size / (1024 * 1024)).toFixed(1) + ' MB'}{' '}
+              · Choose another file to replace it
+            </small>
+          )}
           <input
             type="file"
             accept=".pdf,.png,.jpg,.jpeg"
@@ -1221,7 +1241,11 @@ function DocumentDetail({
       ) : (
         <>
           <div className="row wrap">
-            <Badge status={doc.processing?.quality === "partial" ? "partial" : doc.status} />
+            <Badge
+              status={
+                doc.processing?.quality === 'partial' ? 'partial' : doc.status
+              }
+            />
             <small>
               {doc.pages || 0} pages · {doc.stage}
             </small>
@@ -1230,14 +1254,33 @@ function DocumentDetail({
             <progress max={100} value={doc.progress} />
           )}
           <ErrorMessage message={doc.error || ''} />
-          {doc.processing && <p className="notice">
-            {doc.processing.quality === 'partial' ? 'Partial extraction. ' : ''}
-            {doc.processing.elements} elements · {doc.processing.pages_with_evidence ?? '?'} pages with evidence.
-            {doc.processing.vision_enabled && ' Vision: ' + doc.processing.vision_enriched + '/' + doc.processing.visual_elements + ' enriched.'}
-            {doc.processing.held_previous_version && ' Previous complete version remains active.'}
-            {Object.entries(doc.processing.skipped || {}).map(([reason,n]) => ' ' + reason.replaceAll('_',' ') + ': ' + n).join('')}
-          </p>}
-          {doc.status === 'ready' && !doc.processing && <small>Extraction quality was not recorded for this earlier upload.</small>}
+          {doc.processing && (
+            <p className="notice">
+              {doc.processing.quality === 'partial'
+                ? 'Partial extraction. '
+                : ''}
+              {doc.processing.elements} elements ·{' '}
+              {doc.processing.pages_with_evidence ?? '?'} pages with evidence.
+              {doc.processing.vision_enabled &&
+                ' Vision: ' +
+                  doc.processing.vision_enriched +
+                  '/' +
+                  doc.processing.visual_elements +
+                  ' enriched.'}
+              {doc.processing.held_previous_version &&
+                ' Previous complete version remains active.'}
+              {Object.entries(doc.processing.skipped || {})
+                .map(
+                  ([reason, n]) => ' ' + reason.replaceAll('_', ' ') + ': ' + n,
+                )
+                .join('')}
+            </p>
+          )}
+          {doc.status === 'ready' && !doc.processing && (
+            <small>
+              Extraction quality was not recorded for this earlier upload.
+            </small>
+          )}
           {doc.status === 'failed' && (
             <button
               onClick={() =>
