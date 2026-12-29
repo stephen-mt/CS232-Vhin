@@ -1,11 +1,12 @@
 import {useEffect,useRef,useState} from 'react'
-import {ArrowRight,BookOpen,Database,FileText,Sigma,Network,RefreshCw,ChevronLeft,ChevronRight} from 'lucide-react'
+import {ArrowRight,BookOpen,Database,FileText,Sigma,Network,RefreshCw,ChevronLeft,ChevronRight,FolderTree,NotebookPen,Plus,Trash2,Pencil} from 'lucide-react'
 import {api} from './api'
 import {Select} from './Select'
+import {KnowledgeEditor} from './Knowledge'
 import {Empty,ErrorMessage,Heading,Spinner,FilterInput,Tabs,fmt,type Row} from './ui'
 
-const icons={dataset:Database,metric:Sigma,concept:BookOpen,document:FileText}
-const kinds=[{value:'dataset',label:'Datasets'},{value:'metric',label:'Metrics'},{value:'concept',label:'Concepts'},{value:'document',label:'Documents'}]
+const icons={domain:FolderTree,dataset:Database,metric:Sigma,concept:BookOpen,document:FileText,knowledge:NotebookPen}
+const kinds=[{value:'domain',label:'Domains'},{value:'dataset',label:'Datasets'},{value:'metric',label:'Metrics'},{value:'concept',label:'Concepts'},{value:'document',label:'Documents'},{value:'knowledge',label:'Knowledge'}]
 function AssetIcon({kind,size=17}:{kind:string;size?:number}){const Icon=icons[kind as keyof typeof icons]||BookOpen;return <Icon size={size}/>}
 
 function Columns({asset}:{asset:Row}){
@@ -38,6 +39,7 @@ export function AssetDetail({asset,choose,inspect,full=false}:{asset:Row;choose?
    {asset.kind==='dataset'&&<section><h3>Data grain</h3><p>{asset.grain||'No grain definition declared for this snapshot.'}</p>{asset.key?.length>0&&<div><small>Declared key</small><p className="mono">{asset.key.join(', ')}</p><small>{asset.key_check?.replaceAll('_',' ')}</small></div>}</section>}
    {m&&<section><h3>Metric definition</h3><p>Base table: <strong>{m.base_table}</strong></p><pre className="sql">{m.sql_expression}</pre><dl className="meta-grid"><div><dt>Fixed filters</dt><dd>{Object.entries(m.default_filters||{}).map(([k,v])=>k+' = '+v).join(', ')||'None'}</dd></div><div><dt>Date field</dt><dd>{m.time_column}</dd></div><div><dt>Group by</dt><dd>{m.allowed_dimensions?.join(', ')||'Total'}</dd></div></dl></section>}
    {asset.kind==='document'&&<section><h3>Source document</h3><dl className="meta-grid"><div><dt>Pages</dt><dd>{asset.pages}</dd></div><div><dt>Evidence</dt><dd>{asset.evidence_count??'—'}</dd></div><div><dt>Processing</dt><dd>{asset.processing_strategy}</dd></div></dl>{inspect&&<div className="actions"><button onClick={openSource}>Inspect evidence <ArrowRight size={15}/></button><a className="subtle-link" href={'/api/documents/'+asset.document_id+'/source'}>Download original</a></div>}<details><summary>Source hash</summary><p className="mono break">{asset.sha256}</p></details><ErrorMessage message={error}/></section>}
+   {asset.kind==='knowledge'&&<section><h3>Source evidence</h3>{asset.evidence_links?.length?asset.evidence_links.map((e:Row)=><div className="knowledge-link" key={e.id}><FileText size={16}/><span>{e.filename} · p. {e.page_num} · {e.element_type.replaceAll('_',' ')}</span>{inspect&&<button onClick={()=>inspect(e.id)}>Inspect <ArrowRight size={14}/></button>}</div>):<p className="muted">User-authored context without document evidence.</p>}{!!asset.aliases?.length&&<small>Aliases: {asset.aliases.join(', ')}</small>}</section>}
    {!!asset.related_assets?.length&&<section><h3>Related assets</h3><div className="actions wrap">{asset.related_assets.map((r:Row)=>choose?<button key={r.id} onClick={()=>choose(r.id)}><AssetIcon kind={r.kind} size={14}/>{r.title}</button>:<span className="badge" key={r.id}>{r.title}</span>)}</div></section>}
  </div>
  return <div className="asset-detail">
@@ -48,9 +50,10 @@ export function AssetDetail({asset,choose,inspect,full=false}:{asset:Row;choose?
 export function Ontology({docs,inspect}:{docs:Row[];inspect:(id:string)=>void}){
  const [kind,setKind]=useState(''),[query,setQuery]=useState(''),[offset,setOffset]=useState(0),[report,setReport]=useState<Row|null>(null),[asset,setAsset]=useState<Row|null>(null)
  const [loading,setLoading]=useState(true),[detailLoading,setDetailLoading]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0)
+ const [editor,setEditor]=useState<{entry?:Row;initialAsset?:Row|null}|null>(null),[records,setRecords]=useState<Row[]>([]),[confirmDelete,setConfirmDelete]=useState<Row|null>(null),[deleting,setDeleting]=useState(false)
  const request=useRef(0),selected=useRef(''),readyIds=docs.filter(d=>d.status==='ready').map(d=>d.id).join(',')
  async function choose(id:string){
-   const seq=++request.current;selected.current=id;setError('');setDetailLoading(true);setAsset(null)
+   const seq=++request.current;selected.current=id;setEditor(null);setConfirmDelete(null);setError('');setDetailLoading(true);setAsset(null)
    try{const item=await api('/ontology/assets/'+encodeURIComponent(id));if(seq===request.current)setAsset(item)}
    catch(e:any){if(seq===request.current){setError(e.message);selected.current=''}}finally{if(seq===request.current)setDetailLoading(false)}
  }
@@ -63,8 +66,16 @@ export function Ontology({docs,inspect}:{docs:Row[];inspect:(id:string)=>void}){
    },180)
    return()=>{active=false;clearTimeout(timer)}
  },[query,kind,offset,readyIds,revision])
+ useEffect(()=>{let active=true;api('/ontology/knowledge').then(rows=>{if(active)setRecords(rows)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[readyIds,revision])
+ async function remove(entry:Row){
+   setDeleting(true);setError('')
+   try{await api('/ontology/knowledge/'+entry.id+'?revision='+entry.revision,undefined,'DELETE');setConfirmDelete(null);if(asset?.id==='knowledge:'+entry.id){selected.current='';setAsset(null)}setRevision(v=>v+1)}
+   catch(e:any){setError(e.message)}finally{setDeleting(false)}
+ }
+ const record=asset?.kind==='knowledge'?records.find(r=>'knowledge:'+r.id===asset.id):null
+ const inactive=records.filter(r=>!r.active)
  return <>
-   <Heading title="Ontology" description="Browse the semantic assets available to the Data Agent." action={<button onClick={()=>{setRevision(v=>v+1);if(selected.current)void choose(selected.current)}}><RefreshCw size={15}/> Refresh</button>}/>
+   <Heading title="Ontology" description="Explore datasets, business definitions and linked source evidence." action={<><button onClick={()=>{setRevision(v=>v+1);if(selected.current)void choose(selected.current)}}><RefreshCw size={15}/> Refresh</button><button className="primary" onClick={()=>{setConfirmDelete(null);setEditor({initialAsset:asset})}}><Plus size={15}/> Add knowledge</button></>}/>
    <ErrorMessage message={error}/>
    {report?.warnings?.map((w:string)=><p className="notice" key={w}>{w}</p>)}
    <section className="panel catalog-grid">
@@ -76,9 +87,11 @@ export function Ontology({docs,inspect}:{docs:Row[];inspect:(id:string)=>void}){
          const list=report.results.filter((a:Row)=>a.kind===k.value)
          return list.length>0&&<div className="catalog-group" key={k.value}><div className="catalog-group-title"><AssetIcon kind={k.value} size={15}/>{k.label}<small>{report.counts[k.value]}</small></div><div className="catalog-list">{list.map((a:Row)=><button key={a.id} className={'asset-row '+(asset?.id===a.id?'selected':'')} title={a.title} onClick={()=>choose(a.id)}><AssetIcon kind={a.kind} size={16}/><span><strong>{a.title}</strong></span></button>)}</div></div>
        })}
+       {(!kind||kind==='knowledge')&&inactive.length>0&&<div className="catalog-group"><div className="catalog-group-title">Inactive knowledge <small>{inactive.length}</small></div>{inactive.map(r=><button key={r.id} className="asset-row" onClick={()=>{setEditor({entry:r});setConfirmDelete(null)}}><NotebookPen size={16}/><span><strong>{r.title}</strong><small>Source or snapshot unavailable</small></span></button>)}</div>}
        {report&&report.total>30&&<div className="toolbar"><button className="iconbtn" aria-label="Previous assets" disabled={!offset||loading} onClick={()=>setOffset(Math.max(0,offset-30))}><ChevronLeft size={17}/></button><small>{offset+1}–{Math.min(offset+30,report.total)} of {report.total}</small><button className="iconbtn" aria-label="Next assets" disabled={offset+30>=report.total||loading} onClick={()=>setOffset(offset+30)}><ChevronRight size={17}/></button></div>}
      </aside>
-     <div className="catalog-detail">{detailLoading?<Spinner label="Loading asset…"/>:asset?<AssetDetail asset={asset} full choose={choose} inspect={inspect}/>:<Empty icon={<Network size={24}/>} title="Explore an asset">Select a dataset, metric, concept or document.</Empty>}</div>
+     <div className="catalog-detail">{editor?<><KnowledgeEditor key={editor.entry?.id||'new'} {...editor} docs={docs} onClose={()=>setEditor(null)} onSaved={r=>{setEditor(null);setRevision(v=>v+1);setKind('knowledge');setQuery('');setOffset(0);void choose('knowledge:'+r.id)}}/>{editor.entry&&!editor.entry.active&&<button onClick={()=>setConfirmDelete(editor.entry!)}><Trash2 size={15}/> Remove inactive knowledge</button>}</>:detailLoading?<Spinner label="Loading asset…"/>:asset?<>{record&&<div className="knowledge-actions"><button onClick={()=>setEditor({entry:record})}><Pencil size={14}/> Edit</button><button onClick={()=>setConfirmDelete(record)} aria-label="Delete knowledge"><Trash2 size={15}/></button></div>}<AssetDetail asset={asset} full choose={choose} inspect={inspect}/></>:<Empty icon={<Network size={24}/>} title="Explore an asset">Select an asset or add workspace knowledge.</Empty>}
+     {confirmDelete&&<div className="notice knowledge-confirm" role="alert"><span>Remove “{confirmDelete.title}” from workspace knowledge? Original documents are not affected.</span><div className="actions"><button disabled={deleting} onClick={()=>{setEditor(null);void remove(confirmDelete)}}>{deleting?'Removing…':'Remove'}</button><button disabled={deleting} onClick={()=>setConfirmDelete(null)}>Cancel</button></div></div>}</div>
    </section>
  </>
 }

@@ -43,7 +43,7 @@ docker compose -f compose.yaml -f compose.visual.yaml up -d --build
 | View | Workflow |
 |---|---|
 | **Documents** | Upload a PDF or image, choose processing, inspect source regions. |
-| **Ontology** | Browse datasets, metrics, concepts and declared relationships. |
+| **Ontology** | Explore domains, datasets and metrics; add business knowledge linked to source evidence. |
 | **Search** | Choose representation and ranking; build a vector index if required. |
 | **Data Agent** | Ask questions with citations, run SQL and visualize results. |
 | **Evaluation** | Inspect recorded results or import a new benchmark report. |

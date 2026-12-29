@@ -9,7 +9,7 @@ import {Chart} from './visuals'
 import {AssetDetail} from './Ontology'
 import {Empty,ErrorMessage,Heading,Spinner,FilterInput,Tabs,fmt,type Row} from './ui'
 
-const toolNames:Record<string,string>={ontology_search:'Find semantic assets',ontology_get_asset:'Inspect asset',search_documents:'Search documents',inspect_document_evidence:'Read evidence',inspect_visual_evidence:'Inspect image',execute_sql:'Query data',execute_metric:'Run metric',inspect_result:'Read result',finish_analysis:'Prepare answer'}
+const toolNames:Record<string,string>={ontology_search:'Find semantic assets',ontology_get_asset:'Inspect asset',ontology_read_evidence:'Read linked source',search_documents:'Search documents',inspect_document_evidence:'Read evidence',inspect_visual_evidence:'Inspect image',execute_sql:'Query data',execute_metric:'Run metric',inspect_result:'Read result',finish_analysis:'Prepare answer'}
 
 function QueryResult({sessionId,resultId,initialChart,initialResult}:{sessionId:string;resultId:string;initialChart?:Row;initialResult?:Row}){
  const [result,setResult]=useState<Row|null>(initialResult||null),[spec,setSpec]=useState<Row|null>(initialChart||null),[error,setError]=useState(''),[tab,setTab]=useState('table')

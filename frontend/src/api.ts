@@ -1,5 +1,5 @@
-export async function api<T=any>(path:string,body?:unknown):Promise<T>{
-  const res=await fetch('/api'+path,body===undefined?undefined:{method:'POST',headers:body instanceof FormData?{}:{'Content-Type':'application/json'},body:body instanceof FormData?body:JSON.stringify(body)})
+export async function api<T=any>(path:string,body?:unknown,method?:string):Promise<T>{
+  const res=await fetch('/api'+path,body===undefined&&!method?undefined:{method:method||'POST',headers:body instanceof FormData||body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:body instanceof FormData?body:JSON.stringify(body)})
   if(!res.ok){let msg=res.statusText;try{const data=await res.json();msg=typeof data.detail==='string'?data.detail:JSON.stringify(data.detail)}catch{}throw new Error(msg)}
   return res.json()
 }
