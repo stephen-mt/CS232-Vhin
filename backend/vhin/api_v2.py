@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, ConfigDict, model_validator
 
 from .documents import DocumentStore, uid
 from .processing import methods, validate_method
-from .volume import VOLUME, MAX_BYTES, validate_source, stage, list_sources, inspect_source, read_source, preview_source, export_document, export_path
+from .volume import VOLUME, MAX_BYTES, validate_source, stage, list_sources, inspect_source, read_source, preview_source, export_document, export_path, bundle_status
 from . import retrieval
 from .workspace import Workspace
 from .metrics import compile_metric, MetricQuery
@@ -131,7 +131,12 @@ async def health():
 
 
 @app.get("/api/documents")
-def documents():return store.list_documents()
+def documents():
+    docs=store.list_documents()
+    for d in docs:
+        if d["status"]=="ready":
+            d["processing"]=(d.get("processing") or {})|{"markdown_export":bundle_status(VOLUME,d)}
+    return docs
 
 
 def queue_source(name,data,strategy):
@@ -214,7 +219,8 @@ def create_markdown(ident:str):
 @app.get("/api/documents/{ident}/markdown")
 def download_markdown(ident:str):
     d=store.document(ident);path=export_path(VOLUME,ident)
-    if d["status"]!="ready" or not path.is_file() or path.is_symlink():raise KeyError(ident)
+    if d["status"]!="ready" or bundle_status(VOLUME,d,store.document_evidence(ident),verify=True)["status"]!="ready":
+        raise ValueError("Markdown bundle is missing or incomplete; repair it from Documents")
     return FileResponse(path,media_type="text/markdown",filename=d["filename"]+".md")
 
 
@@ -481,7 +487,7 @@ async def message(s:str,q:Message):
     def job_status(ident):
         d=store.document(ident);report=d.get("processing") or {}
         return {k:d[k] for k in ("id","filename","strategy","status","stage","progress","error","pages")}|{
-            "markdown":report.get("markdown_export",{"status":"not_exported"}),
+            "markdown":bundle_status(VOLUME,d) if d["status"]=="ready" else {"status":"not_exported"},
             "quality":report.get("quality")}
 
     async def dispatch(name,args):

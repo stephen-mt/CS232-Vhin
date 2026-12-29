@@ -87,6 +87,41 @@ def test_real_pdf_text_and_export(workspace):
         assert c.get("/api/volume/files").json()["results"][0]["versions"][0]["id"]==ident
 
 
+
+def test_bundle_repair_preserves_previous_files(workspace):
+    store,volume,_,_=workspace
+    stage(volume,"source.pdf",pdf_bytes())
+    with TestClient(api_v2.app) as c:
+        digest=c.post("/api/volume/inspect",json={"name":"source.pdf"}).json()["sha256"]
+        ident=c.post("/api/volume/process",json={"name":"source.pdf","sha256":digest,"strategy":"pdf_text"}).json()["id"]
+        store.complete(ident,ingest_v2.extract(store.claim()))
+        report=c.post(f"/api/documents/{ident}/markdown").json()
+        md=volume/report["path"]
+        original=md.read_text()
+        md.write_text(original+"\nUser edit")
+        (md.parent/"pages/page_1.png").unlink()
+        assert c.get("/api/documents").json()[0]["processing"]["markdown_export"]["status"]=="incomplete"
+        assert c.get(f"/api/documents/{ident}/markdown").status_code==400
+        repair=c.post(f"/api/documents/{ident}/markdown").json()
+        assert repair["status"]=="ready"
+        old=volume/repair["previous_bundle"]
+        assert (old/"document.md").read_text().endswith("User edit")
+        assert md.read_text()==original
+        assert c.get(f"/api/documents/{ident}/markdown").status_code==200
+        # Same-size content tampering is caught by explicit verification.
+        md.write_text("X"+original[1:])
+        assert c.get(f"/api/documents/{ident}/markdown").status_code==400
+        assert c.post(f"/api/documents/{ident}/markdown").json()["status"]=="ready"
+        assert md.read_text()==original
+        # Do not follow an unexpected symlink to another bundle.
+        folder=md.parent
+        folder.rename(folder.with_name("renamed"))
+        folder.symlink_to(folder.with_name("renamed"),target_is_directory=True)
+        assert c.get("/api/documents").json()[0]["processing"]["markdown_export"]["status"]=="incomplete"
+        assert c.get(f"/api/documents/{ident}/markdown").status_code==400
+        assert c.post(f"/api/documents/{ident}/markdown").status_code==400
+
+
 def test_volume_rejects_unsafe_or_changed_sources(workspace,tmp_path):
     store,volume,_,_=workspace
     data=pdf_bytes()

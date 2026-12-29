@@ -1,6 +1,10 @@
 """Bounded source inbox and portable, evidence-based Markdown output."""
 from __future__ import annotations
+import fcntl
 import hashlib
+import json
+import math
+import uuid
 import html
 import io
 import os
@@ -138,15 +142,20 @@ def preview_source(root,name,digest,page_number=1):
                 if pdf.is_encrypted or not 1<=len(pdf)<=60 or page_number>len(pdf):
                     raise ValueError("Invalid source page")
                 page=pdf[page_number-1]
-                scale=min(2,1200/max(page.rect.width,page.rect.height))
+                extent=max(page.rect.width,page.rect.height)
+                if not math.isfinite(extent) or extent<=0:raise ValueError("Invalid page dimensions")
+                scale=min(2,1200/extent)
                 return page.get_pixmap(matrix=pymupdf.Matrix(scale,scale),alpha=False).tobytes("png")
         from PIL import Image,ImageOps
         if page_number!=1:raise ValueError("Image has one page")
-        with Image.open(io.BytesIO(data)) as img:
-            if img.width*img.height>40_000_000:raise ValueError("Image exceeds 40 megapixels")
-            preview=ImageOps.exif_transpose(img).convert("RGB")
-            preview.thumbnail((1200,1200));out=io.BytesIO();preview.save(out,format="PNG")
-            return out.getvalue()
+        try:
+            with Image.open(io.BytesIO(data)) as img:
+                if img.width*img.height>40_000_000:raise ValueError("Image exceeds 40 megapixels")
+                preview=ImageOps.exif_transpose(img).convert("RGB")
+                preview.thumbnail((1200,1200));out=io.BytesIO();preview.save(out,format="PNG")
+                return out.getvalue()
+        except Image.DecompressionBombError as exc:
+            raise ValueError("Image exceeds safe size") from exc
     except (RuntimeError,OSError) as exc:
         raise ValueError("Cannot render source page") from exc
 
@@ -156,20 +165,78 @@ def export_path(root,ident):
     return Path(root)/"processed"/ident/"document.md"
 
 
+def _asset_relative(rel, ident):
+    path=Path(rel)
+    if len(path.parts)!=3 or path.parts[0]!=ident or path.parts[1] not in ("pages","crops") or path.suffix!=".png" or ".." in path.parts:
+        raise ValueError("Invalid source image")
+    return Path(*path.parts[1:])
+
+
+def _contained_file(folder, relative):
+    path=folder/relative
+    if folder.is_symlink() or not path.is_relative_to(folder):
+        raise ValueError("Invalid bundle path")
+    if any(p.is_symlink() for p in (path,*path.parents) if p==folder or p.is_relative_to(folder)):
+        raise ValueError("Bundle contains a symlink")
+    if not path.is_file():raise ValueError("Bundle file is missing")
+    return path
+
+
+def _file_details(path):
+    with path.open("rb") as stream:
+        return {"bytes":path.stat().st_size,"sha256":hashlib.file_digest(stream,"sha256").hexdigest()}
+
+
+def bundle_status(root,doc,rows=None,*,verify=False):
+    """Read actual bundle state. The database receipt alone is not proof of export."""
+    recorded=(doc.get("processing") or {}).get("markdown_export") or {}
+    ident=doc["id"];target=export_path(root,ident);folder=target.parent
+    if folder.parent.is_symlink() or folder.is_symlink():
+        return {"status":"incomplete"}
+    if not folder.exists():
+        return {"status":"missing"} if recorded.get("status")=="ready" else recorded or {"status":"not_exported"}
+    try:
+        manifest=json.loads(_contained_file(folder,Path("manifest.json")).read_text())
+        files=manifest["files"]
+        if manifest["document_id"]!=ident or manifest["source_sha256"]!=doc["sha256"] or "document.md" not in files:
+            raise ValueError("Bundle identity mismatch")
+        if rows is not None:
+            required={"document.md"}|{_asset_relative(e[k],ident).as_posix() for e in rows
+                for k in ("page_image_path","crop_image_path") if e[k]}
+            if set(files)!=required:raise ValueError("Bundle evidence mismatch")
+        for rel,details in files.items():
+            relative=Path(rel)
+            if relative!=Path("document.md") and _asset_relative(f"{ident}/{rel}",ident)!=relative:
+                raise ValueError("Invalid bundle asset")
+            path=_contained_file(folder,relative)
+            if path.stat().st_size!=details["bytes"] or (verify and _file_details(path)!=details):
+                raise ValueError("Bundle file changed")
+        return {**recorded,"status":"ready","path":f"processed/{ident}/document.md",
+                "bundle_bytes":sum(d["bytes"] for d in files.values())}
+    except (OSError,ValueError,KeyError,TypeError,AttributeError):
+        return {"status":"incomplete"}
+
+
 def export_document(root,evidence_root,store,ident):
-    """Publish a portable Markdown bundle from persisted evidence, without an LLM."""
+    """Verify or publish a portable bundle, serializing concurrent exporters."""
     doc=store.document(ident)
     if doc["status"]!="ready":raise ValueError("Processing must finish before export")
     rows=store.document_evidence(ident,reading_order=True)
     target=export_path(root,ident);parent=target.parent.parent
     parent.mkdir(parents=True,exist_ok=True)
     if parent.is_symlink() or target.parent.is_symlink():raise ValueError("Invalid export directory")
-    if target.is_file() and not target.is_symlink():
-        existing=(doc.get("processing") or {}).get("markdown_export") or {}
-        size=sum(p.stat().st_size for p in target.parent.rglob("*") if p.is_file() and not p.is_symlink())
-        return {**{k:existing[k] for k in ("export_seconds",) if k in existing},
-                "status":"ready","path":f"processed/{ident}/document.md","bundle_bytes":size}
-    if target.parent.exists():raise ValueError("Export directory already exists without a complete Markdown bundle")
+    lock=parent/f".{ident}.lock"
+    fd=os.open(lock,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    with os.fdopen(fd,"rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):raise ValueError("Invalid export lock")
+        fcntl.flock(stream,fcntl.LOCK_EX)
+        status=bundle_status(root,doc,rows,verify=True)
+        if status["status"]=="ready":return status
+        return _write_bundle(evidence_root,doc,rows,target)
+
+
+def _write_bundle(evidence_root,doc,rows,target):
+    ident=doc["id"];parent=target.parent.parent
     started=time.perf_counter()
     tmp=Path(tempfile.mkdtemp(prefix=".export-",dir=parent))
     try:
@@ -180,11 +247,8 @@ def export_document(root,evidence_root,store,ident):
         current=None;copied=set()
         def copy_asset(rel):
             if not rel:return None
-            src=(Path(evidence_root)/rel).resolve()
-            base=(Path(evidence_root)/ident).resolve()
-            if not src.is_relative_to(base) or not src.is_file():raise ValueError("Invalid source image")
-            dest=src.relative_to(base)
-            if dest.parts[0] not in ("pages","crops"):raise ValueError("Invalid source image")
+            dest=_asset_relative(rel,ident)
+            src=_contained_file(Path(evidence_root)/ident,dest)
             if dest not in copied:
                 (tmp/dest).parent.mkdir(parents=True,exist_ok=True)
                 shutil.copyfile(src,tmp/dest);copied.add(dest)
@@ -195,6 +259,8 @@ def export_document(root,evidence_root,store,ident):
                 lines+=["",f"## Page {current}" if current is not None else "## Extracted text",""]
                 page=copy_asset(e["page_image_path"])
                 if page:lines += [f"[Original page image]({page})",""]
+            else:
+                copy_asset(e["page_image_path"])
             if e["element_type"]=="page_image":continue
             lines += [f"<!-- evidence: {e['id']} | type: {e['element_type']} | bbox: {e['bbox']} -->",""]
             content=e["table_markdown"] or e["raw_text"]
@@ -205,11 +271,21 @@ def export_document(root,evidence_root,store,ident):
         if not any(e["element_type"]!="page_image" for e in rows):
             lines+=["Original page pixels only; no text or table extraction was requested.",""]
         (tmp/"document.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
-        size=sum(p.stat().st_size for p in tmp.rglob("*") if p.is_file())
+        files={p.relative_to(tmp).as_posix():_file_details(p) for p in tmp.rglob("*") if p.is_file()}
+        (tmp/"manifest.json").write_text(json.dumps({"document_id":ident,"source_sha256":doc["sha256"],"files":files},indent=2),encoding="utf-8")
+        # Never discard an older or manually edited output. Only replace after
+        # the entire new bundle is ready, and restore on publication failure.
+        backup=None
+        if target.parent.exists():
+            backup=parent/f".previous-{ident}-{uuid.uuid4().hex}"
+            target.parent.rename(backup)
         try:tmp.rename(target.parent)
         except OSError:
-            if not target.is_file() or target.is_symlink():raise
-        return {"status":"ready","path":f"processed/{ident}/document.md","bundle_bytes":size,
-                "export_seconds":round(time.perf_counter()-started,4)}
+            if backup:backup.rename(target.parent)
+            raise
+        return {"status":"ready","path":f"processed/{ident}/document.md",
+                "bundle_bytes":sum(d["bytes"] for d in files.values()),
+                "export_seconds":round(time.perf_counter()-started,4),
+                **({"previous_bundle":f"processed/{backup.name}"} if backup else {})}
     finally:
         if tmp.exists():shutil.rmtree(tmp)
