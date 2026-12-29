@@ -2,7 +2,7 @@
 
 **A benchmark-driven multimodal document processing and retrieval system.**
 
-Vhin turns PDF and image sources into inspectable evidence, and compares retrieval over extracted text, table structure, visual descriptions and native page embeddings. A small Data Agent demonstrates how document evidence can be combined with read-only structured data.
+Vhin turns PDF and image sources into inspectable evidence, and compares retrieval over extracted text, table structure, visual descriptions and native page embeddings. A lightweight semantic ontology connects registered data assets, metrics, business concepts and document references. The optional Data Agent demonstrates how to use that context alongside retrieved evidence and read-only structured data.
 
 ![Vhin architecture](assets/deployment.svg)
 
@@ -46,7 +46,8 @@ The supplied override uses CPU. Checkpoint or quota failures are reported, not s
 1. **Documents:** upload a PDF or image. Choose Layout and OCR, Layout + visual descriptions, or Raster only. Inspect the original page, region and extracted representation.
 2. **Search:** choose a representation, ranking algorithm and optional page-aware ranking. For dense, hybrid or native visual search, build the corresponding index first.
 3. **Evaluation:** run the external benchmark scripts, then import their JSON reports. Historical reports are labeled separately.
-4. **Data Agent:** ask questions with document citations, or query the demonstration DuckDB snapshot in the SQL editor and visualize results. Chat requires Gemini; SQL does not.
+4. **Ontology:** browse real snapshot tables, metric definitions, business concepts and declared join grain. Document assets link to the original evidence.
+5. **Data Agent:** ask questions with document citations, or query the demonstration DuckDB snapshot in the SQL editor, run a defined metric and visualize results. Chat requires Gemini; SQL does not.
 
 To try a synthetic source, run python3 scripts/generate_demo_pdf.py data/retail-policy.pdf --visual. Upload the generated PDF and search for return policy or fulfillment performance.
 
@@ -65,4 +66,4 @@ Page-aware search is a separate factor for text methods. Missing visual descript
 
 See [Architecture](docs/architecture.md), [Deployment](docs/deployment.md) and [Evaluation](docs/evaluation.md) for benchmark protocols, costs, reproducibility and limitations.
 
-The refactored workspace uses new v3-* volumes. It does not migrate or delete older ontology/session volumes; upload source documents again. Stop with docker compose down (without -v to preserve data).
+This workspace uses v3-* volumes. Upgrading within v3 preserves documents and sessions; older v2 volumes are not migrated or deleted. Stop with docker compose down (without -v to preserve data).

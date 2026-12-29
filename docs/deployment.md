@@ -2,7 +2,7 @@
 
 Follow the README for Compose. The API serves the frontend at port 8000 on loopback; the ingestion worker shares document metadata with the API; the warehouse has no published port. They run as an unprivileged user. Only the worker modifies extracted assets; the API reads them.
 
-Use new named volumes for v3. Previous volumes are left untouched. When upgrading, docker compose up -d --build --remove-orphans removes obsolete containers but preserves named volumes. Re-upload documents; no legacy ontology migration is provided. Do not run multiple ingestion workers on the same database.
+Use new named volumes for v3. Previous volumes are left untouched. When upgrading, docker compose up -d --build --remove-orphans removes obsolete containers but preserves named volumes. Existing v3 documents and sessions are retained; re-upload only when moving from legacy v2. No legacy ontology migration is provided. Do not run multiple ingestion workers on the same database.
 
 For development without Docker (Python 3.12 and Node 22):
 
@@ -25,3 +25,7 @@ Default local runtime paths are under /tmp/vhin-v3; override VHIN_DOCUMENT_DB, V
 Benchmark or smoke tests should use isolated data/volumes. To validate a local stack, install httpx and run python scripts/smoke.py --document data/retail-policy.pdf --processing layout. Add --index only with an actual embedding model, and --chat only with actual Gemini configuration. To test raster-only ingestion, specify --processing raster. Unit tests use explicit fixtures for vector and model SDK contracts, not live-model accuracy.
 
 Frontend control contracts: run npm test in frontend (Node 22). This is not a browser interaction test.
+
+## Semantic definitions
+
+The shipped demo definitions live in ontology/commerce.yaml and metrics/*.yaml. For a custom snapshot, inspect /api/manifest and author metadata with the exact snapshot_id (not demo_version). Dataset keys and metric column references must exist; invalid references are reported. Use VHIN_ONTOLOGY_DIR and VHIN_METRICS_DIR for custom directories (mount them read-only into the API container if using Compose). No additional database, worker or ranking index is required. The built-in definitions are illustrative; they do not automatically describe unrelated data.
