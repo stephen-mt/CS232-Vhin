@@ -565,7 +565,7 @@ class ContextStore:
         return True
 
     def search(self, query: str, scope: Scope|None=None, mode: Mode="multimodal_ontorank", top_k=8,
-               query_vector=None, model=None, include_drafts=False, include_deprecated=False, as_of=None):
+               query_vector=None, model=None, include_drafts=False, include_deprecated=False, as_of=None, *, page_aware=True):
         if mode not in MODES or not 1<=top_k<=20 or not query.strip() or len(query)>2000:
             raise ValueError("Invalid search request")
         if as_of: datetime.strptime(as_of,"%Y-%m-%d")
@@ -590,7 +590,10 @@ class ContextStore:
             # for scoring, with no persistent duplicate index.
             db.execute("CREATE VIRTUAL TABLE temp.scoped_fts USING fts5(item_id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2')")
             db.execute(f"INSERT INTO temp.scoped_fts SELECT item_id,content FROM {fts} WHERE item_id IN (SELECT value FROM json_each(?))",(dump(list(eligible)),))
-            lexical=[(r["item_id"],float(r["score"])) for r in db.execute("SELECT item_id,bm25(scoped_fts) AS score FROM scoped_fts WHERE scoped_fts MATCH ? ORDER BY score,item_id LIMIT ?",(match,max(40,top_k*5)))]
+            use_pages=bool(page_aware and mode in MODAL)
+            pool=max(40,top_k*5)
+            lexical_all=[(r["item_id"],float(r["score"])) for r in db.execute("SELECT item_id,bm25(scoped_fts) AS score FROM scoped_fts WHERE scoped_fts MATCH ? ORDER BY score,item_id LIMIT ?",(match,-1 if use_pages else pool))]
+            lexical=lexical_all[:pool]
             dense=[]
             q=np.asarray(query_vector,dtype=np.float32) if query_vector is not None else None
             if variant!="raw" and model and q is not None and q.ndim==1 and np.isfinite(q).all() and np.linalg.norm(q)>0:
@@ -603,12 +606,19 @@ class ContextStore:
             coverage=len(dense)
             # Avoid surfacing irrelevant vectors by themselves: calibrated minimum,
             # rather than filling the result set with arbitrarily weak neighbors.
-            dense=[x for x in dense if x[1]>=0.30][:max(40,top_k*5)]
+            dense_all=[x for x in dense if x[1]>=0.30]
+            dense=dense_all[:pool]
+            page_leaders=[];item_pages={};page_details={}
+            if use_pages:
+                from .media_retrieval import page_evidence
+                page_leaders,item_pages,page_details=page_evidence(db,eligible,match,lexical_all,dense_all,normalize,pool)
             ranks={}; details={}
-            for label,values in (("bm25",lexical),("vector",dense)):
+            for label,values in (("bm25",lexical),("vector",dense),("page_context",page_leaders)):
                 for i,(ident,score) in enumerate(values,1):
                     ranks[ident]=ranks.get(ident,0)+1/(60+i)
                     details.setdefault(ident,{})[label+"_score"]=score
+            for ident,detail in page_details.items():
+                details[ident].update(detail)
             ranked=sorted(ranks,key=lambda x:(-ranks[x],x))
             if variant=="raw":
                 ranked=[x[0] for x in lexical]
@@ -658,7 +668,7 @@ class ContextStore:
                     except ValueError: pass
                 score=relevance+(status+source+usage+assets+graph+recency if mode in AUTHORITY else 0)
                 scores[ident]=score
-                details[ident]={"bm25_score":details[ident].get("bm25_score"),"vector_score":details[ident].get("vector_score"),
+                details[ident]={**{k:v for k,v in details[ident].items() if k.startswith(("page_","document_"))},"bm25_score":details[ident].get("bm25_score"),"vector_score":details[ident].get("vector_score"),
                     "rrf_score":ranks[ident],"normalized_relevance":relevance,"personalized_graph_score":graph_rank.get(ident,0),"graph_expansion":int(ident not in direct),"status_boost":status if mode in AUTHORITY else 0,
                     "source_kind_boost":source if mode in AUTHORITY else 0,"asset_link_boost":assets if mode in AUTHORITY else 0,
                     "citation_sessions":len(citers.get(ident,())),"positive_feedback":used.get(ident,0),"negative_feedback":negative.get(ident,0),
@@ -703,6 +713,12 @@ class ContextStore:
                         detail["final_ontorank_score"]=scores[approved]
                     resolutions.append({"concept_key":item["concept_key"],"domain_id":item["domain_id"],"learned_id":ident,"governed_ids":sorted(governed)})
                 ranked.sort(key=lambda ident:(ident not in direct and ident not in inherited,-scores[ident],ident))
+            selection={}
+            if item_pages:
+                from .media_retrieval import diversify_physical_pages
+                ranked,selection=diversify_physical_pages(ranked,scores,item_pages,direct,top_k)
+                for ident,detail in selection.items():
+                    details[ident].update(detail)
             # Preserve conflict visibility for certified definitions of one
             # concept within one domain; never silently choose by popularity.
             concepts={(eligible[i]["domain_id"],eligible[i]["concept_key"]) for i in ranked[:top_k]}
@@ -719,4 +735,5 @@ class ContextStore:
                 results.append(item)
             unavailable=variant!="raw" and coverage==0
             return {"results":results,"mode":mode,"effective_mode":("lexical_"+variant+("_authority" if mode in AUTHORITY else "") if unavailable else mode),
-                    "vector_unavailable":unavailable,"vector_coverage":coverage,"vector_coverage_ratio":round(coverage/max(1,len(eligible)),4) if variant!="raw" else None,"eligible_items":len(eligible),"conflicts":conflicts,"resolutions":resolutions}
+                    "vector_unavailable":unavailable,"vector_coverage":coverage,"vector_coverage_ratio":round(coverage/max(1,len(eligible)),4) if variant!="raw" else None,"eligible_items":len(eligible),"conflicts":conflicts,"resolutions":resolutions,
+                    "page_context_applied":bool(page_leaders),"page_candidates":len(page_leaders),"page_diversity_applied":bool(selection)}
