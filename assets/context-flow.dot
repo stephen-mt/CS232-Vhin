@@ -6,12 +6,12 @@ digraph Context {
    label=<<B>1 · Curate shared business knowledge</B>>;labeljust=l;labelloc=t;style="rounded,filled";color="#C7DFD7";fillcolor="#F7FBF9";margin=15;
    authored [label=<<B>Owner authors pages</B><BR/><FONT POINT-SIZE="9">Definitions · aliases · assets</FONT>>];
    agentdraft [label=<<B>Agent / source learner</B><BR/><FONT POINT-SIZE="9">Explicit draft · selected SQL · correction<BR/>Exact source quote and fingerprint</FONT>>];
-   extracted [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4"><TR><TD><IMG SRC="assets/icons/docling.svg"/></TD><TD ALIGN="LEFT"><B>Document ingestion</B><BR/><FONT POINT-SIZE="9">Text · tables · crop summaries</FONT></TD></TR></TABLE>>];
+   extracted [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4"><TR><TD><IMG SRC="assets/icons/docling.svg"/></TD><TD ALIGN="LEFT"><B>Document ingestion</B><BR/><FONT POINT-SIZE="9">Text · tables · crops · original rasters</FONT></TD></TR></TABLE>>];
    learned [label=<<B>Learned snippets</B><BR/><FONT POINT-SIZE="9">Source-managed · active / stale</FONT>>,fillcolor="#E4F2F4",color="#81AEB5"];
    auto [label=<<B>SQL observation queue</B><BR/><FONT POINT-SIZE="9">Opt-in · executed SQL · daily budget</FONT>>];
    drafts [label=<<B>Draft knowledge</B><BR/><FONT POINT-SIZE="9">Provenance · versions · evidence links</FONT>>,fillcolor="#FFF9E4",color="#D4C178"];
    review [label=<<B>Owner review</B><BR/><FONT POINT-SIZE="9">Certify / reject / supersede / deprecate</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
-   store [shape=cylinder,style=filled,fillcolor="#E7F3EF",color="#8CBBA9",label=<<B>Shared ontology</B><BR/><FONT POINT-SIZE="9">Pages · snippets · typed relations<BR/>FTS5 · compatible text vectors</FONT>>];
+   store [shape=cylinder,style=filled,fillcolor="#E7F3EF",color="#8CBBA9",label=<<B>Shared ontology</B><BR/><FONT POINT-SIZE="9">Pages · snippets · typed relations<BR/>FTS5 · text / page vector matrices</FONT>>];
    {rank=same;authored;agentdraft;extracted;auto;}
    {rank=same;drafts;review;store;}
    authored -> drafts;
@@ -29,24 +29,27 @@ digraph Context {
    scope [label=<<B>Eligible knowledge</B><BR/><FONT POINT-SIZE="9">Domain · dataset · status · validity</FONT>>];
    lexical [label=<<B>Lexical · BM25</B><BR/><FONT POINT-SIZE="9">Scoped FTS5 corpus · raw/text/media</FONT>>];
    dense [label=<<B>Dense · exact cosine</B><BR/><FONT POINT-SIZE="9">Optional text vectors, threshold 0.30</FONT>>];
-   fusion [label=<<B>Reciprocal rank fusion</B><BR/><FONT POINT-SIZE="9">Σ 1/(60 + rank)</FONT>>];
+   visual [label=<<B>Native image retrieval (optional)</B><BR/><FONT POINT-SIZE="9">ColModernVBERT · token-wise MaxSim</FONT>>];
+   fusion [label=<<B>Page-aware rank fusion</B><BR/><FONT POINT-SIZE="9">Independent text and image page streams</FONT>>];
    authority [label=<<B>Authority modes</B><BR/><FONT POINT-SIZE="9">Rank discount · Personalized PageRank<BR/>Usage · freshness · authority<BR/>Governed concept relevance transfer</FONT>>,fillcolor="#E7F3EF",color="#8CBBA9"];
    results [label=<<B>Ranked knowledge + conflicts</B><BR/><FONT POINT-SIZE="9">Scores · vector coverage · effective mode<BR/>Evidence and asset IDs</FONT>>];
    {rank=same;query;scope;}
-   {rank=same;lexical;dense;}
+   {rank=same;lexical;dense;visual;}
    {rank=same;fusion;authority;}
    query -> scope;
    scope -> lexical;
    scope -> dense [style=dashed,label="hybrid + indexed"];
    lexical -> fusion;
    dense -> fusion;
+   scope -> visual [style=dashed,label="indexed pixels"];
+   visual -> fusion;
    fusion -> authority [label="authority mode"];
    fusion -> results [style=dashed,label="other modes"];
    authority -> results;
  }
  subgraph cluster_use {
    label=<<B>3 · Use context and collect feedback</B>>;labeljust=l;labelloc=t;style="rounded,filled";color="#C7DFD7";fillcolor="#F7FBF9";margin=15;
-   agent [label=<<B>Native / scoped MCP agents</B><BR/><FONT POINT-SIZE="9">Inspect asset / metric / SQL / saved result</FONT>>];
+   agent [label=<<B>Native / scoped MCP agents</B><BR/><FONT POINT-SIZE="9">Inspect source pixels / asset / metric / SQL</FONT>>];
    answer [label=<<B>Answer + executed artifacts</B><BR/><FONT POINT-SIZE="9">Validated citation IDs · session history</FONT>>];
    feedback [label=<<B>Usage + user feedback</B><BR/><FONT POINT-SIZE="9">Used IDs · verdict · optional correction</FONT>>];
    {rank=same;agent;answer;feedback;}

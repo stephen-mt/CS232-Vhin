@@ -52,7 +52,7 @@ FROM base AS multimedia-eval
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libglib2.0-0 libgl1 && rm -rf /var/lib/apt/lists/* \
     && uv sync --locked --no-dev --no-install-project --extra ingest --extra local-embedding
 COPY evaluation evaluation
-ENV HOME=/work/cache HF_HOME=/work/cache/huggingface XDG_CACHE_HOME=/work/cache VHIN_EMBEDDING_CACHE=/work/cache/embeddings HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
+ENV HOME=/work/cache HF_HOME=/work/cache/huggingface XDG_CACHE_HOME=/work/cache VHIN_EMBEDDING_CACHE=/work/cache/embeddings VHIN_NATIVE_VECTOR_CACHE=/work/cache/native-vectors HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
 USER vhin
 ENTRYPOINT ["python","evaluation/multimedia.py"]
 

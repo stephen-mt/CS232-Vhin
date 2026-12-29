@@ -88,9 +88,9 @@ def extract(job):
             accelerator_options=AcceleratorOptions(num_threads=4,device=AcceleratorDevice.CPU),document_timeout=360)
         if os.getenv("VHIN_DOCLING_MODELS"):opts.artifacts_path=Path(os.environ["VHIN_DOCLING_MODELS"])
         if os.getenv("VHIN_OCR","on")=="off":opts.do_ocr=False
-        converter=DocumentConverter(format_options={InputFormat.PDF:PdfFormatOption(pipeline_options=opts),InputFormat.IMAGE:ImageFormatOption(pipeline_options=opts)})
         native_enabled=os.getenv("VHIN_NATIVE_VISUAL","off")=="on"
         try:
+            converter=DocumentConverter(format_options={InputFormat.PDF:PdfFormatOption(pipeline_options=opts),InputFormat.IMAGE:ImageFormatOption(pipeline_options=opts)})
             result=converter.convert(local,max_num_pages=60,max_file_size=20*1024*1024,raises_on_error=False)
             if result.status.value not in ("success","partial_success"):
                 raise ValueError("Docling conversion: "+result.status.value)

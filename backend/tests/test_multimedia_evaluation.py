@@ -71,3 +71,33 @@ def test_paired_ranker_comparison_on_same_extraction(tmp_path, monkeypatch):
     assert report["status"]["A"]["candidate_count"]==report["status"]["B"]["candidate_count"]==3
     assert report["ranking_comparison"]["legacy_same_extraction"]["A"]["count"]==1
     assert report["summary"]["C"] is None
+
+
+def test_native_evaluator_indexes_every_original_page_without_ocr(tmp_path, monkeypatch):
+    import pytest
+    pymupdf=pytest.importorskip("pymupdf")
+    from PIL import Image
+    import native_visual
+    from multimedia import sha
+    pdf_path=tmp_path/"pdfs"/"original.pdf";pdf_path.parent.mkdir()
+    with pymupdf.open() as pdf:
+        for color in ((1,0,0),(0,0,1)):
+            page=pdf.new_page(width=100,height=100)
+            page.draw_rect(page.rect,color=color,fill=color)
+        pdf.save(pdf_path)
+    class Fixture:
+        identity="fixture-not-measured-model"
+        def image(self,path):
+            with Image.open(path) as im:
+                r,g,b=im.getpixel((im.width//2,im.height//2))
+            return [[1,0]] if r>b else [[0,1]]
+        def query(self,q):return [[0,1]]
+    monkeypatch.setattr(native_visual,"encoder",lambda:Fixture())
+    d={"filename":"original.pdf","sha256":sha(pdf_path),"pages":2}
+    docs=[(d,"doc-1",[],{"vision_enriched":0})]
+    q={"question_id":"fixture","document":"original.pdf","question":"color","pages":[2],"modalities":["figure"]}
+    result=native_visual.evaluate_native(tmp_path,tmp_path/"cache",docs,[q],dense=True)
+    assert result["indexed_pages"]==2
+    assert set(result["summary"])=={"pixels"}
+    assert result["records"][0]["ranked"][0]["page"]==2
+    assert result["records"][0]["ranked"][0]["kind"]=="page_image"

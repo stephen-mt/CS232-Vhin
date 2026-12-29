@@ -266,3 +266,64 @@ docker run --rm --user (id -u):(id -g) --env-file .env \
 Then run a separate fresh extraction (`/work/run-02`, output `/work/result-v2.json`) to assess the revised complete pipeline. The same frozen manifest and questions are used; no change to the scoring. When sharing only cached extraction JSONs, `--reuse-extraction --metadata-only` permits ranking while explicitly marking pixel verification unavailable. Never use cached metadata as proof of successful extraction or crop integrity.
 
 The revised pipeline has unit/functional coverage and the UI supports both current and earlier report formats. Full vision extraction and retrieval must be measured on the operator's machine; no newer performance number is asserted until the independent runs complete.
+
+
+## Native pixel retrieval and fusion
+
+This is a separate, stronger representation, not additional gold labeling.
+Use the **same frozen source PDFs and 37 questions**. The native-only run
+renders all original pages (including any without OCR elements) and calls the
+real local visual encoder. It does not invoke Docling, Gemini, or a text
+embedding provider. The optional paired run reuses existing extraction and
+measures:
+
+- **Pixels:** independent whole-page ColModernVBERT retrieval, MaxSim.
+- **Text:** current page-aware text/table/summary ranker (D when real vision
+  summaries exist; otherwise B).
+- **Fusion:** equal RRF votes from text-page and visual-page ranks with
+  distinct-page preference; uses the same archive and questions.
+
+The index cache is shared by source-image digest and exact model revision,
+and stored under `data/multimedia/cache/native-vectors` in the evaluation image.
+A full native result requires all 75 pages indexed; missing weights and
+inference failures produce a nonzero exit with an explicit not-run report.
+Neither scores nor a text fallback are substituted. Source rendering and
+indexing time are separate from p50 query+search latency. Pixel results cite
+whole pages, not purportedly exact regions. The previous A–D protocol and
+initial results remain intact. Model pretraining contamination has not
+been independently audited.
+
+### Run without any model API key
+
+```fish
+docker build --target multimedia-eval -t vhin-multimedia-eval .
+docker run --rm --user (id -u):(id -g) \
+  -v "$PWD/data/multimedia:/work" vhin-multimedia-eval \
+  --input-dir /work/input --work-dir /work/native-01 \
+  --native-only --output /work/native-result.json
+```
+
+Add `--download` if the frozen input is not already cached. The checkpoint is
+downloaded on first use. If the default checkpoint is unavailable and the
+host has sufficient RAM, explicitly choose
+`-e VHIN_VISUAL_MODEL=vidore/colqwen2-v1.0-hf` before the image name; report
+and cache identify the selected model/revision. This alternative is larger
+and has not been tested here. Never compare its result as if it came from
+the default model.
+
+### Compare against an existing extraction
+
+```fish
+docker run --rm --user (id -u):(id -g) --env-file .env \
+  -v "$PWD/data/multimedia:/work" vhin-multimedia-eval \
+  --input-dir /work/input --work-dir /work/run-01 \
+  --reuse-extraction --native-visual --output /work/native-fusion.json
+```
+
+Use the directory containing the extraction you want to compare (e.g.
+`run-02`). Both native and fusion runs can be imported in **AI administrator
+→ Evaluation → Multimedia**. Source page rendering was verified for all four
+PDFs (75 pages), and code-level tests exercise ranking, scope, retirement,
+asset integrity, and image transport with controlled fixtures. Actual native
+checkpoint weights could not be fetched in the development environment; no
+native benchmark score is asserted.

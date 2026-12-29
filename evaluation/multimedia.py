@@ -165,7 +165,7 @@ def region_diagnostics(docs):
         entries = next(e for d, _, e, _ in docs if d["filename"] == probe["document"])
         possible = [e for e in entries if e["page_num"] == probe["page"] and
                     (e["element_type"] == probe["element_type"] or
-                     probe["element_type"] == "text" and e["element_type"] not in {"table", "picture"})]
+                     probe["element_type"] == "text" and e["element_type"] not in {"table", "picture", "page_image"})]
         best = max(possible, key=lambda e: iou(e["bbox"], probe["bbox"]), default=None)
         overlap = iou(best["bbox"], probe["bbox"]) if best else 0
         # A distant element on the page is not a correct region.
@@ -198,6 +198,7 @@ def populate(store, docs, condition):
             db.execute("INSERT INTO documents(id,filename,sha256,mime,domain_id,status,created_at,updated_at) VALUES(?,?,?,?,?,'ready',?,?)",
                        (ident, d["filename"], d["sha256"], "application/pdf", "multimedia", now(), now()))
             for e in entries:
+                if e["element_type"]=="page_image":continue
                 eid = e["stable_id"]
                 db.execute("INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                            (eid, ident, e["page_num"], e["element_type"], dump(e["bbox"]), e["page_width"], e["page_height"],
@@ -255,7 +256,7 @@ def evaluate(docs, questions, dense=True):
     visual_count = sum(c["vision_enriched"] for _, _, _, c in docs)
     records, summaries, status = [], {}, {}
     legacy_records, legacy_summary = [], {}
-    has_evidence = any(entries for _, _, entries, _ in docs)
+    has_evidence = any(e["element_type"]!="page_image" for _,_,entries,_ in docs for e in entries)
     query_vectors = {q["question_id"]: embed(q["question"], query=True) for q in questions} if model and has_evidence else {}
     cache = {}
     for condition in (*MODES, "D_ontorank"):
@@ -325,6 +326,8 @@ def main():
     parser.add_argument("--reuse-extraction", action="store_true")
     parser.add_argument("--metadata-only", action="store_true", help="Rank cached extraction JSON without original raster assets; pixel verification is unavailable")
     parser.add_argument("--lexical", action="store_true")
+    parser.add_argument("--native-visual", action="store_true", help="Also measure native pixels and paired fusion")
+    parser.add_argument("--native-only", action="store_true", help="Native pages only; no OCR or external vision calls")
     args = parser.parse_args()
     directory = args.input_dir.resolve()
     if args.download or args.download_only:
@@ -340,10 +343,31 @@ def main():
     work = args.work_dir.resolve()
     if args.metadata_only and not args.reuse_extraction:
         parser.error("--metadata-only requires --reuse-extraction")
-    docs = read_extraction(work, verify_pixels=not args.metadata_only) if args.reuse_extraction else extract(directory, work)
-    result = evaluate(docs, questions, dense=not args.lexical)
+    if args.native_only and (args.reuse_extraction or args.metadata_only):
+        parser.error("--native-only independently renders originals; use --native-visual --reuse-extraction for paired fusion")
+    if args.native_only:
+        docs=[(d,f"doc-{i}",[],{"document":d["filename"],"pages":d["pages"],"evidence_items":0,
+            "pages_with_evidence":0,"kinds":{},"geometry_valid":0,"crops":0,"crop_pixel_match":0,
+            "tables_with_structure":0,"vision_enriched":0,"error":"OCR extraction not requested"})
+            for i,d in enumerate(MANIFEST["documents"],1)]
+        result=evaluate(docs,questions,dense=False)
+        result["regions"]=[]
+        for state in result["status"].values():state["reason"]="Native-only experiment; text extraction not requested"
+    else:
+        docs = read_extraction(work, verify_pixels=not args.metadata_only) if args.reuse_extraction else extract(directory, work)
+        result = evaluate(docs, questions, dense=not args.lexical)
+    native_failed=False
+    if args.native_visual or args.native_only:
+        from native_visual import evaluate_native
+        try:
+            result["native_visual"]=evaluate_native(directory,work,docs,questions,dense=not args.lexical)
+        except Exception as exc:
+            native_failed=True
+            print(f"Native visual experiment failed: {type(exc).__name__}: {str(exc)[:300]}",file=sys.stderr,flush=True)
+            result["native_visual"]={"status":"not_run","reason":type(exc).__name__,"summary":{},"records":[]}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+    if native_failed: raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -40,6 +40,15 @@ For multimodal document enrichment, configure both the chat model and `GEMINI_VI
 
 With automatic indexing off, use **Knowledge steward → Knowledge → Overview → Reindex embeddings**. Repeat for larger corpora until no entries remain. Search reports lexical fallback and vector coverage. The health endpoint reports configured providers, not a guarantee that the key, model or quota is valid; the smoke options below exercise actual requests.
 
+### Enable native visual retrieval (optional)
+
+Search original page images with a local multi-vector document retriever, in addition to text and extracted tables. No Gemini key is needed to index or search pixels. The default Docker path uses CPU Torch and downloads the visual model on first use.
+
+    docker compose -f compose.yaml -f compose.visual.yaml up -d --build
+    curl http://127.0.0.1:8000/api/health
+
+The administrator service view reports indexed/available pages. Existing current documents are indexed in the background, and new documents use the same index. When Gemini vision is configured, the agent can inspect the retrieved original page or crop in its chat model before citing visual facts. Native image indexing itself remains local. See [deployment](docs/deployment.md) and [evaluation](docs/evaluation.md) for resources and separate pixel-only/fusion measurements.
+
 ### Explore the workspace
 
 Choose **Workspace** in the sidebar to switch between local workflows (not accounts or security roles).

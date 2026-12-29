@@ -145,7 +145,7 @@ def add_page_anchor(store, db, document, page, path, width, height, source_key):
         concept_key=eid, body="Original page image. Inspect the pixels before drawing factual conclusions.",
         kind="snippet", source_kind="extracted", source_ref=document["filename"],
         source_version=document["sha256"], evidence_ids=[eid]),
-        source_key, document["sha256"])
+        source_key, document["sha256"],ident=eid)
     db.execute("INSERT INTO visual_pages VALUES(?,?,?,?,?)",
                (item, document["id"], page, path, eid))
     return item

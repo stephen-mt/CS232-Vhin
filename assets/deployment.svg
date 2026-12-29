@@ -1,147 +1,154 @@
 <?xml version='1.0' encoding='utf-8'?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:ns2="http://www.serif.com/" xmlns:xlink="http://www.w3.org/1999/xlink" width="978pt" height="522pt" viewBox="0.00 0.00 978.00 522.00">
-<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 504)">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ns2="http://www.serif.com/" xmlns:xlink="http://www.w3.org/1999/xlink" width="1044pt" height="531pt" viewBox="0.00 0.00 1044.00 531.00">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 513)">
 <title>Vhin</title>
-<polygon fill="white" stroke="transparent" points="-18,18 -18,-504 960,-504 960,18 -18,18" />
+<polygon fill="white" stroke="transparent" points="-18,18 -18,-513 1026,-513 1026,18 -18,18" />
 <g id="clust1" class="cluster">
 <title>cluster_app</title>
-<path fill="#f7fbf9" stroke="#c7dfd7" d="M20,-8C20,-8 922,-8 922,-8 928,-8 934,-14 934,-20 934,-20 934,-376 934,-376 934,-382 928,-388 922,-388 922,-388 20,-388 20,-388 14,-388 8,-382 8,-376 8,-376 8,-20 8,-20 8,-14 14,-8 20,-8" />
-<svg width="18px" height="23px" fill="#2496ED" role="img" viewBox="0 0 24 24" x="23.5" y="-376.5" preserveAspectRatio="xMidYMid meet"><title>Docker</title><path d="M20.5 5A2.5 2.5 0 0 0 18 7.5 2.5 2.5 0 0 0 15.5 5H12v2a3 3 0 0 0 3 3h1.5v1.5H15A4.5 4.5 0 0 1 10.5 7V5H4a4 4 0 0 0-4 4v6a4 4 0 0 0 4 4h11a4 4 0 0 0 4-4v-5h2a3 3 0 0 0 3-3V5Z" /></svg><text text-anchor="start" x="64.5" y="-366.3" font-family="DejaVu Sans" font-weight="bold" font-size="14.00">Docker Compose</text>
-<text text-anchor="start" x="50.5" y="-356.3" font-family="DejaVu Sans" font-size="9.00">app_net · exec_internal (no egress)</text>
-</g>
-
-<g id="edge11" class="edge">
-<title>browser-&gt;api</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" d="M309.07,-420.8C348.56,-393.68 404.08,-355.56 445.25,-327.29" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="307.47,-418.93 303.09,-424.91 310.24,-422.97 307.47,-418.93" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="446.83,-329.17 451.21,-323.19 444.06,-325.13 446.83,-329.17" />
-<text text-anchor="middle" x="370" y="-398.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">HTTP / SSE</text>
-</g>
-
-<g id="edge10" class="edge">
-<title>client-&gt;api</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" d="M501,-436.47C501,-411.13 501,-364.26 501,-330.14" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="503.45,-330.07 501,-323.07 498.55,-330.07 503.45,-330.07" />
-<text text-anchor="middle" x="525.5" y="-398.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">MCP :8000</text>
+<path fill="#f7fbf9" stroke="#c7dfd7" d="M20,-8C20,-8 988,-8 988,-8 994,-8 1000,-14 1000,-20 1000,-20 1000,-385 1000,-385 1000,-391 994,-397 988,-397 988,-397 20,-397 20,-397 14,-397 8,-391 8,-385 8,-385 8,-20 8,-20 8,-14 14,-8 20,-8" />
+<svg width="18px" height="23px" fill="#2496ED" role="img" viewBox="0 0 24 24" x="23.5" y="-385.5" preserveAspectRatio="xMidYMid meet"><title>Docker</title><path d="M20.5 5A2.5 2.5 0 0 0 18 7.5 2.5 2.5 0 0 0 15.5 5H12v2a3 3 0 0 0 3 3h1.5v1.5H15A4.5 4.5 0 0 1 10.5 7V5H4a4 4 0 0 0-4 4v6a4 4 0 0 0 4 4h11a4 4 0 0 0 4-4v-5h2a3 3 0 0 0 3-3V5Z" /></svg><text text-anchor="start" x="64.5" y="-375.3" font-family="DejaVu Sans" font-weight="bold" font-size="14.00">Docker Compose</text>
+<text text-anchor="start" x="50.5" y="-365.3" font-family="DejaVu Sans" font-size="9.00">app_net · exec_internal (no egress)</text>
 </g>
 
 <g id="edge12" class="edge">
+<title>browser-&gt;api</title>
+<path fill="none" stroke="#72928d" stroke-width="1.3" d="M342.07,-429.8C381.56,-402.68 437.08,-364.56 478.25,-336.29" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="340.47,-427.93 336.09,-433.91 343.24,-431.97 340.47,-427.93" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="479.83,-338.17 484.21,-332.19 477.06,-334.13 479.83,-338.17" />
+<text text-anchor="middle" x="403" y="-407.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">HTTP / SSE</text>
+</g>
+
+<g id="edge11" class="edge">
+<title>client-&gt;api</title>
+<path fill="none" stroke="#72928d" stroke-width="1.3" d="M534,-445.47C534,-420.13 534,-373.26 534,-339.14" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="536.45,-339.07 534,-332.07 531.55,-339.07 536.45,-339.07" />
+<text text-anchor="middle" x="558.5" y="-407.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">MCP :8000</text>
+</g>
+
+<g id="edge13" class="edge">
 <title>cloud-&gt;api</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" d="M677.46,-427.41C642.85,-400.26 589.25,-358.22 550.21,-327.6" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="676.08,-429.44 683.1,-431.83 679.11,-425.59 676.08,-429.44" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="551.57,-325.55 544.55,-323.16 548.55,-329.41 551.57,-325.55" />
-<text text-anchor="middle" x="679.5" y="-398.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">function calls</text>
+<path fill="none" stroke="#72928d" stroke-width="1.3" d="M725.52,-436.41C687.88,-409.21 629.55,-367.05 587.14,-336.41" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="724.53,-438.72 731.64,-440.83 727.4,-434.75 724.53,-438.72" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="588.38,-334.28 581.27,-332.16 585.51,-338.25 588.38,-334.28" />
+<text text-anchor="middle" x="725.5" y="-407.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">function calls</text>
 </g>
 
 <g id="edge1" class="edge">
 <title>api-&gt;ont</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" d="M501,-245.63C501,-234.73 501,-223.04 501,-212.39" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="498.55,-245.94 501,-252.94 503.45,-245.94 498.55,-245.94" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="503.45,-212.2 501,-205.2 498.55,-212.2 503.45,-212.2" />
-<text text-anchor="middle" x="527" y="-226.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">MCP / REST</text>
+<path fill="none" stroke="#72928d" stroke-width="1.3" d="M534,-254.63C534,-243.73 534,-232.04 534,-221.39" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="531.55,-254.94 534,-261.94 536.45,-254.94 531.55,-254.94" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="536.45,-221.2 534,-214.2 531.55,-221.2 536.45,-221.2" />
+<text text-anchor="middle" x="560" y="-235.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">MCP / REST</text>
 </g>
 
 <g id="edge4" class="edge">
 <title>api-&gt;ingest</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" stroke-dasharray="5,2" d="M391.95,-252.94C342.94,-237.63 285.66,-219.74 238.51,-205.02" />
-<text text-anchor="middle" x="375.5" y="-226.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">shared volume mounts</text>
+<path fill="none" stroke="#72928d" stroke-width="1.3" stroke-dasharray="5,2" d="M414.87,-261.94C361.33,-246.63 298.75,-228.74 247.24,-214.02" />
+<text text-anchor="middle" x="391.5" y="-235.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">shared volume mounts</text>
 </g>
 
 <g id="edge2" class="edge">
 <title>api-&gt;warehouse</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" d="M600.11,-250.41C637.65,-236.55 680.05,-220.89 716.35,-207.49" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="598.97,-248.22 593.25,-252.94 600.67,-252.81 598.97,-248.22" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="717.34,-209.74 723.05,-205.02 715.64,-205.14 717.34,-209.74" />
-<text text-anchor="middle" x="697" y="-226.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">scoped SQL</text>
+<path fill="none" stroke="#72928d" stroke-width="1.3" d="M643.12,-259.68C685.2,-245.67 732.9,-229.8 773.59,-216.26" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="642.2,-257.41 636.33,-261.94 643.75,-262.05 642.2,-257.41" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="774.45,-218.55 780.32,-214.02 772.9,-213.9 774.45,-218.55" />
+<text text-anchor="middle" x="748" y="-235.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">scoped SQL</text>
 </g>
 
 <g id="edge3" class="edge">
 <title>api-&gt;session</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" d="M370.86,-288C323.47,-288 271.6,-288 230.93,-288" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="230.73,-285.55 223.73,-288 230.73,-290.45 230.73,-285.55" />
-<text text-anchor="middle" x="297.25" y="-293.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">session state</text>
+<path fill="none" stroke="#72928d" stroke-width="1.3" d="M403.86,-297C351.33,-297 292.68,-297 247.91,-297" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="247.85,-294.55 240.85,-297 247.85,-299.45 247.85,-294.55" />
+<text text-anchor="middle" x="322.25" y="-302.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">session state</text>
 </g>
 
-<g id="edge8" class="edge">
+<g id="edge9" class="edge">
 <title>ont-&gt;warehouse</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" stroke-dasharray="5,2" d="M634.03,-174.5C651.03,-174.5 668.35,-174.5 685.09,-174.5" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="633.89,-172.05 626.89,-174.5 633.89,-176.95 633.89,-172.05" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="685.23,-176.95 692.23,-174.5 685.23,-172.05 685.23,-176.95" />
-<text text-anchor="middle" x="659.5" y="-180.3" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">manifest</text>
+<path fill="none" stroke="#72928d" stroke-width="1.3" stroke-dasharray="5,2" d="M699.69,-183.5C717.05,-183.5 734.43,-183.5 751.1,-183.5" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="699.67,-181.05 692.67,-183.5 699.67,-185.95 699.67,-181.05" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="751.2,-185.95 758.2,-183.5 751.2,-181.05 751.2,-185.95" />
+<text text-anchor="middle" x="725.5" y="-189.3" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">manifest</text>
 </g>
 
 <g id="edge7" class="edge">
 <title>ont-&gt;knowledge</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" d="M501,-136.84C501,-126.84 501,-115.99 501,-105.91" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="498.55,-136.97 501,-143.97 503.45,-136.97 498.55,-136.97" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="503.45,-105.72 501,-98.72 498.55,-105.72 503.45,-105.72" />
+<path fill="none" stroke="#72928d" stroke-width="1.3" d="M534,-145.7C534,-133.14 534,-119.06 534,-106.34" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="531.55,-145.88 534,-152.88 536.45,-145.88 531.55,-145.88" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="536.45,-106.03 534,-99.03 531.55,-106.03 536.45,-106.03" />
 </g>
 
 <g id="edge5" class="edge">
 <title>ingest-&gt;ont</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" d="M267.77,-174.5C300.08,-174.5 335.04,-174.5 367.82,-174.5" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="267.4,-172.05 260.4,-174.5 267.4,-176.95 267.4,-172.05" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="368.21,-176.95 375.21,-174.5 368.21,-172.05 368.21,-176.95" />
-<text text-anchor="middle" x="317.75" y="-180.3" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">job / evidence REST</text>
+<path fill="none" stroke="#72928d" stroke-width="1.3" d="M267.48,-183.5C299.46,-183.5 334.42,-183.5 368.18,-183.5" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="267.22,-181.05 260.22,-183.5 267.22,-185.95 267.22,-181.05" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="368.37,-185.95 375.37,-183.5 368.37,-181.05 368.37,-185.95" />
+<text text-anchor="middle" x="317.75" y="-189.3" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">job / evidence REST</text>
 </g>
 
 <g id="edge6" class="edge">
 <title>ingest-&gt;evidence</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" d="M144,-136.57C144,-123.78 144,-109.6 144,-97.43" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="141.55,-136.97 144,-143.97 146.45,-136.97 141.55,-136.97" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="146.45,-97.15 144,-90.15 141.55,-97.15 146.45,-97.15" />
+<path fill="none" stroke="#72928d" stroke-width="1.3" d="M176.06,-147.72C191.53,-130.93 209.85,-111.06 224.38,-95.29" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="174.24,-146.08 171.3,-152.88 177.84,-149.4 174.24,-146.08" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="226.21,-96.92 229.15,-90.12 222.61,-93.6 226.21,-96.92" />
 </g>
 
-<g id="edge9" class="edge">
+<g id="edge10" class="edge">
 <title>warehouse-&gt;snapshot</title>
-<path fill="none" stroke="#72928d" stroke-width="1.3" d="M803,-143.97C803,-134.22 803,-123.13 803,-112.49" />
-<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="805.45,-112.21 803,-105.21 800.55,-112.21 805.45,-112.21" />
+<path fill="none" stroke="#72928d" stroke-width="1.3" d="M869,-152.88C869,-140.53 869,-125.91 869,-112.29" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="871.45,-112.28 869,-105.28 866.55,-112.28 871.45,-112.28" />
+</g>
+
+<g id="edge8" class="edge">
+<title>evidence-&gt;ont</title>
+<path fill="none" stroke="#72928d" stroke-width="1.3" stroke-dasharray="5,2" d="M305.85,-90.12C348.2,-107.26 406.98,-131.07 454.27,-150.21" />
+<polygon fill="#72928d" stroke="#72928d" stroke-width="1.3" points="453.46,-152.53 460.86,-152.88 455.29,-147.99 453.46,-152.53" />
+<text text-anchor="middle" x="465.5" y="-126.8" font-family="DejaVu Sans" font-size="9.00" fill="#53696a">native page rasters (RO)</text>
 </g>
 
 <g id="node1" class="node">
 <title>browser</title>
-<path fill="#e7f3ef" stroke="#8cbba9" d="M386.5,-486C386.5,-486 133.5,-486 133.5,-486 127.5,-486 121.5,-480 121.5,-474 121.5,-474 121.5,-437 121.5,-437 121.5,-431 127.5,-425 133.5,-425 133.5,-425 386.5,-425 386.5,-425 392.5,-425 398.5,-431 398.5,-437 398.5,-437 398.5,-474 398.5,-474 398.5,-480 392.5,-486 386.5,-486" />
-<svg width="18px" height="24px" fill="#087EA4" role="img" viewBox="0 0 24 24" x="142" y="-467" preserveAspectRatio="xMidYMid meet"><title>React</title><path d="M14.23 12.004a2.236 2.236 0 0 1-2.235 2.236 2.236 2.236 0 0 1-2.236-2.236 2.236 2.236 0 0 1 2.235-2.236 2.236 2.236 0 0 1 2.236 2.236zm2.648-10.69c-1.346 0-3.107.96-4.888 2.622-1.78-1.653-3.542-2.602-4.887-2.602-.41 0-.783.093-1.106.278-1.375.793-1.683 3.264-.973 6.365C1.98 8.917 0 10.42 0 12.004c0 1.59 1.99 3.097 5.043 4.03-.704 3.113-.39 5.588.988 6.38.32.187.69.275 1.102.275 1.345 0 3.107-.96 4.888-2.624 1.78 1.654 3.542 2.603 4.887 2.603.41 0 .783-.09 1.106-.275 1.374-.792 1.683-3.263.973-6.365C22.02 15.096 24 13.59 24 12.004c0-1.59-1.99-3.097-5.043-4.032.704-3.11.39-5.587-.988-6.38-.318-.184-.688-.277-1.092-.278zm-.005 1.09v.006c.225 0 .406.044.558.127.666.382.955 1.835.73 3.704-.054.46-.142.945-.25 1.44-.96-.236-2.006-.417-3.107-.534-.66-.905-1.345-1.727-2.035-2.447 1.592-1.48 3.087-2.292 4.105-2.295zm-9.77.02c1.012 0 2.514.808 4.11 2.28-.686.72-1.37 1.537-2.02 2.442-1.107.117-2.154.298-3.113.538-.112-.49-.195-.964-.254-1.42-.23-1.868.054-3.32.714-3.707.19-.09.4-.127.563-.132zm4.882 3.05c.455.468.91.992 1.36 1.564-.44-.02-.89-.034-1.345-.034-.46 0-.915.01-1.36.034.44-.572.895-1.096 1.345-1.565zM12 8.1c.74 0 1.477.034 2.202.093.406.582.802 1.203 1.183 1.86.372.64.71 1.29 1.018 1.946-.308.655-.646 1.31-1.013 1.95-.38.66-.773 1.288-1.18 1.87-.728.063-1.466.098-2.21.098-.74 0-1.477-.035-2.202-.093-.406-.582-.802-1.204-1.183-1.86-.372-.64-.71-1.29-1.018-1.946.303-.657.646-1.313 1.013-1.954.38-.66.773-1.286 1.18-1.868.728-.064 1.466-.098 2.21-.098zm-3.635.254c-.24.377-.48.763-.704 1.16-.225.39-.435.782-.635 1.174-.265-.656-.49-1.31-.676-1.947.64-.15 1.315-.283 2.015-.386zm7.26 0c.695.103 1.365.23 2.006.387-.18.632-.405 1.282-.66 1.933-.2-.39-.41-.783-.64-1.174-.225-.392-.465-.774-.705-1.146zm3.063.675c.484.15.944.317 1.375.498 1.732.74 2.852 1.708 2.852 2.476-.005.768-1.125 1.74-2.857 2.475-.42.18-.88.342-1.355.493-.28-.958-.646-1.956-1.1-2.98.45-1.017.81-2.01 1.085-2.964zm-13.395.004c.278.96.645 1.957 1.1 2.98-.45 1.017-.812 2.01-1.086 2.964-.484-.15-.944-.318-1.37-.5-1.732-.737-2.852-1.706-2.852-2.474 0-.768 1.12-1.742 2.852-2.476.42-.18.88-.342 1.356-.494zm11.678 4.28c.265.657.49 1.312.676 1.948-.64.157-1.316.29-2.016.39.24-.375.48-.762.705-1.158.225-.39.435-.788.636-1.18zm-9.945.02c.2.392.41.783.64 1.175.23.39.465.772.705 1.143-.695-.102-1.365-.23-2.006-.386.18-.63.406-1.282.66-1.933zM17.92 16.32c.112.493.2.968.254 1.423.23 1.868-.054 3.32-.714 3.708-.147.09-.338.128-.563.128-1.012 0-2.514-.807-4.11-2.28.686-.72 1.37-1.536 2.02-2.44 1.107-.118 2.154-.3 3.113-.54zm-11.83.01c.96.234 2.006.415 3.107.532.66.905 1.345 1.727 2.035 2.446-1.595 1.483-3.092 2.295-4.11 2.295-.22-.005-.406-.05-.553-.132-.666-.38-.955-1.834-.73-3.703.054-.46.142-.944.25-1.438zm4.56.64c.44.02.89.034 1.345.034.46 0 .915-.01 1.36-.034-.44.572-.895 1.095-1.345 1.565-.455-.47-.91-.993-1.36-1.565z" /></svg><svg width="18px" height="24px" fill="#AA344D" role="img" viewBox="0 0 24 24" x="169" y="-467" preserveAspectRatio="xMidYMid meet"><title>Apache ECharts</title><path d="M12 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0zm-.792 5.307c2.192-.025 4.366 1.134 5.43 3.304.909 1.852.878 3.61-.098 5.645-.477.995-.487 1.06-.241 1.578.214.452.727.779 1.221.779.454 0 1.15-.586 1.252-1.054.1-.454-.193-1.118-.607-1.377a10.11 10.11 0 0 1-.393-.255c-.129-.1.42-.38.741-.38.687 0 1.247.526 1.375 1.29.055.333.134.422.44.502.859.222 1.297 1.451.755 2.116-.22.27-.23.271-.305.042-.267-.801-.666-1.12-1.403-1.12-.319 0-.572.128-1.098.556-1.006.82-1.866 1.303-2.907 1.632-1.276.384-2.752.478-4.086.156-2.162-.431-4.232-2.11-5.252-4.257C4.758 11.782 5.135 9 7.033 7.077a5.924 5.924 0 0 1 4.175-1.77Z" /></svg><text text-anchor="start" x="196" y="-461.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Vhin · three workspace views</text>
-<text text-anchor="start" x="212" y="-452.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Analyst · Steward · Administrator</text>
-<text text-anchor="start" x="200" y="-443.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Data catalog · Context lab · Evaluation</text>
+<path fill="#e7f3ef" stroke="#8cbba9" d="M419.5,-495C419.5,-495 166.5,-495 166.5,-495 160.5,-495 154.5,-489 154.5,-483 154.5,-483 154.5,-446 154.5,-446 154.5,-440 160.5,-434 166.5,-434 166.5,-434 419.5,-434 419.5,-434 425.5,-434 431.5,-440 431.5,-446 431.5,-446 431.5,-483 431.5,-483 431.5,-489 425.5,-495 419.5,-495" />
+<svg width="18px" height="24px" fill="#087EA4" role="img" viewBox="0 0 24 24" x="175" y="-476" preserveAspectRatio="xMidYMid meet"><title>React</title><path d="M14.23 12.004a2.236 2.236 0 0 1-2.235 2.236 2.236 2.236 0 0 1-2.236-2.236 2.236 2.236 0 0 1 2.235-2.236 2.236 2.236 0 0 1 2.236 2.236zm2.648-10.69c-1.346 0-3.107.96-4.888 2.622-1.78-1.653-3.542-2.602-4.887-2.602-.41 0-.783.093-1.106.278-1.375.793-1.683 3.264-.973 6.365C1.98 8.917 0 10.42 0 12.004c0 1.59 1.99 3.097 5.043 4.03-.704 3.113-.39 5.588.988 6.38.32.187.69.275 1.102.275 1.345 0 3.107-.96 4.888-2.624 1.78 1.654 3.542 2.603 4.887 2.603.41 0 .783-.09 1.106-.275 1.374-.792 1.683-3.263.973-6.365C22.02 15.096 24 13.59 24 12.004c0-1.59-1.99-3.097-5.043-4.032.704-3.11.39-5.587-.988-6.38-.318-.184-.688-.277-1.092-.278zm-.005 1.09v.006c.225 0 .406.044.558.127.666.382.955 1.835.73 3.704-.054.46-.142.945-.25 1.44-.96-.236-2.006-.417-3.107-.534-.66-.905-1.345-1.727-2.035-2.447 1.592-1.48 3.087-2.292 4.105-2.295zm-9.77.02c1.012 0 2.514.808 4.11 2.28-.686.72-1.37 1.537-2.02 2.442-1.107.117-2.154.298-3.113.538-.112-.49-.195-.964-.254-1.42-.23-1.868.054-3.32.714-3.707.19-.09.4-.127.563-.132zm4.882 3.05c.455.468.91.992 1.36 1.564-.44-.02-.89-.034-1.345-.034-.46 0-.915.01-1.36.034.44-.572.895-1.096 1.345-1.565zM12 8.1c.74 0 1.477.034 2.202.093.406.582.802 1.203 1.183 1.86.372.64.71 1.29 1.018 1.946-.308.655-.646 1.31-1.013 1.95-.38.66-.773 1.288-1.18 1.87-.728.063-1.466.098-2.21.098-.74 0-1.477-.035-2.202-.093-.406-.582-.802-1.204-1.183-1.86-.372-.64-.71-1.29-1.018-1.946.303-.657.646-1.313 1.013-1.954.38-.66.773-1.286 1.18-1.868.728-.064 1.466-.098 2.21-.098zm-3.635.254c-.24.377-.48.763-.704 1.16-.225.39-.435.782-.635 1.174-.265-.656-.49-1.31-.676-1.947.64-.15 1.315-.283 2.015-.386zm7.26 0c.695.103 1.365.23 2.006.387-.18.632-.405 1.282-.66 1.933-.2-.39-.41-.783-.64-1.174-.225-.392-.465-.774-.705-1.146zm3.063.675c.484.15.944.317 1.375.498 1.732.74 2.852 1.708 2.852 2.476-.005.768-1.125 1.74-2.857 2.475-.42.18-.88.342-1.355.493-.28-.958-.646-1.956-1.1-2.98.45-1.017.81-2.01 1.085-2.964zm-13.395.004c.278.96.645 1.957 1.1 2.98-.45 1.017-.812 2.01-1.086 2.964-.484-.15-.944-.318-1.37-.5-1.732-.737-2.852-1.706-2.852-2.474 0-.768 1.12-1.742 2.852-2.476.42-.18.88-.342 1.356-.494zm11.678 4.28c.265.657.49 1.312.676 1.948-.64.157-1.316.29-2.016.39.24-.375.48-.762.705-1.158.225-.39.435-.788.636-1.18zm-9.945.02c.2.392.41.783.64 1.175.23.39.465.772.705 1.143-.695-.102-1.365-.23-2.006-.386.18-.63.406-1.282.66-1.933zM17.92 16.32c.112.493.2.968.254 1.423.23 1.868-.054 3.32-.714 3.708-.147.09-.338.128-.563.128-1.012 0-2.514-.807-4.11-2.28.686-.72 1.37-1.536 2.02-2.44 1.107-.118 2.154-.3 3.113-.54zm-11.83.01c.96.234 2.006.415 3.107.532.66.905 1.345 1.727 2.035 2.446-1.595 1.483-3.092 2.295-4.11 2.295-.22-.005-.406-.05-.553-.132-.666-.38-.955-1.834-.73-3.703.054-.46.142-.944.25-1.438zm4.56.64c.44.02.89.034 1.345.034.46 0 .915-.01 1.36-.034-.44.572-.895 1.095-1.345 1.565-.455-.47-.91-.993-1.36-1.565z" /></svg><svg width="18px" height="24px" fill="#AA344D" role="img" viewBox="0 0 24 24" x="202" y="-476" preserveAspectRatio="xMidYMid meet"><title>Apache ECharts</title><path d="M12 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0zm-.792 5.307c2.192-.025 4.366 1.134 5.43 3.304.909 1.852.878 3.61-.098 5.645-.477.995-.487 1.06-.241 1.578.214.452.727.779 1.221.779.454 0 1.15-.586 1.252-1.054.1-.454-.193-1.118-.607-1.377a10.11 10.11 0 0 1-.393-.255c-.129-.1.42-.38.741-.38.687 0 1.247.526 1.375 1.29.055.333.134.422.44.502.859.222 1.297 1.451.755 2.116-.22.27-.23.271-.305.042-.267-.801-.666-1.12-1.403-1.12-.319 0-.572.128-1.098.556-1.006.82-1.866 1.303-2.907 1.632-1.276.384-2.752.478-4.086.156-2.162-.431-4.232-2.11-5.252-4.257C4.758 11.782 5.135 9 7.033 7.077a5.924 5.924 0 0 1 4.175-1.77Z" /></svg><text text-anchor="start" x="229" y="-470.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Vhin · three workspace views</text>
+<text text-anchor="start" x="245" y="-461.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Analyst · Steward · Administrator</text>
+<text text-anchor="start" x="233" y="-452.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Data catalog · Context lab · Evaluation</text>
 </g>
 
 <g id="node2" class="node">
 <title>client</title>
-<path fill="#e7f3ef" stroke="#8cbba9" d="M565.5,-474.5C565.5,-474.5 436.5,-474.5 436.5,-474.5 430.5,-474.5 424.5,-468.5 424.5,-462.5 424.5,-462.5 424.5,-448.5 424.5,-448.5 424.5,-442.5 430.5,-436.5 436.5,-436.5 436.5,-436.5 565.5,-436.5 565.5,-436.5 571.5,-436.5 577.5,-442.5 577.5,-448.5 577.5,-448.5 577.5,-462.5 577.5,-462.5 577.5,-468.5 571.5,-474.5 565.5,-474.5" />
-<text text-anchor="start" x="452.5" y="-457.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">External agents</text>
-<text text-anchor="start" x="437.5" y="-448.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Optional scoped MCP clients</text>
+<path fill="#e7f3ef" stroke="#8cbba9" d="M598.5,-483.5C598.5,-483.5 469.5,-483.5 469.5,-483.5 463.5,-483.5 457.5,-477.5 457.5,-471.5 457.5,-471.5 457.5,-457.5 457.5,-457.5 457.5,-451.5 463.5,-445.5 469.5,-445.5 469.5,-445.5 598.5,-445.5 598.5,-445.5 604.5,-445.5 610.5,-451.5 610.5,-457.5 610.5,-457.5 610.5,-471.5 610.5,-471.5 610.5,-477.5 604.5,-483.5 598.5,-483.5" />
+<text text-anchor="start" x="485.5" y="-466.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">External agents</text>
+<text text-anchor="start" x="470.5" y="-457.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Optional scoped MCP clients</text>
 </g>
 
 <g id="node3" class="node">
 <title>cloud</title>
-<path fill="#f3f6fc" stroke="#b9c9e0" d="M808,-479C808,-479 616,-479 616,-479 610,-479 604,-473 604,-467 604,-467 604,-444 604,-444 604,-438 610,-432 616,-432 616,-432 808,-432 808,-432 814,-432 820,-438 820,-444 820,-444 820,-467 820,-467 820,-473 814,-479 808,-479" />
-<text text-anchor="start" x="678.5" y="-462.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Gemini API</text>
-<text text-anchor="start" x="617" y="-452.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">API: chat · ontology: optional embeddings</text>
-<text text-anchor="start" x="650.5" y="-443.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Ingest: optional crop vision</text>
+<path fill="#f3f6fc" stroke="#b9c9e0" d="M877.5,-488C877.5,-488 648.5,-488 648.5,-488 642.5,-488 636.5,-482 636.5,-476 636.5,-476 636.5,-453 636.5,-453 636.5,-447 642.5,-441 648.5,-441 648.5,-441 877.5,-441 877.5,-441 883.5,-441 889.5,-447 889.5,-453 889.5,-453 889.5,-476 889.5,-476 889.5,-482 883.5,-488 877.5,-488" />
+<text text-anchor="start" x="729.5" y="-471.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Gemini API</text>
+<text text-anchor="start" x="649.5" y="-461.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">API: chat / inspected pixels · optional embeddings</text>
+<text text-anchor="start" x="701.5" y="-452.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Ingest: optional crop vision</text>
 </g>
 
 <g id="node4" class="node">
 <title>api</title>
-<path fill="white" stroke="#cedad9" d="M619,-323C619,-323 383,-323 383,-323 377,-323 371,-317 371,-311 371,-311 371,-265 371,-265 371,-259 377,-253 383,-253 383,-253 619,-253 619,-253 625,-253 631,-259 631,-265 631,-265 631,-311 631,-311 631,-317 625,-323 619,-323" />
-<svg width="18px" height="24px" fill="#009688" role="img" viewBox="0 0 24 24" x="391" y="-300" preserveAspectRatio="xMidYMid meet"><title>FastAPI</title><path d="M12 .0387C5.3729.0384.0003 5.3931 0 11.9988c-.001 6.6066 5.372 11.9628 12 11.9625 6.628.0003 12.001-5.3559 12-11.9625-.0003-6.6057-5.3729-11.9604-12-11.96m-.829 5.4153h7.55l-7.5805 5.3284h5.1828L5.279 18.5436q2.9466-6.5444 5.892-13.0896" /></svg><text text-anchor="start" x="485" y="-299.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">API :8000</text>
-<text text-anchor="start" x="431.5" y="-289.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Native agent · SSE · metric compiler</text>
-<text text-anchor="start" x="433" y="-280.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Scoped bearer-token MCP (optional)</text>
-<text text-anchor="start" x="418" y="-271.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Both networks · uploads RW / evidence RO</text>
+<path fill="white" stroke="#cedad9" d="M652,-332C652,-332 416,-332 416,-332 410,-332 404,-326 404,-320 404,-320 404,-274 404,-274 404,-268 410,-262 416,-262 416,-262 652,-262 652,-262 658,-262 664,-268 664,-274 664,-274 664,-320 664,-320 664,-326 658,-332 652,-332" />
+<svg width="18px" height="24px" fill="#009688" role="img" viewBox="0 0 24 24" x="424" y="-309" preserveAspectRatio="xMidYMid meet"><title>FastAPI</title><path d="M12 .0387C5.3729.0384.0003 5.3931 0 11.9988c-.001 6.6066 5.372 11.9628 12 11.9625 6.628.0003 12.001-5.3559 12-11.9625-.0003-6.6057-5.3729-11.9604-12-11.96m-.829 5.4153h7.55l-7.5805 5.3284h5.1828L5.279 18.5436q2.9466-6.5444 5.892-13.0896" /></svg><text text-anchor="start" x="518" y="-308.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">API :8000</text>
+<text text-anchor="start" x="464.5" y="-298.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Native agent · SSE · metric compiler</text>
+<text text-anchor="start" x="466" y="-289.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Scoped bearer-token MCP (optional)</text>
+<text text-anchor="start" x="451" y="-280.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Both networks · uploads RW / evidence RO</text>
 </g>
 
 <g id="node5" class="node">
 <title>ont</title>
-<path fill="#e7f3ef" stroke="#8cbba9" d="M614.5,-205C614.5,-205 387.5,-205 387.5,-205 381.5,-205 375.5,-199 375.5,-193 375.5,-193 375.5,-156 375.5,-156 375.5,-150 381.5,-144 387.5,-144 387.5,-144 614.5,-144 614.5,-144 620.5,-144 626.5,-150 626.5,-156 626.5,-156 626.5,-193 626.5,-193 626.5,-199 620.5,-205 614.5,-205" />
-<svg width="18px" height="24px" fill="#303744" role="img" viewBox="0 0 24 24" x="396" y="-186" preserveAspectRatio="xMidYMid meet"><title>Model Context Protocol</title><path d="M13.85 0a4.16 4.16 0 0 0-2.95 1.217L1.456 10.66a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l9.442-9.442a2.49 2.49 0 0 1 3.541 0 2.49 2.49 0 0 1 0 3.541L8.59 12.97l-.1.1a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l.1-.098 7.03-7.034a2.49 2.49 0 0 1 3.542 0l.049.05a2.49 2.49 0 0 1 0 3.54l-8.54 8.54a1.96 1.96 0 0 0 0 2.755l1.753 1.753a.835.835 0 0 0 1.18 0 .835.835 0 0 0 0-1.18l-1.753-1.753a.266.266 0 0 1 0-.394l8.54-8.54a4.185 4.185 0 0 0 0-5.9l-.05-.05a4.16 4.16 0 0 0-2.95-1.218c-.2 0-.401.02-.6.048a4.17 4.17 0 0 0-1.17-3.552A4.16 4.16 0 0 0 13.85 0m0 3.333a.84.84 0 0 0-.59.245L6.275 10.56a4.186 4.186 0 0 0 0 5.902 4.186 4.186 0 0 0 5.902 0L19.16 9.48a.835.835 0 0 0 0-1.18.835.835 0 0 0-1.18 0l-6.985 6.984a2.49 2.49 0 0 1-3.54 0 2.49 2.49 0 0 1 0-3.54l6.983-6.985a.835.835 0 0 0 0-1.18.84.84 0 0 0-.59-.245" /></svg><text text-anchor="start" x="452" y="-180.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Ontology MCP :8011</text>
-<text text-anchor="start" x="423" y="-171.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Ranking · graph · review · learning · jobs</text>
-<text text-anchor="start" x="429" y="-162.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Both networks · FastEmbed or Gemini</text>
+<path fill="#e7f3ef" stroke="#8cbba9" d="M680.5,-214C680.5,-214 387.5,-214 387.5,-214 381.5,-214 375.5,-208 375.5,-202 375.5,-202 375.5,-165 375.5,-165 375.5,-159 381.5,-153 387.5,-153 387.5,-153 680.5,-153 680.5,-153 686.5,-153 692.5,-159 692.5,-165 692.5,-165 692.5,-202 692.5,-202 692.5,-208 686.5,-214 680.5,-214" />
+<svg width="18px" height="24px" fill="#303744" role="img" viewBox="0 0 24 24" x="396" y="-195" preserveAspectRatio="xMidYMid meet"><title>Model Context Protocol</title><path d="M13.85 0a4.16 4.16 0 0 0-2.95 1.217L1.456 10.66a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l9.442-9.442a2.49 2.49 0 0 1 3.541 0 2.49 2.49 0 0 1 0 3.541L8.59 12.97l-.1.1a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l.1-.098 7.03-7.034a2.49 2.49 0 0 1 3.542 0l.049.05a2.49 2.49 0 0 1 0 3.54l-8.54 8.54a1.96 1.96 0 0 0 0 2.755l1.753 1.753a.835.835 0 0 0 1.18 0 .835.835 0 0 0 0-1.18l-1.753-1.753a.266.266 0 0 1 0-.394l8.54-8.54a4.185 4.185 0 0 0 0-5.9l-.05-.05a4.16 4.16 0 0 0-2.95-1.218c-.2 0-.401.02-.6.048a4.17 4.17 0 0 0-1.17-3.552A4.16 4.16 0 0 0 13.85 0m0 3.333a.84.84 0 0 0-.59.245L6.275 10.56a4.186 4.186 0 0 0 0 5.902 4.186 4.186 0 0 0 5.902 0L19.16 9.48a.835.835 0 0 0 0-1.18.835.835 0 0 0-1.18 0l-6.985 6.984a2.49 2.49 0 0 1-3.54 0 2.49 2.49 0 0 1 0-3.54l6.983-6.985a.835.835 0 0 0 0-1.18.84.84 0 0 0-.59-.245" /></svg><text text-anchor="start" x="485" y="-189.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Ontology MCP :8011</text>
+<text text-anchor="start" x="456" y="-180.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Ranking · graph · review · learning · jobs</text>
+<text text-anchor="start" x="423" y="-171.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Text: FastEmbed / Gemini · optional native image index</text>
 </g>
 
 <g id="node6" class="node">
 <title>ingest</title>
-<path fill="white" stroke="#cedad9" d="M248,-205C248,-205 40,-205 40,-205 34,-205 28,-199 28,-193 28,-193 28,-156 28,-156 28,-150 34,-144 40,-144 40,-144 248,-144 248,-144 254,-144 260,-150 260,-156 260,-156 260,-193 260,-193 260,-199 254,-205 248,-205" />
-<svg width="18px" height="24px" viewBox="0 0 1024 1024" version="1.1" xml:space="preserve" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;" x="48" y="-186" preserveAspectRatio="xMidYMid meet">
+<path fill="white" stroke="#cedad9" d="M248,-214C248,-214 40,-214 40,-214 34,-214 28,-208 28,-202 28,-202 28,-165 28,-165 28,-159 34,-153 40,-153 40,-153 248,-153 248,-153 254,-153 260,-159 260,-165 260,-165 260,-202 260,-202 260,-208 254,-214 248,-214" />
+<svg width="18px" height="24px" viewBox="0 0 1024 1024" version="1.1" xml:space="preserve" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:1.5;" x="48" y="-195" preserveAspectRatio="xMidYMid meet">
     <g id="Docling" transform="matrix(1.07666,0,0,1.07666,-35.9018,-84.1562)">
         <g id="Outline" transform="matrix(1,0,0,1,-0.429741,55.0879)">
             <path d="M394.709,69.09C417.34,35.077 467.97,30.178 478.031,55.609C486.35,55.043 494.726,54.701 503.158,54.589C533.157,45.238 560.496,47.419 584.65,60.732C800.941,96.66 966.069,284.814 966.069,511.232C966.069,763.284 761.435,967.918 509.383,967.918C433.692,967.918 362.277,949.464 299.385,916.808L242.3,931.993C203.092,943.242 187.715,928.369 208.575,891.871C208.935,891.24 216.518,879.37 223.997,867.677C119.604,783.975 52.698,655.355 52.698,511.232C52.698,298.778 198.086,120.013 394.709,69.09Z" style="fill:white;" />
@@ -254,52 +261,52 @@
         <linearGradient id="_Linear6" x1="0" y1="0" x2="1" y2="0" gradientUnits="userSpaceOnUse" gradientTransform="matrix(1.01113,-68.2054,68.2054,1.01113,482.996,741.463)"><stop offset="0" style="stop-color:white;stop-opacity:1" /><stop offset="1" style="stop-color:rgb(179,179,179);stop-opacity:1" /></linearGradient>
         <linearGradient id="_Linear7" x1="0" y1="0" x2="1" y2="0" gradientUnits="userSpaceOnUse" gradientTransform="matrix(-7.13599,-34.117,34.117,-7.13599,578.793,922.144)"><stop offset="0" style="stop-color:rgb(164,164,164);stop-opacity:1" /><stop offset="1" style="stop-color:rgb(106,106,106);stop-opacity:1" /></linearGradient>
     </defs>
-</svg><text text-anchor="start" x="115" y="-180.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Ingest worker</text>
-<text text-anchor="start" x="84.5" y="-171.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Docling · PyMuPDF · OCR · crops</text>
-<text text-anchor="start" x="75" y="-162.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">app_net · uploads RO / evidence RW</text>
+</svg><text text-anchor="start" x="115" y="-189.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Ingest worker</text>
+<text text-anchor="start" x="84.5" y="-180.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Docling · PyMuPDF · OCR · crops</text>
+<text text-anchor="start" x="75" y="-171.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">app_net · uploads RO / evidence RW</text>
 </g>
 
 <g id="node7" class="node">
 <title>warehouse</title>
-<path fill="#fff9e4" stroke="#d4c178" d="M901.5,-205C901.5,-205 704.5,-205 704.5,-205 698.5,-205 692.5,-199 692.5,-193 692.5,-193 692.5,-156 692.5,-156 692.5,-150 698.5,-144 704.5,-144 704.5,-144 901.5,-144 901.5,-144 907.5,-144 913.5,-150 913.5,-156 913.5,-156 913.5,-193 913.5,-193 913.5,-199 907.5,-205 901.5,-205" />
-<svg width="18px" height="24px" fill="#252525" role="img" viewBox="0 0 24 24" x="713" y="-186" preserveAspectRatio="xMidYMid meet"><title>DuckDB</title><path d="M12 0C5.363 0 0 5.363 0 12s5.363 12 12 12 12-5.363 12-12S18.637 0 12 0zM9.502 7.03a4.974 4.974 0 0 1 4.97 4.97 4.974 4.974 0 0 1-4.97 4.97A4.974 4.974 0 0 1 4.532 12a4.974 4.974 0 0 1 4.97-4.97zm6.563 3.183h2.351c.98 0 1.787.782 1.787 1.762s-.807 1.789-1.787 1.789h-2.351v-3.551z" /></svg><text text-anchor="start" x="750.5" y="-180.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">DuckDB worker :8012</text>
-<text text-anchor="start" x="740" y="-171.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">AST guard · killable read-only SQL</text>
-<text text-anchor="start" x="749.5" y="-162.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">exec_internal only · no egress</text>
+<path fill="#fff9e4" stroke="#d4c178" d="M967.5,-214C967.5,-214 770.5,-214 770.5,-214 764.5,-214 758.5,-208 758.5,-202 758.5,-202 758.5,-165 758.5,-165 758.5,-159 764.5,-153 770.5,-153 770.5,-153 967.5,-153 967.5,-153 973.5,-153 979.5,-159 979.5,-165 979.5,-165 979.5,-202 979.5,-202 979.5,-208 973.5,-214 967.5,-214" />
+<svg width="18px" height="24px" fill="#252525" role="img" viewBox="0 0 24 24" x="779" y="-195" preserveAspectRatio="xMidYMid meet"><title>DuckDB</title><path d="M12 0C5.363 0 0 5.363 0 12s5.363 12 12 12 12-5.363 12-12S18.637 0 12 0zM9.502 7.03a4.974 4.974 0 0 1 4.97 4.97 4.974 4.974 0 0 1-4.97 4.97A4.974 4.974 0 0 1 4.532 12a4.974 4.974 0 0 1 4.97-4.97zm6.563 3.183h2.351c.98 0 1.787.782 1.787 1.762s-.807 1.789-1.787 1.789h-2.351v-3.551z" /></svg><text text-anchor="start" x="816.5" y="-189.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">DuckDB worker :8012</text>
+<text text-anchor="start" x="806" y="-180.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">AST guard · killable read-only SQL</text>
+<text text-anchor="start" x="815.5" y="-171.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">exec_internal only · no egress</text>
 </g>
 
 <g id="node8" class="node">
 <title>session</title>
-<path fill="#eaf1f1" stroke="#cedad9" d="M223.5,-309.48C223.5,-312.11 194.14,-314.25 158,-314.25 121.86,-314.25 92.5,-312.11 92.5,-309.48 92.5,-309.48 92.5,-266.52 92.5,-266.52 92.5,-263.89 121.86,-261.75 158,-261.75 194.14,-261.75 223.5,-263.89 223.5,-266.52 223.5,-266.52 223.5,-309.48 223.5,-309.48" />
-<path fill="none" stroke="#cedad9" d="M223.5,-309.48C223.5,-306.84 194.14,-304.7 158,-304.7 121.86,-304.7 92.5,-306.84 92.5,-309.48" />
-<text text-anchor="start" x="123" y="-290.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Session DB</text>
-<text text-anchor="start" x="105.5" y="-280.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Profiles · turns · results</text>
+<path fill="#eaf1f1" stroke="#cedad9" d="M240.5,-318.48C240.5,-321.11 211.14,-323.25 175,-323.25 138.86,-323.25 109.5,-321.11 109.5,-318.48 109.5,-318.48 109.5,-275.52 109.5,-275.52 109.5,-272.89 138.86,-270.75 175,-270.75 211.14,-270.75 240.5,-272.89 240.5,-275.52 240.5,-275.52 240.5,-318.48 240.5,-318.48" />
+<path fill="none" stroke="#cedad9" d="M240.5,-318.48C240.5,-315.84 211.14,-313.7 175,-313.7 138.86,-313.7 109.5,-315.84 109.5,-318.48" />
+<text text-anchor="start" x="140" y="-299.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Session DB</text>
+<text text-anchor="start" x="122.5" y="-289.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Profiles · turns · results</text>
 </g>
 
 <g id="node9" class="node">
 <title>knowledge</title>
-<path fill="#eaf1f1" stroke="#cedad9" d="M591.5,-92.78C591.5,-96.01 550.94,-98.63 501,-98.63 451.06,-98.63 410.5,-96.01 410.5,-92.78 410.5,-92.78 410.5,-40.22 410.5,-40.22 410.5,-36.99 451.06,-34.37 501,-34.37 550.94,-34.37 591.5,-36.99 591.5,-40.22 591.5,-40.22 591.5,-92.78 591.5,-92.78" />
-<path fill="none" stroke="#cedad9" d="M591.5,-92.78C591.5,-89.56 550.94,-86.94 501,-86.94 451.06,-86.94 410.5,-89.56 410.5,-92.78" />
-<text text-anchor="start" x="462.5" y="-73.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Ontology DB</text>
-<text text-anchor="start" x="449.5" y="-63.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">SQLite · FTS5 · vectors</text>
-<text text-anchor="start" x="423.5" y="-54.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Evidence · usage · learning queue</text>
+<path fill="#eaf1f1" stroke="#cedad9" d="M627.5,-92.78C627.5,-96.01 585.59,-98.63 534,-98.63 482.41,-98.63 440.5,-96.01 440.5,-92.78 440.5,-92.78 440.5,-40.22 440.5,-40.22 440.5,-36.99 482.41,-34.37 534,-34.37 585.59,-34.37 627.5,-36.99 627.5,-40.22 627.5,-40.22 627.5,-92.78 627.5,-92.78" />
+<path fill="none" stroke="#cedad9" d="M627.5,-92.78C627.5,-89.56 585.59,-86.94 534,-86.94 482.41,-86.94 440.5,-89.56 440.5,-92.78" />
+<text text-anchor="start" x="495.5" y="-73.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Ontology DB</text>
+<text text-anchor="start" x="453.5" y="-63.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">SQLite · FTS5 · text / image vectors</text>
+<text text-anchor="start" x="456.5" y="-54.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Evidence · usage · learning queue</text>
 </g>
 
 <g id="node10" class="node">
 <title>evidence</title>
-<polygon fill="#eaf1f1" stroke="#cedad9" points="232,-90 229,-94 208,-94 205,-90 56,-90 56,-43 232,-43 232,-90" />
-<text text-anchor="start" x="85" y="-73.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Document volumes</text>
-<text text-anchor="start" x="69" y="-63.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Original uploads · page/crop PNG</text>
-<text text-anchor="start" x="99" y="-54.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Ingest model cache</text>
+<polygon fill="#eaf1f1" stroke="#cedad9" points="338,-90 335,-94 314,-94 311,-90 162,-90 162,-43 338,-43 338,-90" />
+<text text-anchor="start" x="191" y="-73.2" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Document volumes</text>
+<text text-anchor="start" x="175" y="-63.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Original uploads · page/crop PNG</text>
+<text text-anchor="start" x="205" y="-54.8" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Ingest model cache</text>
 </g>
 
 <g id="node11" class="node">
 <title>snapshot</title>
-<path fill="#fff9e4" stroke="#cedad9" d="M890,-98C890,-101.86 851.01,-105 803,-105 754.99,-105 716,-101.86 716,-98 716,-98 716,-35 716,-35 716,-31.14 754.99,-28 803,-28 851.01,-28 890,-31.14 890,-35 890,-35 890,-98 890,-98" />
-<path fill="none" stroke="#cedad9" d="M890,-98C890,-94.14 851.01,-91 803,-91 754.99,-91 716,-94.14 716,-98" />
-<text text-anchor="start" x="740" y="-77.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Immutable snapshot</text>
-<text text-anchor="start" x="758.5" y="-68.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">DuckDB + manifest</text>
-<text text-anchor="start" x="729" y="-59.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Commerce fixture · seven tables</text>
-<text text-anchor="start" x="732.5" y="-50.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Image-baked or read-only bind</text>
+<path fill="#fff9e4" stroke="#cedad9" d="M956,-98C956,-101.86 917.01,-105 869,-105 820.99,-105 782,-101.86 782,-98 782,-98 782,-35 782,-35 782,-31.14 820.99,-28 869,-28 917.01,-28 956,-31.14 956,-35 956,-35 956,-98 956,-98" />
+<path fill="none" stroke="#cedad9" d="M956,-98C956,-94.14 917.01,-91 869,-91 820.99,-91 782,-94.14 782,-98" />
+<text text-anchor="start" x="806" y="-77.7" font-family="DejaVu Sans" font-weight="bold" font-size="11.00" fill="#203639">Immutable snapshot</text>
+<text text-anchor="start" x="824.5" y="-68.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">DuckDB + manifest</text>
+<text text-anchor="start" x="795" y="-59.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Commerce fixture · seven tables</text>
+<text text-anchor="start" x="798.5" y="-50.3" font-family="DejaVu Sans" font-size="9.00" fill="#203639">Image-baked or read-only bind</text>
 </g>
 </g>
 </svg>

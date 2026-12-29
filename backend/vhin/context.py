@@ -351,10 +351,10 @@ class ContextStore:
         self._index(db,ident)
         return ident
 
-    def _learned(self, db, draft: KnowledgeDraft, source_key, source_version, active=True, snapshot=""):
+    def _learned(self, db, draft: KnowledgeDraft, source_key, source_version, active=True, snapshot="", *, ident=None):
         if draft.kind!="snippet" or draft.source_kind!="extracted":
             raise ValueError("Learned knowledge must be a source-derived snippet")
-        ident=self._create(db,draft)
+        ident=self._create(db,draft,ident)
         db.execute("INSERT INTO snippet_sources VALUES(?,?,?,?,?,?)",(ident,source_key,source_version,int(active),snapshot,now()))
         return ident
 

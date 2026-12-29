@@ -79,3 +79,37 @@ Add another distinct client entry with its own digest/profile as needed. A write
     docker compose up -d --force-recreate api
 
 Configure a local MCP client to send `Authorization: Bearer <token>` to the endpoint. This is a local static-token policy boundary for MCP, not OAuth or a multi-tenant deployment. Never expose the owner REST API publicly; do not commit tokens or .env. Agent profiles constrain domains, datasets and tools. Domain hierarchy does not automatically grant child access. If an MCP client is hosted remotely, localhost refers to its own machine; this endpoint intentionally is not a public hosted service.
+
+
+## Native visual retrieval
+
+Use both Compose files to enable the optional CPU index:
+
+```fish
+docker compose -f compose.yaml -f compose.visual.yaml up -d --build
+curl http://127.0.0.1:8000/api/health
+```
+
+The ontology service reads the existing evidence volume read-only and stores
+versioned page matrices and model weights in its existing ontology volume.
+The first Hugging Face model download may be substantial; CPU indexing runs
+asynchronously, two pages at a time. The default checkpoint is
+`ModernVBERT/colmodernvbert-hf`, as specified in the Transformers
+[ColModernVBert documentation](https://huggingface.co/docs/transformers/model_doc/colmodernvbert).
+The worker records the resolved immutable model commit; set `VHIN_VISUAL_REVISION`
+to that commit for repeat runs. `VHIN_VISUAL_THREADS` defaults to 4.
+The optional explicit alternative `VHIN_VISUAL_MODEL=vidore/colqwen2-v1.0-hf`
+uses a substantially larger Qwen2-VL-based retriever and requires much more
+host RAM; it is **not** an automatic fallback. The supplied images use the
+locked CPU wheels. Host environments with compatible CUDA Torch can set
+`VHIN_VISUAL_DEVICE=cuda`, but the Compose image does not contain CUDA Torch.
+No claim is made that either checkpoint fits a 4 GiB GPU.
+
+`native_visual.status` in the health response and administrator view reports
+loading, indexing, ready, failed, empty or disabled. Missing weights or inference
+failure never count as successful retrieval; the normal text path remains usable
+while this optional index is unavailable. Do not reset volumes to activate it.
+Return to the base stack using `docker compose -f compose.yaml up -d --build`.
+When vision is explicitly configured, image inspection may send a selected
+source page/crop to the configured Gemini chat model. Image vectors are not
+sent to Gemini.

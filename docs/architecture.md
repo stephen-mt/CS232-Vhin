@@ -53,6 +53,30 @@ Certified metrics are deployment YAML with one base table, trusted SQL expressio
 
 Uploaded PDF/PNG/JPEG files (20 MiB) generate source-positioned evidence via Docling, PyMuPDF and Pillow. Original page images, table Markdown/HTML and available crops are persisted; optional crop vision produces text summaries. New nonempty extracted elements become active learned snippets, not automatic authoritative business rules. New ingestion keeps flat cell/raw text in the text baseline and preserves table Markdown and vision summaries in the media representation. Previously created knowledge is not rewritten automatically; manually review/re-ingest old content if a strict ablation is needed. Failed jobs can be retried. Content-hash deduplication preserves original uploads. Replacement by same domain/filename invalidates source-managed snippets; there is no connector CDC or automatic retirement of curated Pages.
 
+### Native visual evidence (optional)
+
+The native path embeds original, upright page rasters with ColModernVBERT
+(or an explicitly selected ColQwen2 checkpoint). It retains a matrix of
+unit-normalized token representations per page, not a single pooled vector.
+The SQLite index stores FP16 matrices with model revision, asset hash, shape,
+document and page identity. Search uses the average of each query token's
+maximum cosine similarity against document tokens (rank-equivalent to
+ColBERT's sum of MaxSim scores). Only currently active, scoped source versions
+are scored. This exact scan over stored vectors is intended for the bounded
+local corpus, not a distributed ANN index.
+
+Text BM25, dense vectors and document/page context produce one page-ranked
+stream. A native image stream provides a separate equal RRF vote per physical
+page. On a shared page, return its matched element; a pixel-only match returns
+an actual full-page evidence anchor with no fabricated text. Prioritize distinct
+pages while preserving non-document authority slots and secondary snippets.
+Governed Pages still use existing authority resolution. Image-only anchors do
+not enter raw, text or media-text indexes. With the optional deployment enabled,
+failed layout processing can retain real page images as partial evidence.
+The agent's bounded image-inspection tool can read only evidence retrieved in
+the current turn, and whole-page image citations require inspection before
+structured final output. The visual score itself is not proof of a claim.
+
 ## Bundled commerce fixture
 
 The immutable image-built warehouse contains seven synthetic tables: sales, customers, products, fulfillment, refund_events, finance_plan and supplier_terms. Primary keys and documented join grains define the intended relationships; multi-event refunds and monthly plan joins intentionally exercise fan-out. Targets are independent synthetic planning values. Finance-only supplier terms and the contradictory carrier-claim Pages exercise scope and conflict handling. A one-time fixture version installs governed definitions plus three historical SQL-template observations with exact source quotations; these are not live model-generated outputs. Commerce profiles are inserted only for this fixture version and do not overwrite user profiles.

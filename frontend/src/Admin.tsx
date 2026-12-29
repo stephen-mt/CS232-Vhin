@@ -298,6 +298,7 @@ export function Admin({
                   </div>
                 ))}
               </div>
+              {health.native_visual?.enabled && <div className="service-list"><div><strong>Native visual index</strong><span>{health.native_visual.indexed_pages ?? 0}/{health.native_visual.candidate_pages ?? 0} pages · {health.native_visual.status}</span></div></div>}
               <p className="panel-note">
                 Provider configuration is managed through the deployment
                 environment (.env). Changing a workspace view does not grant
