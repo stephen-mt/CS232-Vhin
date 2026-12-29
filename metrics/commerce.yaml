@@ -9,9 +9,6 @@
   allowed_dimensions:
   - carrier
   time_column: promised_date
-  ontology_page_id: commerce-ontime
-  status: certified
-  definition_sha256: b9301dc11779daceb02c277b36493ab8054c3e4f3eb42b5847c672dea468ec37
 - id: shipping_expense
   name: Shipping expense
   description: Total shipping cost, including lost shipments. VND.
@@ -22,9 +19,6 @@
   - carrier
   - delivery_status
   time_column: promised_date
-  ontology_page_id: commerce-shipping-cost
-  status: certified
-  definition_sha256: d31e76509e23c25af5dcb541386794219aa9451d3ca0b49f909b1daa2eaa1f98
 - id: cash_refunded
   name: Cash refunded
   description: Sum of payment reversal events. VND.
@@ -34,6 +28,3 @@
   allowed_dimensions:
   - reason
   time_column: refund_date
-  ontology_page_id: commerce-refund-amount
-  status: certified
-  definition_sha256: 49d5ddea7635c20af3f86000746ed9a2b0fdf1155e313ebef5f0af1b10bcb998

@@ -190,7 +190,7 @@ export function Select({
   )
 }
 
-// For long lists (ontology concepts, stored results), a real filterable
+// For long lists (document lists, stored results), a real filterable
 // listbox is more useful than scrolling. cmdk handles keyboard navigation
 // and filtering; Radix manages positioning, dismissal and focus restoration.
 function SearchableSelect({

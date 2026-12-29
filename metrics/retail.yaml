@@ -11,9 +11,6 @@
   - category
   - channel
   time_column: order_date
-  ontology_page_id: retail-revenue-v2
-  status: certified
-  definition_sha256: fd80e514bcda69da55c47d369850403d6f14362b88625cfb368fcecded48dfb2
 - id: order_count
   name: Completed orders
   description: Number of distinct completed orders.
@@ -26,9 +23,6 @@
   - category
   - channel
   time_column: order_date
-  ontology_page_id: retail-orders
-  status: certified
-  definition_sha256: cb2670bf963ee1f4d4baa4dc3c984d88ff21af7a23cf445997ef161464c1a1c7
 - id: gross_margin
   name: Gross margin
   description: Completed net revenue less cost of goods sold. VND.
@@ -41,6 +35,3 @@
   - category
   - channel
   time_column: order_date
-  ontology_page_id: retail-margin
-  status: certified
-  definition_sha256: db324ef30a969c47aea849de1f09bd5449de9fda40cbf3dc5851564aa8557e45

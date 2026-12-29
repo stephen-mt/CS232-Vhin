@@ -1,5 +1,4 @@
-"""Certified declarative metrics, not utterance-triggered rules."""
-import hashlib
+"""Optional fixed, declarative demo metrics."""
 import os
 from datetime import date
 from pathlib import Path
@@ -16,16 +15,6 @@ def definitions():
             result[m["id"]]=m
     return result
 
-def validate_definition(metric, item):
-    """Use the same current Page contract for discovery and execution."""
-    if item.get("status")!="certified":
-        raise ValueError("Metric definition is not currently certified")
-    if item.get("conflicts"):
-        raise ValueError("Metric has conflicting certified definitions; resolve in the ontology before execution")
-    expected=metric.get("definition_sha256")
-    if expected and hashlib.sha256(item["body"].encode()).hexdigest()!=expected:
-        raise ValueError("Certified Page content does not match the metric contract")
-
 class MetricQuery(BaseModel):
     metric_id:str
     dimensions:list[str]=Field(default_factory=list,max_length=5)
@@ -34,7 +23,7 @@ class MetricQuery(BaseModel):
     end:str|None=None
 
 def compile_metric(m,q:MetricQuery,allowed:list[str]):
-    if m["status"]!="certified" or m["base_table"] not in allowed: raise ValueError("Metric outside scope")
+    if m["base_table"] not in allowed: raise ValueError("Metric outside scope")
     dims=q.dimensions
     if len(set(dims))!=len(dims) or not set(dims+list(q.filters)).issubset(m["allowed_dimensions"]): raise ValueError("Invalid metric dimension/filter")
     def ident(s):
@@ -42,7 +31,7 @@ def compile_metric(m,q:MetricQuery,allowed:list[str]):
         return '"'+s+'"'
     locked=m.get("default_filters",{})
     if any(key in locked and locked[key]!=value for key,value in q.filters.items()):
-        raise ValueError("Cannot override a certified metric's locked filter")
+        raise ValueError("Cannot override the metric's fixed filter")
     filters=q.filters|locked
     predicates=[ident(k)+" = ?" for k in filters]
     params=list(filters.values())

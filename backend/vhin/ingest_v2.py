@@ -1,4 +1,4 @@
-"""CPU Docling extraction + raster evidence. The worker never writes ontology.db."""
+"""Isolated Docling/OCR and raster extraction; explicit optional Gemini enrichment."""
 from __future__ import annotations
 import json
 import os
@@ -7,14 +7,12 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-import httpx
 from PIL import Image,ImageOps
-from .context import uid
+from .documents import uid, DocumentStore, PROCESSING
 from .provider import model_config
 
-ONT=os.getenv("VHIN_ONTOLOGY_URL","http://ontology-mcp:8011")
-UPLOADS=Path(os.getenv("VHIN_UPLOADS","/tmp/vhin-v2/uploads"))
-EVIDENCE=Path(os.getenv("VHIN_EVIDENCE","/tmp/vhin-v2/evidence"))
+UPLOADS=Path(os.getenv("VHIN_UPLOADS","/tmp/vhin-v3/uploads"))
+EVIDENCE=Path(os.getenv("VHIN_EVIDENCE","/tmp/vhin-v3/evidence"))
 Image.MAX_IMAGE_PIXELS=40_000_000
 
 def normalized_bbox(coords,width,height,origin):
@@ -31,35 +29,22 @@ def crop_bounds(box,w,h,padding=4):
     import math
     return max(0,math.floor(box[0]*w)-padding),max(0,math.floor(box[1]*h)-padding),min(w,math.ceil(box[2]*w)+padding),min(h,math.ceil(box[3]*h)+padding)
 
-def call(path,data=None):
-    with httpx.Client(timeout=60,trust_env=False) as c:
-        r=c.post(ONT+path,json=data);r.raise_for_status();return r.json()
-
-def raster_only_evidence(raster,reason):
-    """Real full-page evidence when native visual retrieval is enabled but
-    layout analysis cannot produce reliable elements. No fabricated OCR text."""
-    entries=[{"id":uid(),"page_num":n,"element_type":"page_image","bbox":[0,0,1,1],
-        "page_width":w,"page_height":h,"page_image_path":name,"crop_image_path":None,
-        "raw_text":"","table_markdown":None,"table_html":None,"summary":None,"vision_enriched":False}
-        for n,(name,w,h) in sorted(raster.items())]
-    return {"pages":len(raster),"evidence":entries,"processing":{"quality":"partial",
-        "conversion_status":"raster_only","layout_failure":reason,"pages_with_evidence":len(entries),
-        "elements":len(entries),"visual_elements":len(entries),"vision_attempted":0,"vision_enriched":0,
-        "vision_enabled":False,"vision_missing":len(entries)}}
+def page_anchors(raster):
+    return [{"id":uid(),"page_num":n,"element_type":"page_image","bbox":[0,0,1,1],
+             "page_width":w,"page_height":h,"page_image_path":name,"crop_image_path":None,
+             "raw_text":"","table_markdown":None,"table_html":None,"summary":None,"vision_enriched":False}
+            for n,(name,w,h) in sorted(raster.items())]
 
 def extract(job):
     # Local recognition must not send usage telemetry. Explicitly configured
     # vision is the only supported external document processing call.
     os.environ["HF_HUB_DISABLE_TELEMETRY"]="1"
     os.environ["DO_NOT_TRACK"]="1"
-    import onnxruntime
-    onnxruntime.disable_telemetry_events()
     import pymupdf
-    from .media_ingest import embedded_image_boxes, extend_linked_caption, enrich_visuals
-    from docling.datamodel.base_models import InputFormat
-    from docling.datamodel.pipeline_options import PdfPipelineOptions,AcceleratorOptions,AcceleratorDevice
-    from docling.document_converter import DocumentConverter,PdfFormatOption,ImageFormatOption
-    from docling_core.types.doc import TableItem,PictureItem,TextItem
+    strategy=job.get("strategy","layout")
+    if strategy not in PROCESSING:raise ValueError("Unknown processing strategy")
+    if strategy=="vision" and not model_config()["vision"]:raise ValueError("Configure Gemini vision before requesting enrichment")
+    started=time.perf_counter()
     ident=job["id"];root=EVIDENCE/ident
     if root.exists():shutil.rmtree(root)
     (root/"pages").mkdir(parents=True);(root/"crops").mkdir()
@@ -84,20 +69,30 @@ def extract(job):
                 img.thumbnail((2200,2200));name=f"{ident}/pages/page_1.png";img.save(EVIDENCE/name)
                 raster[1]=(name,img.width,img.height)
             local.unlink();local=root/"source.png";shutil.copyfile(EVIDENCE/name,local)
+        raster_seconds=time.perf_counter()-started
+        anchors=page_anchors(raster)
+        if strategy=="raster":
+            return {"pages":len(raster),"evidence":anchors,"processing":{"quality":"complete",
+                "strategy":strategy,"raster_seconds":round(raster_seconds,4),"asset_bytes":sum(p.stat().st_size for p in root.rglob("*.png")),"layout_seconds":0,"vision_seconds":0,
+                "elapsed_seconds":round(time.perf_counter()-started,4),"elements":0,"pages_with_evidence":len(raster),
+                "visual_elements":0,"vision_attempted":0,"vision_enriched":0,"vision_enabled":False}}
+        import onnxruntime
+        onnxruntime.disable_telemetry_events()
+        from .media_ingest import embedded_image_boxes, extend_linked_caption, enrich_visuals
+        from docling.datamodel.base_models import InputFormat
+        from docling.datamodel.pipeline_options import PdfPipelineOptions,AcceleratorOptions,AcceleratorDevice
+        from docling.document_converter import DocumentConverter,PdfFormatOption,ImageFormatOption
+        from docling_core.types.doc import TableItem,PictureItem,TextItem
+        layout_started=time.perf_counter()
         opts=PdfPipelineOptions(do_ocr=True,do_table_structure=True,enable_remote_services=False,
             accelerator_options=AcceleratorOptions(num_threads=4,device=AcceleratorDevice.CPU),document_timeout=360)
         if os.getenv("VHIN_DOCLING_MODELS"):opts.artifacts_path=Path(os.environ["VHIN_DOCLING_MODELS"])
         if os.getenv("VHIN_OCR","on")=="off":opts.do_ocr=False
-        native_enabled=os.getenv("VHIN_NATIVE_VISUAL","off")=="on"
-        try:
-            converter=DocumentConverter(format_options={InputFormat.PDF:PdfFormatOption(pipeline_options=opts),InputFormat.IMAGE:ImageFormatOption(pipeline_options=opts)})
-            result=converter.convert(local,max_num_pages=60,max_file_size=20*1024*1024,raises_on_error=False)
-            if result.status.value not in ("success","partial_success"):
-                raise ValueError("Docling conversion: "+result.status.value)
-        except Exception as exc:
-            if not native_enabled:raise
-            return raster_only_evidence(raster,type(exc).__name__)
-        doc=result.document;entries=[];skipped={};vision_enabled=model_config()["vision"]
+        converter=DocumentConverter(format_options={InputFormat.PDF:PdfFormatOption(pipeline_options=opts),InputFormat.IMAGE:ImageFormatOption(pipeline_options=opts)})
+        result=converter.convert(local,max_num_pages=60,max_file_size=20*1024*1024,raises_on_error=False)
+        if result.status.value not in ("success","partial_success"):
+            raise ValueError("Docling conversion: "+result.status.value)
+        doc=result.document;entries=[];skipped={};vision_enabled=strategy=="vision"
         fallback_count=caption_count=0
         def skip(reason):skipped[reason]=skipped.get(reason,0)+1
         for obj,_ in doc.iterate_items():
@@ -152,17 +147,19 @@ def extract(job):
                             "summary":None,"vision_enriched":False})
                         fallback_count+=1
         if not entries:
-            if native_enabled:return raster_only_evidence(raster,"no_reliable_layout")
             raise ValueError("No evidence with reliable page coordinates")
         visual_count=sum(bool(e["crop_image_path"]) for e in entries)
         report={"vision_attempted":0,"vision_enriched":0,"vision_calls":0,"vision_retries":0,"vision_missing":visual_count,
                 "vision_unenriched_reasons":{"vision_disabled":visual_count} if visual_count else {}}
+        layout_seconds=time.perf_counter()-layout_started
+        vision_started=time.perf_counter()
         if vision_enabled:
             report=enrich_visuals(entries,EVIDENCE,batch_size=int(os.getenv("VHIN_VISION_BATCH_SIZE","4")),
                 max_regions=int(os.getenv("VHIN_VISION_MAX_REGIONS","0")),time_budget=int(os.getenv("VHIN_VISION_TIME_BUDGET","480")))
             print(f"Vision: {report['vision_enriched']}/{visual_count} regions, {report['vision_calls']} calls, {report['vision_retries']} retries",flush=True)
         partial=result.status.value!="success" or bool(skipped) or (vision_enabled and report["vision_enriched"]<visual_count)
-        return {"pages":len(raster),"evidence":entries,"processing":{"quality":"partial" if partial else "complete",
+        return {"pages":len(raster),"evidence":entries+anchors,"processing":{"quality":"partial" if partial else "complete",
+            "strategy":strategy,"raster_seconds":round(raster_seconds,4),"asset_bytes":sum(p.stat().st_size for p in root.rglob("*.png")),"layout_seconds":round(layout_seconds,4),"vision_seconds":round(time.perf_counter()-vision_started,4) if vision_enabled else 0,"elapsed_seconds":round(time.perf_counter()-started,4),
             "conversion_status":result.status.value,"pages_with_evidence":len({e["page_num"] for e in entries}),
             "elements":len(entries),"skipped":skipped,"visual_elements":visual_count,"vision_enabled":vision_enabled,
             "embedded_images_recovered":fallback_count,"linked_captions_included":caption_count,**report}}
@@ -171,22 +168,33 @@ def extract(job):
 def main():
     if len(sys.argv)>1 and sys.argv[1]=="extract":
         job=json.loads(sys.argv[2]);output=Path(sys.argv[3])
-        output.write_text(json.dumps(extract(job),ensure_ascii=False));return
+        try:output.write_text(json.dumps(extract(job),ensure_ascii=False))
+        except Exception as exc:
+            # Do not expose provider credentials or full subprocess arguments to the UI.
+            output.write_text(json.dumps({"error_type":type(exc).__name__}))
+            raise
+        return
     EVIDENCE.mkdir(parents=True,exist_ok=True)
-    active=None
+    store=DocumentStore(os.getenv("VHIN_DOCUMENT_DB","/tmp/vhin-v3/documents.db"))
+    store.recover()  # Compose runs one worker.
     while True:
+        job=store.claim()
+        if not job:
+            time.sleep(2);continue
+        ident=job["id"];out=Path("/tmp")/("vhin-"+ident+".json")
         try:
-            job=call("/internal/jobs/claim")
-            if not job:time.sleep(3);continue
-            active=job["job_id"];out=Path("/tmp")/("vhin-"+active+".json")
-            try:
-                call(f"/internal/jobs/{active}/progress",{"progress":15,"stage":"Docling extraction"})
-                subprocess.run([sys.executable,"-m","vhin.ingest_v2","extract",json.dumps(job),str(out)],check=True,timeout=int(os.getenv("VHIN_INGEST_TIMEOUT","1200")))
-                call(f"/internal/jobs/{active}/progress",{"progress":90,"stage":"Persisting evidence"})
-                call(f"/internal/jobs/{active}/complete",json.loads(out.read_text()))
-            except Exception as e:
-                call(f"/internal/jobs/{active}/fail",{"error":"Extraction failed: "+str(e)[:700]})
-            finally:out.unlink(missing_ok=True);active=None
-        except Exception as e:
-            print("Ingestion service unavailable:",type(e).__name__,flush=True);time.sleep(5)
+            store.progress(ident,"Rasterizing and extracting",15)
+            subprocess.run([sys.executable,"-m","vhin.ingest_v2","extract",json.dumps(job),str(out)],
+                           check=True,timeout=int(os.getenv("VHIN_INGEST_TIMEOUT","1200")))
+            store.progress(ident,"Indexing evidence",90)
+            store.complete(ident,json.loads(out.read_text()))
+        except Exception as exc:
+            if isinstance(exc,subprocess.TimeoutExpired):message="Processing exceeded the configured ingestion timeout."
+            elif out.exists():
+                kind=json.loads(out.read_text()).get("error_type",type(exc).__name__)
+                message="Extraction failed ("+kind+"). Check parser checkpoints, model quota and worker logs."
+            else:message="Extraction failed ("+type(exc).__name__+"). Check worker logs."
+            store.fail(ident,message)
+        finally:out.unlink(missing_ok=True)
+
 if __name__=="__main__":main()

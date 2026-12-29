@@ -1,4 +1,4 @@
-/* A single option system across the three workspaces */
+/* Accessible option controls across the workspace */
 .picker-trigger {
   width: 100%;
   min-width: 0;
@@ -20,7 +20,7 @@
 }
 .picker-trigger[data-state='open'] {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px #d8e8f4;
+  box-shadow: 0 0 0 2px #d8ecea;
 }
 .picker-trigger[data-placeholder] {
   color: var(--muted);
@@ -56,8 +56,8 @@
   place-items: center;
   flex: none;
   border-radius: 6px;
-  background: #e9eff4;
-  color: #365d77;
+  background: #e5f0ef;
+  color: #276c70;
 }
 .picker-subtitle {
   color: var(--muted);

@@ -1,6 +1,6 @@
 """Whole-PDF media representation ablation on a frozen external subset.
 
-Uses actual Vhin extraction, ContextStore indexes and search. Questions/answers
+Uses actual Vhin extraction, DocumentStore indexes and search. Questions/answers
 never enter the corpus. No production ranking parameters are changed.
 """
 from __future__ import annotations
@@ -24,13 +24,13 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "backend"))
-from vhin.context import ContextStore, KnowledgeDraft, Scope, dump, now
+from vhin.documents import DocumentStore
+from vhin.retrieval import index as build_index, search
 from vhin.provider import embed, embedding_model, model_config
 
 REGIONS = json.loads((ROOT / "multimedia_regions.json").read_text())
 MANIFEST = json.loads((ROOT / "multimedia_manifest.json").read_text())
-SCOPE = Scope(domains=["multimedia"], datasets=[])
-MODES = {"A": (False, False), "B": (True, False), "C": (False, True), "D": (True, True)}
+MODES = {"text": "text", "structure": "structure", "vision": "vision"}
 LABELS = {"Pure-text (Plain-text)": "text", "Generalized-text (Layout)": "layout",
           "Table": "table", "Chart": "chart", "Figure": "figure"}
 
@@ -93,7 +93,7 @@ def extract(directory, work):
         start = time.monotonic()
         try:
             subprocess.run([sys.executable, "-m", "vhin.ingest_v2", "extract",
-                            json.dumps({"id": ident, "mime": "application/pdf"}), str(output)],
+                            json.dumps({"id": ident, "mime": "application/pdf", "strategy": "vision" if model_config()["vision"] else "layout"}), str(output)],
                            env=env, timeout=int(os.getenv("VHIN_INGEST_TIMEOUT","1200")), check=True)
             result = json.loads(output.read_text())
             result["elapsed_seconds"] = round(time.monotonic() - start, 2)
@@ -189,40 +189,19 @@ def region_diagnostics(docs):
     return result
 
 
-def populate(store, docs, condition):
-    tables, vision = MODES[condition]
-    store.domain("multimedia", "External PDF ablation", "Whole PDF evidence; no benchmark labels")
-    by_id = {}
-    with store.connect(True) as db:
-        for d, ident, entries, _ in docs:
-            db.execute("INSERT INTO documents(id,filename,sha256,mime,domain_id,status,created_at,updated_at) VALUES(?,?,?,?,?,'ready',?,?)",
-                       (ident, d["filename"], d["sha256"], "application/pdf", "multimedia", now(), now()))
-            for e in entries:
-                if e["element_type"]=="page_image":continue
-                eid = e["stable_id"]
-                db.execute("INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                           (eid, ident, e["page_num"], e["element_type"], dump(e["bbox"]), e["page_width"], e["page_height"],
-                            e["page_image_path"], e.get("crop_image_path"), e["raw_text"],
-                            e.get("table_html") if tables else None, e.get("table_markdown") if tables else None,
-                            e.get("summary") if vision else None, int(vision and bool(e.get("summary")))))
-                # Use the same title/body construction as ingestion. Keep even
-                # empty pictures as metadata-only candidates in EVERY condition.
-                body = e["raw_text"].strip() or f'Extracted {e["element_type"]} on page {e["page_num"]}.'
-                draft = KnowledgeDraft(domain_id="multimedia", title=f'{d["filename"]} · p.{e["page_num"]} · {e["element_type"]}'[:200],
-                    concept_key="evidence-" + eid, body=body, kind="snippet", source_kind="extracted",
-                    source_ref=d["filename"], source_version=d["sha256"], evidence_ids=[eid])
-                store._create(db, draft, eid)
-                db.execute("INSERT INTO snippet_sources VALUES(?,?,?,?,?,?)", (eid, "document:" + d["filename"], d["sha256"], 1, "", now()))
-                by_id[eid] = {"document": d["filename"], "page": e["page_num"], "kind": e["element_type"], "bbox": e["bbox"]}
-    return by_id
+def populate(store, docs):
+    """One corpus, identical source elements for all representation comparisons."""
+    start=time.perf_counter()
+    for d, ident, entries, coverage in docs:
+        if not entries:continue
+        strategy="vision" if coverage.get("vision_enriched") else "layout"
+        store.register(ident,d["filename"],d["sha256"],"application/pdf",strategy)
+        store.complete(ident,{"pages":d["pages"],"evidence":entries,"processing":coverage.get("processing") or {}})
+    return round(time.perf_counter()-start,4)
 
 
-def index(store, model, cache):
-    for ident, body, digest in store.embedding_texts("media", model, 10000):
-        if digest not in cache:
-            cache[digest] = embed(body)
-        if not store.save_embedding(ident, "media", model, digest, cache[digest]):
-            raise RuntimeError("Embedding write failed")
+def ranked_pages(result):
+    return [{"id":r["id"],"document":r["filename"],"page":r["page_num"],"kind":r["element_type"],"bbox":r["bbox"]} for r in result["results"]]
 
 
 def score_pages(ranked, q):
@@ -250,69 +229,61 @@ def summarize(rows):
 
 
 def evaluate(docs, questions, dense=True):
-    model = embedding_model() if dense else None
-    if dense and not model:
-        raise RuntimeError("Dense mode requires a configured embedding provider; use --lexical explicitly otherwise")
-    visual_count = sum(c["vision_enriched"] for _, _, _, c in docs)
-    records, summaries, status = [], {}, {}
-    legacy_records, legacy_summary = [], {}
-    has_evidence = any(e["element_type"]!="page_image" for _,_,entries,_ in docs for e in entries)
-    query_vectors = {q["question_id"]: embed(q["question"], query=True) for q in questions} if model and has_evidence else {}
-    cache = {}
-    for condition in (*MODES, "D_ontorank"):
-        if not has_evidence:
-            status[condition] = {"status": "not_run", "reason": "All document extractions failed"}
-            summaries[condition] = None
-            legacy_summary[condition] = None
-            continue
-        if condition in {"C", "D", "D_ontorank"} and not visual_count:
-            status[condition] = {"status": "not_run", "reason": "No real vision summaries available"}
-            summaries[condition] = None
-            legacy_summary[condition] = None
-            continue
-        with tempfile.TemporaryDirectory(prefix="vhin-mm-index-") as tmp:
-            store = ContextStore(Path(tmp) / "ontology.db")
-            candidates = populate(store, docs, "D" if condition == "D_ontorank" else condition)
-            if not candidates:
-                raise RuntimeError("No extracted evidence in any document")
-            if model:
-                index(store, model, cache)
-            rows, old_rows = [], []
-            for i, q in enumerate(questions):
-                # Interleave order to reduce systematic warm-cache timing bias.
-                for page_aware in (True, False) if i%2==0 else (False, True):
-                    start = time.perf_counter()
-                    result = store.search(q["question"], SCOPE,
-                        "multimodal_ontorank" if condition == "D_ontorank" else "multimodal_hybrid",
-                        5, query_vectors.get(q["question_id"]), model, page_aware=page_aware)
-                    elapsed = (time.perf_counter() - start) * 1000
-                    if dense and result.get("vector_unavailable"):
-                        raise RuntimeError("Dense mode unexpectedly fell back")
-                    ranked = [candidates[r["id"]] | {"id": r["id"]} for r in result["results"]]
-                    target = rows if page_aware else old_rows
-                    target.append(q | {"condition": condition, "ranked": ranked, "effective_mode": result["effective_mode"],
-                                      "page_context_applied": result.get("page_context_applied",False),
-                                      "latency_ms": round(elapsed, 2), **score_pages(ranked, q)})
-            records.extend(rows)
-            legacy_records.extend(old_rows)
-            summaries[condition] = summarize(rows)
-            legacy_summary[condition] = summarize(old_rows)
-            status[condition] = {"status": "measured", "candidate_count": len(candidates),
-                                 "effective_modes": sorted({r["effective_mode"] for r in rows})}
-            print(condition, "page-aware", summaries[condition]["page_recall_at_5"],
-                  "legacy same extraction", legacy_summary[condition]["page_recall_at_5"], flush=True)
-    return {"schema_version": 1, "manifest": MANIFEST, "embedding_model": model,
-            "ranking_version": "document_page_element_v1",
-            "ranking_comparison": {"legacy_same_extraction": legacy_summary, "records": legacy_records},
-            "vision_model": ", ".join(sorted({c["vision_model"] for _, _, _, c in docs if c["vision_enriched"] and c.get("vision_model")})) or None,
-            "extraction": [c for _, _, _, c in docs], "regions": region_diagnostics(docs), "status": status, "summary": summaries, "records": records,
-            "limitations": ["Upstream page labels, not region-level gold boxes or answer accuracy. Six hand-reviewed reference regions are a separate diagnostic. Crop checks verify geometric/pixel integrity.",
-                            "Modality groups overlap. All questions retained, including failed-document and multi-page cases.",
-                            "No artificial certified relations, authority, feedback or query mappings were generated. D_ontorank is a limited comparison on ungoverned PDF snippets.",
-                            "Same full corpus and metadata-only picture candidates across conditions; production may omit empty unenriched pictures.",
-                            "Query-vector latency and ingestion are not included in measured search latency.",
-                            "Paired legacy and page-aware runs share the same source extraction, embeddings, candidates and scoring. Prior released baselines also differ in extraction coverage.",
-                            "Metadata-only cache imports do not verify original crop pixels."]}
+    """Hold extraction, questions, model, k and page setting fixed; compare
+    representations and rankers as separate factors. Failures stay in the denominator."""
+    model=embedding_model() if dense else None
+    visual_count=sum(c.get("vision_enriched",0) for _,_,_,c in docs)
+    has_evidence=any(e["element_type"]!="page_image" for _,_,entries,_ in docs for e in entries)
+    summaries={};status={};records=[];costs={}
+    with tempfile.TemporaryDirectory(prefix="vhin-mm-index-") as tmp:
+        store=DocumentStore(Path(tmp)/"documents.db")
+        lexical_seconds=populate(store,docs)
+        query_vectors={}
+        rankers=["bm25","dense","rrf"] if dense else ["bm25"]
+        for strategy in MODES:
+            if not has_evidence or (strategy=="vision" and not visual_count):
+                status[strategy]={"status":"not_run","reason":"No extracted evidence" if not has_evidence else "No genuine vision summaries"}
+                continue
+            if dense and model:
+                try:costs[strategy]=build_index(store,strategy,model,embed)
+                except Exception as exc:costs[strategy]={"status":"not_run","reason":type(exc).__name__}
+            for ranker in rankers:
+                for page_aware in (False,True):
+                    key=f"{strategy}/{ranker}/"+("page" if page_aware else "element")
+                    if ranker!="bm25" and (not model or costs.get(strategy,{}).get("status")=="not_run"):
+                        status[key]={"status":"not_run","reason":"Requested text embeddings unavailable or indexing failed"}
+                        continue
+                    rows=[]
+                    try:
+                        for q in questions:
+                            qv=None;encoding_ms=0
+                            if ranker!="bm25":
+                                if q["question_id"] not in query_vectors:
+                                    started=time.perf_counter();vec=embed(q["question"],query=True)
+                                    query_vectors[q["question_id"]]=(vec,(time.perf_counter()-started)*1000)
+                                qv,encoding_ms=query_vectors[q["question_id"]]
+                            started=time.perf_counter()
+                            result=search(store,q["question"],strategy,ranker,5,page_aware=page_aware,query_vector=qv,model=model)
+                            elapsed=(time.perf_counter()-started)*1000+encoding_ms
+                            ranked=ranked_pages(result)
+                            rows.append(q|{"condition":key,"ranked":ranked,"effective_mode":ranker,"latency_ms":round(elapsed,3),**score_pages(ranked,q)})
+                    except Exception as exc:
+                        status[key]={"status":"not_run","reason":type(exc).__name__,"completed_questions":len(rows)}
+                        continue
+                    if rows:
+                        records.extend(rows);summaries[key]=summarize(rows)
+                        status[key]={"status":"measured","candidate_count":result["candidate_count"],"vector_coverage":result["vector_coverage"]}
+                        print(key,summaries[key]["page_recall_at_5"],flush=True)
+        storage=store.storage()
+        lexical_by_representation={strategy:{metric:sum((d["processing"] or {}).get("lexical_by_representation",{}).get(strategy,{}).get(metric,0) for d in store.list_documents()) for metric in ("seconds","content_bytes","entries")} for strategy in MODES}
+    return {"schema_version":2,"benchmark":"MMLongBench-Doc","manifest":MANIFEST,"embedding_model":model,
+            "extraction":[c for _,_,_,c in docs],"regions":region_diagnostics(docs),"status":status,"summary":summaries,"records":records,
+            "indexing":{"lexical_seconds":lexical_seconds,"lexical_by_representation":lexical_by_representation,"embedding_by_representation":costs,"shared_storage":storage},
+            "limitations":["Retrieval page recall, not answer accuracy or gold crop localization.",
+                "Same extracted source elements; empty representations cannot match. Failed PDF extractions remain in the question denominator.",
+                "Vision conditions use available real descriptions; inspect extraction coverage for partial runs.",
+                "Query latency includes encoding; model initialization may occur on the first call. Shared SQLite footprint includes all lexical representations.",
+                "No query labels in corpus; historical report files have a different ranking implementation."]}
 
 
 def main():
@@ -322,11 +293,13 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--download", action="store_true")
     parser.add_argument("--download-only", action="store_true", help="Fetch and verify public inputs, then exit")
-    parser.add_argument("--no-vision", action="store_true", help="Disable external vision calls for this run")
+    vision = parser.add_mutually_exclusive_group()
+    vision.add_argument("--no-vision", action="store_true", help="Disable external vision calls for this run")
+    vision.add_argument("--require-vision", action="store_true", help="Require real complete Gemini enrichment; otherwise report a failed condition")
     parser.add_argument("--reuse-extraction", action="store_true")
     parser.add_argument("--metadata-only", action="store_true", help="Rank cached extraction JSON without original raster assets; pixel verification is unavailable")
     parser.add_argument("--lexical", action="store_true")
-    parser.add_argument("--native-visual", action="store_true", help="Also measure native pixels and paired fusion")
+    parser.add_argument("--native-visual", action="store_true", help="Also measure native page retrieval")
     parser.add_argument("--native-only", action="store_true", help="Native pages only; no OCR or external vision calls")
     args = parser.parse_args()
     directory = args.input_dir.resolve()
@@ -344,7 +317,7 @@ def main():
     if args.metadata_only and not args.reuse_extraction:
         parser.error("--metadata-only requires --reuse-extraction")
     if args.native_only and (args.reuse_extraction or args.metadata_only):
-        parser.error("--native-only independently renders originals; use --native-visual --reuse-extraction for paired fusion")
+        parser.error("--native-only independently renders originals; use --native-visual --reuse-extraction for text + native independent comparison")
     if args.native_only:
         docs=[(d,f"doc-{i}",[],{"document":d["filename"],"pages":d["pages"],"evidence_items":0,
             "pages_with_evidence":0,"kinds":{},"geometry_valid":0,"crops":0,"crop_pixel_match":0,
@@ -364,10 +337,14 @@ def main():
         except Exception as exc:
             native_failed=True
             print(f"Native visual experiment failed: {type(exc).__name__}: {str(exc)[:300]}",file=sys.stderr,flush=True)
-            result["native_visual"]={"status":"not_run","reason":type(exc).__name__,"summary":{},"records":[]}
+            result["native_visual"]={"status":"not_run","reason":type(exc).__name__,"summary":{},"records":[],"checkpoint":os.getenv("VHIN_VISUAL_MODEL","ModernVBERT/colmodernvbert-hf")}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
-    if native_failed: raise SystemExit(1)
+    if args.require_vision and (not result.get("summary",{}).get("vision/bm25/element") or any(c.get("error") or (c.get("processing") or {}).get("vision_missing",0) for c in result["extraction"])):
+        result["vision_requirement"]={"status":"not_run","reason":"Missing or incomplete genuine visual enrichment"}
+        args.output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n")
+        raise SystemExit(1)
+    if native_failed or (not args.native_only and not result["summary"]) or any(v.get("status")=="not_run" for k,v in result["status"].items() if "/" in k and "/bm25/" not in k): raise SystemExit(1)
 
 
 if __name__ == "__main__":

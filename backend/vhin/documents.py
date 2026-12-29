@@ -1,0 +1,263 @@
+"""Document catalog and immutable source evidence. No knowledge lifecycle.
+
+The API and the single ingestion worker share SQLite in WAL mode. An upload is
+published atomically only after extraction, geometry validation and lexical indexing.
+"""
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import re
+import sqlite3
+import time
+import unicodedata
+import uuid
+
+import numpy as np
+
+PROCESSING = ('layout', 'vision', 'raster')
+STRATEGIES = ('text', 'structure', 'vision', 'native')
+TEXT_STRATEGIES = STRATEGIES[:3]
+ID = re.compile(r'^[a-zA-Z0-9_-]{1,100}$')
+
+
+def uid():
+    return uuid.uuid4().hex
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def dump(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+
+
+def normalize(text):
+    return unicodedata.normalize('NFKC', text).casefold()
+
+
+def representation(ev, strategy):
+    """Nested representations; identifiers, labels and gold answers are excluded."""
+    text = ev['raw_text'] or ''
+    if strategy in ('structure', 'vision'):
+        text += '\n' + (ev.get('table_markdown') or '')
+    if strategy == 'vision':
+        text += '\n' + (ev.get('summary') or '')
+    return text.strip()
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS documents(
+ id TEXT PRIMARY KEY, filename TEXT NOT NULL, sha256 TEXT NOT NULL,
+ mime TEXT NOT NULL, strategy TEXT NOT NULL, status TEXT NOT NULL,
+ pages INTEGER NOT NULL DEFAULT 0, error TEXT, processing TEXT,
+ stage TEXT NOT NULL DEFAULT 'queued', progress INTEGER NOT NULL DEFAULT 0,
+ created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ UNIQUE(sha256,strategy)
+);
+CREATE TABLE IF NOT EXISTS evidence(
+ id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id),
+ page_num INTEGER, element_type TEXT NOT NULL, bbox TEXT,
+ page_width INTEGER, page_height INTEGER, page_image_path TEXT, crop_image_path TEXT,
+ raw_text TEXT NOT NULL, table_markdown TEXT, table_html TEXT, summary TEXT,
+ vision_enriched INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS evidence_document ON evidence(document_id,page_num);
+CREATE TABLE IF NOT EXISTS embeddings(
+ evidence_id TEXT NOT NULL REFERENCES evidence(id), strategy TEXT NOT NULL,
+ model TEXT NOT NULL, dim INTEGER NOT NULL, vector BLOB NOT NULL,
+ PRIMARY KEY(evidence_id,strategy,model)
+);
+CREATE TABLE IF NOT EXISTS visual_embeddings(
+ evidence_id TEXT NOT NULL REFERENCES evidence(id), model TEXT NOT NULL,
+ asset_sha TEXT NOT NULL, tokens INTEGER NOT NULL, dim INTEGER NOT NULL,
+ vectors BLOB NOT NULL, PRIMARY KEY(evidence_id,model)
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS lexical USING fts5(
+ evidence_id UNINDEXED,strategy UNINDEXED,content,tokenize='unicode61 remove_diacritics 2'
+);
+"""
+
+
+class DocumentStore:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.connect() as db:
+            # Never silently run against the v2 ontology database.
+            cols = {r[1] for r in db.execute('PRAGMA table_info(documents)')}
+            if cols and 'strategy' not in cols:
+                raise ValueError('Use a new Vhin document database; legacy ontology data is unchanged.')
+            db.execute('PRAGMA journal_mode=WAL')
+            db.executescript(SCHEMA)
+
+    @contextmanager
+    def connect(self, write=False):
+        db = sqlite3.connect(self.path, timeout=15)
+        db.row_factory = sqlite3.Row
+        db.execute('PRAGMA foreign_keys=ON')
+        try:
+            if write:
+                db.execute('BEGIN IMMEDIATE')
+            yield db
+            if write:
+                db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def register(self, ident, filename, sha256, mime, strategy):
+        if not ID.fullmatch(ident) or strategy not in PROCESSING:
+            raise ValueError('Invalid document ID or processing strategy')
+        with self.connect(True) as db:
+            old = db.execute('SELECT id FROM documents WHERE sha256=? AND strategy=?',(sha256,strategy)).fetchone()
+            if old:
+                return {'id': old[0], 'duplicate': True}
+            db.execute("""INSERT INTO documents(id,filename,sha256,mime,strategy,status,created_at,updated_at)
+                VALUES(?,?,?,?,?,'queued',?,?)""", (ident,filename,sha256,mime,strategy,now(),now()))
+        return {'id': ident, 'duplicate': False}
+
+    def recover(self):
+        with self.connect(True) as db:
+            db.execute("UPDATE documents SET status='queued',stage='Recovered after restart',progress=0,updated_at=? WHERE status='processing'",(now(),))
+
+    def claim(self):
+        with self.connect(True) as db:
+            row = db.execute("SELECT * FROM documents WHERE status='queued' ORDER BY created_at,id LIMIT 1").fetchone()
+            if row is None:
+                return None
+            db.execute("UPDATE documents SET status='processing',stage='Extracting document',progress=10,updated_at=? WHERE id=?",(now(),row['id']))
+            return dict(row)
+
+    def progress(self, ident, stage, progress):
+        with self.connect(True) as db:
+            db.execute("UPDATE documents SET stage=?,progress=?,updated_at=? WHERE id=? AND status='processing'",(stage,progress,now(),ident))
+
+    def fail(self, ident, message):
+        with self.connect(True) as db:
+            db.execute("UPDATE documents SET status='failed',error=?,stage='Failed',updated_at=? WHERE id=? AND status='processing'",(str(message)[:1000],now(),ident))
+
+    def retry(self, ident):
+        with self.connect(True) as db:
+            if not db.execute("UPDATE documents SET status='queued',stage='Queued',progress=0,error=NULL,updated_at=? WHERE id=? AND status='failed'",(now(),ident)).rowcount:
+                raise ValueError('Only failed documents can be retried')
+
+    @staticmethod
+    def _document(row):
+        d = dict(row)
+        d['processing'] = json.loads(d['processing']) if d['processing'] else None
+        return d
+
+    @staticmethod
+    def _evidence(row):
+        e = dict(row)
+        e['bbox'] = json.loads(e['bbox']) if e['bbox'] else None
+        e['vision_enriched'] = bool(e['vision_enriched'])
+        return e
+
+    def list_documents(self):
+        with self.connect() as db:
+            return [self._document(r) for r in db.execute('SELECT d.*,(SELECT count(*) FROM evidence e WHERE e.document_id=d.id) AS evidence_count FROM documents d ORDER BY created_at DESC,id')]
+
+    def document(self, ident):
+        with self.connect() as db:
+            row = db.execute('SELECT * FROM documents WHERE id=?',(ident,)).fetchone()
+            if row is None:
+                raise KeyError(ident)
+            return self._document(row)
+
+    def evidence(self, ident):
+        with self.connect() as db:
+            row = db.execute('SELECT e.*,d.filename,d.sha256 FROM evidence e JOIN documents d ON d.id=e.document_id WHERE e.id=?',(ident,)).fetchone()
+            if row is None:
+                raise KeyError(ident)
+            return self._evidence(row)
+
+    def document_evidence(self, ident):
+        self.document(ident)
+        with self.connect() as db:
+            return [self._evidence(r) for r in db.execute('SELECT e.*,d.filename,d.sha256 FROM evidence e JOIN documents d ON d.id=e.document_id WHERE e.document_id=? ORDER BY page_num,e.element_type,e.id',(ident,))]
+
+    def complete(self, ident, result, *, parsed=False):
+        """Parsed benchmark data has no physical geometry, never invented pages."""
+        entries = result['evidence']
+        pages = result.get('pages',0)
+        if not entries or len(entries)>1600 or (not parsed and not 1<=pages<=60):
+            raise ValueError('No usable extraction or document exceeds limits')
+        start = time.perf_counter()
+        lexical_cost = {strategy:{"seconds":0.0,"content_bytes":0,"entries":0} for strategy in TEXT_STRATEGIES}
+        with self.connect(True) as db:
+            d = db.execute('SELECT * FROM documents WHERE id=?',(ident,)).fetchone()
+            if not d or d['status'] not in ('processing','queued'):
+                raise ValueError('Document is not pending')
+            for e in entries:
+                eid = e['id']
+                if not ID.fullmatch(eid):
+                    raise ValueError('Invalid evidence ID')
+                bbox = e.get('bbox')
+                page = e.get('page_num')
+                path = e.get('page_image_path')
+                crop = e.get('crop_image_path')
+                if not parsed:
+                    valid = (bbox and len(bbox)==4 and 0<=bbox[0]<bbox[2]<=1 and 0<=bbox[1]<bbox[3]<=1
+                             and isinstance(page,int) and 1<=page<=pages and e['page_width']>0 and e['page_height']>0
+                             and path==f'{ident}/pages/page_{page}.png'
+                             and (not crop or crop==f'{ident}/crops/{eid}.png'))
+                    if not valid:
+                        raise ValueError('Invalid evidence provenance')
+                    if e['element_type']=='page_image' and (bbox!=[0,0,1,1] or crop or e.get('raw_text')):
+                        raise ValueError('Invalid native page anchor')
+                elif any(x is not None for x in (bbox,page,path,crop)):
+                    raise ValueError('Parsed evidence cannot claim original image coordinates')
+                db.execute('INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                    (eid,ident,page,e['element_type'],dump(bbox) if bbox is not None else None,e.get('page_width'),e.get('page_height'),
+                     path,crop,e.get('raw_text',''),e.get('table_markdown'),e.get('table_html'),e.get('summary'),int(bool(e.get('vision_enriched')))))
+                if e['element_type']=='page_image':
+                    continue
+                for strategy in TEXT_STRATEGIES:
+                    started = time.perf_counter()
+                    text = normalize(representation(e,strategy))
+                    if text:
+                        db.execute('INSERT INTO lexical VALUES(?,?,?)',(eid,strategy,text))
+                        lexical_cost[strategy]['content_bytes'] += len(text.encode())
+                        lexical_cost[strategy]['entries'] += 1
+                    lexical_cost[strategy]['seconds'] += time.perf_counter()-started
+            report = dict(result.get('processing') or {})
+            report['lexical_index_seconds'] = round(time.perf_counter()-start,4)
+            report['lexical_by_representation'] = lexical_cost
+            db.execute("UPDATE documents SET status='ready',stage='Ready',progress=100,pages=?,processing=?,error=NULL,updated_at=? WHERE id=?",
+                       (pages,dump(report),now(),ident))
+
+    def eligible(self, document_ids=None):
+        if document_ids is not None and len(document_ids)>500:
+            raise ValueError('Select at most 500 documents')
+        with self.connect() as db:
+            rows = db.execute("""SELECT e.*,d.filename,d.sha256,d.strategy AS processing_strategy
+                FROM evidence e JOIN documents d ON d.id=e.document_id
+                WHERE d.status='ready' AND (? IS NULL OR d.id IN (SELECT value FROM json_each(?)))
+                ORDER BY e.id""",(None if document_ids is None else 1,dump(document_ids or [])))
+            return {r['id']:self._evidence(r) for r in rows}
+
+    def save_embedding(self, ident, strategy, model, vector):
+        a = np.asarray(vector,dtype=np.float32)
+        if strategy not in TEXT_STRATEGIES or a.ndim!=1 or not 1<=len(a)<=8192 or not np.isfinite(a).all() or not np.linalg.norm(a):
+            raise ValueError('Invalid text vector')
+        with self.connect(True) as db:
+            db.execute('INSERT OR REPLACE INTO embeddings VALUES(?,?,?,?,?)',(ident,strategy,model,len(a),a.astype('<f4').tobytes()))
+
+    def existing_vectors(self, strategy, model):
+        with self.connect() as db:
+            if strategy=='native':
+                return {r[0] for r in db.execute('SELECT evidence_id FROM visual_embeddings WHERE model=?',(model,))}
+            return {r[0] for r in db.execute('SELECT evidence_id FROM embeddings WHERE strategy=? AND model=?',(strategy,model))}
+
+    def storage(self):
+        with self.connect() as db:
+            return {'text_vector_bytes':db.execute('SELECT COALESCE(sum(length(vector)),0) FROM embeddings').fetchone()[0],
+                    'visual_vector_bytes':db.execute('SELECT COALESCE(sum(length(vectors)),0) FROM visual_embeddings').fetchone()[0],
+                    'lexical_content_bytes':db.execute('SELECT COALESCE(sum(length(CAST(content AS BLOB))),0) FROM lexical').fetchone()[0],
+                    'sqlite_bytes':db.execute('PRAGMA page_count').fetchone()[0]*db.execute('PRAGMA page_size').fetchone()[0]}

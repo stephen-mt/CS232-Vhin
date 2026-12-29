@@ -8,11 +8,9 @@ x-provider: &provider
   GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
   GEMINI_MODEL: "${GEMINI_MODEL:-}"
   GEMINI_EMBEDDING_MODEL: "${GEMINI_EMBEDDING_MODEL:-}"
+  GEMINI_VISION_MODEL: "${GEMINI_VISION_MODEL:-}"
   EMBEDDING_PROVIDER: "${EMBEDDING_PROVIDER:-gemini}"
   LOCAL_EMBEDDING_MODEL: "${LOCAL_EMBEDDING_MODEL:-}"
-  GEMINI_VISION_MODEL: "${GEMINI_VISION_MODEL:-}"
-  VHIN_AUTO_LEARN: "${VHIN_AUTO_LEARN:-off}"
-  VHIN_LEARN_DAILY_LIMIT: "${VHIN_LEARN_DAILY_LIMIT:-8}"
 services:
   api:
     <<: *common
@@ -20,63 +18,43 @@ services:
     ports: ["127.0.0.1:8000:8000"]
     environment:
       <<: *provider
-      VHIN_MCP_CLIENTS_JSON: "${VHIN_MCP_CLIENTS_JSON:-}"
+      VHIN_DOCUMENT_DB: /data/documents/documents.db
       VHIN_SESSIONS_DB: /data/sessions/sessions.db
       VHIN_UPLOADS: /data/uploads
       VHIN_EVIDENCE: /data/evidence
-      VHIN_ONTOLOGY_URL: http://ontology-mcp:8011
+      VHIN_EMBEDDING_CACHE: /data/models/embeddings
       VHIN_WAREHOUSE_URL: http://duckdb-worker:8012
     volumes:
-      - v2-sessions:/data/sessions
-      - v2-uploads:/data/uploads
-      - v2-evidence:/data/evidence:ro
+      - v3-documents:/data/documents
+      - v3-sessions:/data/sessions
+      - v3-uploads:/data/uploads
+      - v3-evidence:/data/evidence:ro
+      - v3-models:/data/models
     networks: [app_net, exec_internal]
-    depends_on:
-      ontology-mcp: {condition: service_healthy}
-      duckdb-worker: {condition: service_healthy}
     healthcheck:
       test: ["CMD","python","-c","import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=8))['ready']"]
       interval: 15s
       timeout: 10s
-      retries: 10
-  ontology-mcp:
-    <<: *common
-    build: {context: ., target: ontology}
-    environment:
-      <<: *provider
-      VHIN_ONTOLOGY_DB: /data/ontology/ontology.db
-      VHIN_AUTO_INDEX: "${VHIN_AUTO_INDEX:-off}"
-      VHIN_EMBEDDING_CACHE: /data/ontology/embedding-models
-      VHIN_WAREHOUSE_URL: http://duckdb-worker:8012
-    volumes: [v2-ontology:/data/ontology]
-    networks: [app_net, exec_internal]
-    depends_on:
-      duckdb-worker: {condition: service_healthy}
-    healthcheck:
-      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8011/health',timeout=5)"]
-      interval: 10s
-      timeout: 6s
       retries: 10
   ingest-worker:
     <<: *common
     build: {context: ., target: ingest}
     environment:
       <<: *provider
+      VHIN_DOCUMENT_DB: /data/documents/documents.db
       VHIN_UPLOADS: /data/uploads
       VHIN_EVIDENCE: /data/evidence
-      VHIN_ONTOLOGY_URL: http://ontology-mcp:8011
       VHIN_OCR: "${VHIN_OCR:-on}"
       VHIN_VISION_BATCH_SIZE: "${VHIN_VISION_BATCH_SIZE:-4}"
       VHIN_VISION_MAX_REGIONS: "${VHIN_VISION_MAX_REGIONS:-0}"
       VHIN_VISION_TIME_BUDGET: "${VHIN_VISION_TIME_BUDGET:-480}"
       VHIN_INGEST_TIMEOUT: "${VHIN_INGEST_TIMEOUT:-1200}"
     volumes:
-      - v2-uploads:/data/uploads:ro
-      - v2-evidence:/data/evidence
-      - v2-models:/data/models
+      - v3-documents:/data/documents
+      - v3-uploads:/data/uploads:ro
+      - v3-evidence:/data/evidence
+      - v3-models:/data/models
     networks: [app_net]
-    depends_on:
-      ontology-mcp: {condition: service_healthy}
     mem_limit: 4g
   duckdb-worker:
     <<: *common
@@ -98,8 +76,8 @@ networks:
   app_net: {driver: bridge}
   exec_internal: {internal: true}
 volumes:
-  v2-ontology:
-  v2-sessions:
-  v2-evidence:
-  v2-uploads:
-  v2-models:
+  v3-documents:
+  v3-sessions:
+  v3-evidence:
+  v3-uploads:
+  v3-models:
