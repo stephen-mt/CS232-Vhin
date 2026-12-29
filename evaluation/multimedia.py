@@ -94,7 +94,7 @@ def extract(directory, work):
         try:
             subprocess.run([sys.executable, "-m", "vhin.ingest_v2", "extract",
                             json.dumps({"id": ident, "mime": "application/pdf"}), str(output)],
-                           env=env, timeout=600, check=True)
+                           env=env, timeout=int(os.getenv("VHIN_INGEST_TIMEOUT","1200")), check=True)
             result = json.loads(output.read_text())
             result["elapsed_seconds"] = round(time.monotonic() - start, 2)
         except (subprocess.SubprocessError, OSError, ValueError) as exc:
