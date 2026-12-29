@@ -40,7 +40,7 @@ def cosine(q, vector):
     return float(q @ vector / (np.linalg.norm(q)*np.linalg.norm(vector)))
 
 
-def index(store, strategy, model, encode, *, root=None, document_ids=None, cache=None):
+def index(store, strategy, model, encode, *, root=None, document_ids=None, cache=None, rebuild=False):
     """Explicit, resumable indexing. A failed model call is not a fallback."""
     if strategy not in STRATEGIES or not model:
         raise ValueError('Choose a configured model and retrieval strategy')
@@ -51,6 +51,15 @@ def index(store, strategy, model, encode, *, root=None, document_ids=None, cache
     if strategy=='native':
         with store.connect() as db:
             native_hashes={r[0]:r[1] for r in db.execute('SELECT evidence_id,asset_sha FROM visual_embeddings WHERE model=?',(model,))}
+    if rebuild:
+        # Never legitimize modified page pixels by rebuilding their index.
+        if strategy=="native":
+            for ident,e in candidates.items():
+                if ident in native_hashes and e["element_type"]=="page_image":
+                    if digest(asset_path(root,e["page_image_path"]))!=native_hashes[ident]:
+                        raise ValueError("Indexed page pixels changed. Restore the original page before rebuilding.")
+        store.reset_vectors(strategy,model,candidates)
+        done=set()
     count=0; encoded=0
     for ident,e in candidates.items():
         if strategy=='native':
@@ -60,7 +69,7 @@ def index(store, strategy, model, encode, *, root=None, document_ids=None, cache
             sha=digest(path)
             if ident in done:
                 if native_hashes[ident]!=sha:
-                    raise ValueError('Page image no longer matches its indexed source. Re-ingest the original document.')
+                    raise ValueError('Page image no longer matches its indexed source. Restore the original page before rebuilding.')
                 count+=1; continue
             vector=encode(path)
             if digest(path)!=sha:
@@ -89,7 +98,7 @@ def index(store, strategy, model, encode, *, root=None, document_ids=None, cache
         else:
             vector_bytes=sum(r[1] for r in db.execute('SELECT evidence_id,length(vector) FROM embeddings WHERE strategy=? AND model=?',(strategy,model)) if r[0] in candidates)
         lexical_bytes=sum(r[1] for r in db.execute('SELECT evidence_id,length(CAST(content AS BLOB)) FROM lexical WHERE strategy=?',(strategy,)) if r[0] in candidates)
-    return {'strategy':strategy,'model':model,'indexed':count,'new_vectors':encoded,'vector_bytes':vector_bytes,'lexical_bytes':lexical_bytes,
+    return {'strategy':strategy,'model':model,'indexed':count,'new_vectors':encoded,'rebuilt':rebuild,'vector_bytes':vector_bytes,'lexical_bytes':lexical_bytes,
             'index_seconds':round(time.perf_counter()-start,4),**store.storage()}
 
 
@@ -131,7 +140,7 @@ def search(store, query, strategy='structure', ranker='bm25', top_k=5, *,
                     if r['evidence_id'] not in eligible:continue
                     path=asset_path(root,eligible[r['evidence_id']]['page_image_path'])
                     if digest(path)!=r['asset_sha']:
-                        raise ValueError('Native page image changed after indexing')
+                        raise ValueError('Native page image changed after indexing. Restore the original page before rebuilding.')
                     vec=np.frombuffer(r['vectors'],dtype='<f2').reshape(r['tokens'],r['dim'])
                     dense.append((r['evidence_id'],maxsim(q,vec)))
             else:

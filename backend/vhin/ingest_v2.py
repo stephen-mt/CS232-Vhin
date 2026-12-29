@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 import time
+import threading
+import math
 from pathlib import Path
 from PIL import Image,ImageOps
 from .documents import uid, DocumentStore, ID
@@ -17,9 +19,13 @@ UPLOADS=Path(os.getenv("VHIN_UPLOADS","/tmp/vhin-v3/uploads"))
 EVIDENCE=Path(os.getenv("VHIN_EVIDENCE","/tmp/vhin-v3/evidence"))
 Image.MAX_IMAGE_PIXELS=40_000_000
 
+class SourceInputError(ValueError):
+    """Safe, actionable messages about the user-provided source."""
+
 def normalized_bbox(coords,width,height,origin):
-    if width<=0 or height<=0:raise ValueError("Invalid page dimensions")
+    if not all(math.isfinite(x) and x>0 for x in (width,height)):raise ValueError("Invalid page dimensions")
     l,t,r,b=coords
+    if not all(math.isfinite(x) for x in coords):raise ValueError("Invalid bounding box coordinates")
     if origin=="BOTTOMLEFT":t,b=height-t,height-b
     elif origin!="TOPLEFT":raise ValueError("Unknown coordinate origin")
     x0,x1=sorted((l/width,r/width));y0,y1=sorted((t/height,b/height))
@@ -49,28 +55,32 @@ def extract(job):
     ident=job["id"]
     if not ID.fullmatch(ident):raise ValueError("Invalid document ID")
     source=UPLOADS/ident
-    if job.get("sha256"):
-        with source.open("rb") as stream:
-            if hashlib.file_digest(stream,"sha256").hexdigest()!=job["sha256"]:raise ValueError("Original source changed after upload")
     root=EVIDENCE/ident
     if root.exists():shutil.rmtree(root)
     (root/"pages").mkdir(parents=True);(root/"crops").mkdir()
     mime=job["mime"];source=UPLOADS/ident
     ext={"application/pdf":".pdf","image/png":".png","image/jpeg":".jpg"}[mime]
-    local=root/("source"+ext);shutil.copyfile(source,local)
+    local=root/("source"+ext)
     raster={}
     try:
+        if not source.is_file():raise SourceInputError("Original file is missing. Upload the same file again, then retry.")
+        shutil.copyfile(source,local)
+        if job.get("sha256"):
+            with local.open("rb") as stream:
+                if hashlib.file_digest(stream,"sha256").hexdigest()!=job["sha256"]:raise SourceInputError("Original source changed after upload. Restore the original bytes before retrying.")
         if mime=="application/pdf":
             with pymupdf.open(local) as pdf:
-                if not 1<=len(pdf)<=60 or pdf.is_encrypted:raise ValueError("PDF must have 1–60 unencrypted pages")
+                if not 1<=len(pdf)<=60 or pdf.is_encrypted:raise SourceInputError("PDF must have 1–60 unencrypted pages")
                 for i,page in enumerate(pdf,1):
                     # Docling uses upright page coordinates; raster is upright too.
+                    if not all(math.isfinite(x) and x>0 for x in (page.rect.width,page.rect.height)):raise SourceInputError("PDF contains invalid page dimensions")
                     scale=min(150/72,2200/max(page.rect.width,page.rect.height))
                     pix=page.get_pixmap(matrix=pymupdf.Matrix(scale,scale),alpha=False)
                     name=f"{ident}/pages/page_{i}.png";pix.save(EVIDENCE/name)
                     raster[i]=(name,pix.width,pix.height)
         else:
             with Image.open(local) as src:
+                if src.width*src.height>Image.MAX_IMAGE_PIXELS:raise SourceInputError("Image exceeds the 40 megapixel limit")
                 img=ImageOps.exif_transpose(src).convert("RGB")
                 # Feed Docling the identical upright raster it will cite.
                 img.thumbnail((2200,2200));name=f"{ident}/pages/page_1.png";img.save(EVIDENCE/name)
@@ -102,7 +112,7 @@ def extract(job):
                             "page_width":w,"page_height":h,"page_image_path":name,"crop_image_path":None,
                             "raw_text":raw[:12000],"table_markdown":None,"table_html":None,
                             "summary":None,"vision_enriched":False})
-            if not entries:raise ValueError("PDF has no usable embedded text; choose OCR or raster")
+            if not entries:raise SourceInputError("PDF has no usable embedded text; choose OCR or raster")
             with_text=len({e["page_num"] for e in entries})
             return {"pages":len(raster),"evidence":entries+anchors,"processing":{
                 "quality":"partial" if skipped or with_text<len(raster) else "complete",
@@ -208,7 +218,13 @@ def extract(job):
             "parser":"Docling","ocr_mode":ocr_mode,"conversion_status":result.status.value,"pages_with_evidence":len({e["page_num"] for e in entries}),
             "elements":len(entries),"skipped":skipped,"visual_elements":visual_count,"vision_enabled":vision_enabled,
             "embedded_images_recovered":fallback_count,"linked_captions_included":caption_count,**report}}
+    except Image.DecompressionBombError as exc:raise SourceInputError("Image exceeds the 40 megapixel limit") from exc
     finally:local.unlink(missing_ok=True)
+
+def heartbeat_loop(store, stop):
+    while not stop.wait(5):
+        try:store.heartbeat()
+        except Exception as exc:print("Ingestion heartbeat failed: "+type(exc).__name__,flush=True)
 
 def main():
     if len(sys.argv)>1 and sys.argv[1]=="extract":
@@ -216,12 +232,14 @@ def main():
         try:output.write_text(json.dumps(extract(job),ensure_ascii=False))
         except Exception as exc:
             # Do not expose provider credentials or full subprocess arguments to the UI.
-            output.write_text(json.dumps({"error_type":type(exc).__name__}))
+            output.write_text(json.dumps({"error_type":type(exc).__name__,"user_error":str(exc) if isinstance(exc,SourceInputError) else None}))
             raise
         return
     EVIDENCE.mkdir(parents=True,exist_ok=True)
     store=DocumentStore(os.getenv("VHIN_DOCUMENT_DB","/tmp/vhin-v3/documents.db"))
     store.recover()  # Compose runs one worker.
+    store.heartbeat()
+    threading.Thread(target=heartbeat_loop,args=(store,threading.Event()),daemon=True).start()
     while True:
         job=store.claim()
         if not job:
@@ -247,9 +265,10 @@ def main():
         except Exception as exc:
             if isinstance(exc,subprocess.TimeoutExpired):message="Processing exceeded the configured ingestion timeout."
             elif out.exists():
-                try:kind=json.loads(out.read_text()).get("error_type",type(exc).__name__)
-                except (OSError,ValueError,AttributeError):kind=type(exc).__name__
-                message="Extraction failed ("+kind+"). Check parser checkpoints, model quota and worker logs."
+                try:
+                    failure=json.loads(out.read_text());kind=failure.get("error_type",type(exc).__name__);reason=failure.get("user_error")
+                except (OSError,ValueError,AttributeError):kind=type(exc).__name__;reason=None
+                message=reason or "Extraction failed ("+kind+"). Check parser checkpoints, model quota and worker logs."
             else:message="Extraction failed ("+type(exc).__name__+"). Check worker logs."
             store.fail(ident,message)
         finally:out.unlink(missing_ok=True)

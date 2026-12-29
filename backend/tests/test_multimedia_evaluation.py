@@ -75,3 +75,29 @@ def test_explicit_text_layer_benchmark_does_not_claim_table_or_vision(monkeypatc
     assert set(report["summary"])=={"text/bm25/element","text/bm25/page"}
     assert report["status"]["structure"]["status"]=="not_run"
     assert report["status"]["vision"]["status"]=="not_run"
+
+
+def test_rebuild_repairs_only_selected_derived_vectors(tmp_path):
+    d,entries=fixture();store=DocumentStore(tmp_path/"db")
+    store.register("doc-1",d["filename"],d["sha256"],"application/pdf","vision")
+    store.complete("doc-1",{"pages":2,"evidence":entries})
+    store.register("doc-2","other.pdf","b"*64,"application/pdf","vision")
+    store.complete("doc-2",{"pages":2,"evidence":[e|{"id":"other-"+e["id"],"page_image_path":e["page_image_path"].replace("doc-1/","doc-2/")} for e in entries]})
+    index(store,"structure","fixture",lambda _: [1,0])
+    index(store,"text","fixture",lambda _: [0,1])
+    with store.connect(True) as db:
+        db.execute("UPDATE embeddings SET vector=? WHERE strategy='structure' AND evidence_id='item-1'",(b'\0'*8,))
+        before=[tuple(r) for r in db.execute("SELECT * FROM embeddings WHERE strategy='text' OR evidence_id LIKE 'other-%' ORDER BY evidence_id,strategy")]
+    with pytest.raises(ValueError,match="rebuild"):
+        search(store,"forest","structure","dense",model="fixture",query_vector=[1,0],document_ids=["doc-1"])
+    assert index(store,"structure","fixture",lambda _: [1,0],document_ids=["doc-1"])["new_vectors"]==0
+    repaired=index(store,"structure","fixture",lambda _: [1,0],document_ids=["doc-1"],rebuild=True)
+    assert repaired["rebuilt"] and repaired["new_vectors"]==3
+    with store.connect() as db:
+        after=[tuple(r) for r in db.execute("SELECT * FROM embeddings WHERE strategy='text' OR evidence_id LIKE 'other-%' ORDER BY evidence_id,strategy")]
+    assert before==after
+    assert search(store,"forest","structure","dense",model="fixture",query_vector=[1,0],document_ids=["doc-1"])["vector_coverage"]==3
+    with pytest.raises(RuntimeError,match="encoder unavailable"):
+        index(store,"structure","fixture",lambda _: (_ for _ in ()).throw(RuntimeError("encoder unavailable")),document_ids=["doc-1"],rebuild=True)
+    with pytest.raises(ValueError,match="Incomplete"):
+        search(store,"forest","structure","dense",model="fixture",query_vector=[1,0],document_ids=["doc-1"])

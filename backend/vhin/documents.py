@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS visual_embeddings(
  asset_sha TEXT NOT NULL, tokens INTEGER NOT NULL, dim INTEGER NOT NULL,
  vectors BLOB NOT NULL, PRIMARY KEY(evidence_id,model)
 );
+CREATE TABLE IF NOT EXISTS ingestion_heartbeat(singleton INTEGER PRIMARY KEY CHECK(singleton=1), seen_at REAL NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS lexical USING fts5(
  evidence_id UNINDEXED,strategy UNINDEXED,content,tokenize='unicode61 remove_diacritics 2'
 );
@@ -109,6 +110,27 @@ class DocumentStore:
             raise
         finally:
             db.close()
+
+    def heartbeat(self):
+        with self.connect(True) as db:
+            db.execute("INSERT INTO ingestion_heartbeat VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET seen_at=excluded.seen_at",(time.time(),))
+
+    def ingestion_health(self, stale_after=20):
+        with self.connect() as db:
+            row=db.execute("SELECT seen_at FROM ingestion_heartbeat WHERE singleton=1").fetchone()
+        age=max(0,time.time()-row[0]) if row else None
+        return {"state":"not_seen" if age is None else "online" if age<=stale_after else "stale",
+                "last_seen_seconds":round(age,1) if age is not None else None}
+
+    def reset_vectors(self,strategy,model,identifiers):
+        """Invalidate only the requested derived index before rebuilding."""
+        with self.connect(True) as db:
+            if strategy=="native":
+                db.execute("DELETE FROM visual_embeddings WHERE model=? AND evidence_id IN (SELECT value FROM json_each(?))",(model,dump(list(identifiers))))
+            elif strategy in TEXT_STRATEGIES:
+                db.execute("DELETE FROM embeddings WHERE strategy=? AND model=? AND evidence_id IN (SELECT value FROM json_each(?))",(strategy,model,dump(list(identifiers))))
+            else:
+                raise ValueError("Unknown retrieval strategy")
 
     def register(self, ident, filename, sha256, mime, strategy):
         if not ID.fullmatch(ident) or strategy not in PROCESSING:

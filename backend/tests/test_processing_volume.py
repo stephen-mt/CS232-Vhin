@@ -233,3 +233,60 @@ def test_retrieval_scope_does_not_mix_same_pdf_extractions(workspace):
         hits=c.post("/api/search",json={"query":"revenue","document_ids":[first]}).json()["results"]
         assert hits and all(e["document_id"]==first for e in hits)
         assert c.post("/api/search",json={"query":"revenue","document_ids":[second]}).json()["results"]==[]
+
+
+def test_worker_health_and_stale_heartbeat(workspace):
+    store,_,_,_=workspace
+    with TestClient(api_v2.app) as c:
+        health=c.get("/api/health").json()
+        assert health["ingestion"]["state"]=="not_seen" and not health["services"]["ingest"]
+        store.heartbeat()
+        health=c.get("/api/health").json()
+        assert health["ingestion"]["state"]=="online" and health["services"]["ingest"]
+        with store.connect(True) as db:db.execute("UPDATE ingestion_heartbeat SET seen_at=seen_at-30")
+        health=c.get("/api/health").json()
+        assert health["ingestion"]["state"]=="stale" and not health["services"]["ingest"]
+
+
+def test_failed_source_can_be_restored_by_duplicate_upload(workspace):
+    store,_,uploads,_=workspace
+    data=pdf_bytes()
+    with TestClient(api_v2.app) as c:
+        req={"files":{"file":("source.pdf",data)},"data":{"strategy":"pdf_text"}}
+        ident=c.post("/api/documents",**req).json()["id"]
+        store.claim();store.fail(ident,"Test failure")
+        (uploads/ident).unlink()
+        assert c.post(f"/api/documents/{ident}/retry").status_code==400
+        repeated=c.post("/api/documents",**req).json()
+        assert repeated["duplicate"] and repeated["id"]==ident and repeated["status"]=="failed"
+        assert (uploads/ident).read_bytes()==data
+        assert c.post(f"/api/documents/{ident}/retry").status_code==200
+        store.complete(ident,ingest_v2.extract(store.claim()))
+        assert store.document(ident)["status"]=="ready"
+
+
+def test_pdf_text_empty_source_has_actionable_error(workspace):
+    store,_,_,_=workspace
+    with pymupdf.open() as pdf:
+        pdf.new_page();data=pdf.tobytes()
+    api_v2.queue_source("scan.pdf",data,"pdf_text")
+    with pytest.raises(ingest_v2.SourceInputError,match="choose OCR or raster"):
+        ingest_v2.extract(store.claim())
+
+
+@pytest.mark.asyncio
+async def test_unstarted_stream_releases_session_and_preserves_trace(workspace,monkeypatch):
+    monkeypatch.setattr(api_v2,"model_config",lambda:{"chat":True,"vision":False})
+    sess=api_v2.create_session(api_v2.SessionSettings())
+    sid=sess["id"]
+    response=await api_v2.message(sid,api_v2.Message(question="Inspect data"))
+    turn=api_v2.state.session(sid)["turns"][0]["id"]
+    api_v2.state.checkpoint(turn,{"trace":[{"type":"tool","name":"search_documents"}]})
+    await response.background()
+    saved=api_v2.state.session(sid)["turns"][0]
+    assert saved["status"]=="failed" and saved["trace"]==[{"type":"tool","name":"search_documents"}]
+    response=await api_v2.message(sid,api_v2.Message(question="Try again"))
+    iterator=response.body_iterator
+    await anext(iterator)
+    await iterator.aclose()
+    assert api_v2.state.session(sid)["turns"][-1]["status"]=="failed"

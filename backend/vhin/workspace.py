@@ -48,6 +48,10 @@ class Workspace:
     def checkpoint(self,t,data):
         with self.db(True) as db:
             db.execute("UPDATE turns SET data=json_patch(data,?) WHERE id=? AND status='running'",(dump(data),t))
+    def interrupt(self,t,error="Response stream interrupted"):
+        with self.db(True) as db:
+            db.execute("UPDATE turns SET status='failed',data=json_set(data,'$.error',?) WHERE id=? AND status='running'",(error,t))
+
     def finish(self,t,status,data):
         with self.db(True) as db:db.execute("UPDATE turns SET status=?,data=? WHERE id=? AND status='running'",(status,dump(data),t))
     def save_result(self,s,result):

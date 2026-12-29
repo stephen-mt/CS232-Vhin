@@ -15,6 +15,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.responses import StreamingResponse, JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 
 from .documents import DocumentStore, uid
@@ -72,6 +73,10 @@ class Selection(BaseModel):
         return self
 
 
+class IndexRequest(Selection):
+    rebuild:bool=False
+
+
 class SessionSettings(Selection):
     allow_ingest:bool=False
     allow_vision_ingest:bool=False
@@ -114,11 +119,15 @@ def perform_search(q:Search):
     result=retrieval.search(store,q.query,q.strategy,q.ranker,q.top_k,page_aware=q.page_aware,
         document_ids=q.document_ids,query_vector=vector,model=model,root=evidence_root if q.strategy=="native" else None)
     result["total_query_ms"]=round((time.perf_counter()-start)*1000,3)
+    if not result["candidate_count"]:
+        result["warning"]="No eligible evidence for this representation. Select a ready document with extracted text, or use Native visual for original page pixels."
     # Missing enrichment is visible rather than misreported as successful vision.
     if q.strategy=="vision":
         docs=[d for d in store.list_documents() if d["status"]=="ready" and (q.document_ids is None or d["id"] in q.document_ids)]
         missing=[d["filename"] for d in docs if d["strategy"]!="vision" or (d["processing"] or {}).get("vision_missing",0)]
-        if missing:result["warning"]="Vision descriptions are missing or incomplete in: "+", ".join(missing)
+        if missing:
+            warning="Vision descriptions are missing or incomplete in: "+", ".join(missing)
+            result["warning"]=" ".join(filter(None,[result.get("warning"),warning]))
     return result
 
 
@@ -126,7 +135,8 @@ def perform_search(q:Search):
 async def health():
     try: wh=(await warehouse("GET","/health",timeout=3))["ready"]
     except Exception:wh=False
-    return {"ready":True,"services":{"documents":True,"warehouse":wh},"providers":model_config(),
+    ingestion=store.ingestion_health()
+    return {"ready":True,"services":{"documents":True,"warehouse":wh,"ingest":ingestion["state"]=="online"},"ingestion":ingestion,"providers":model_config(),
             "native_visual":{"enabled":enabled()},"index":dict(index_status)}
 
 
@@ -145,9 +155,20 @@ def queue_source(name,data,strategy):
     ident=uid();path=uploads/ident;path.write_bytes(data)
     try:
         out=store.register(ident,name,hashlib.sha256(data).hexdigest(),mime,strategy)
-        if out["duplicate"]:path.unlink()
-        return out|{"strategy":strategy,"status":store.document(out["id"])["status"]}
-    except Exception:path.unlink(missing_ok=True);raise
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    # Registration committed; never remove the original of a newly queued job
+    # just because a subsequent status lookup fails.
+    if out["duplicate"]:
+        original=uploads/out["id"]
+        try:
+            # A repeat upload of byte-identical content can restore a missing
+            # source. Never overwrite a present original.
+            os.link(path,original)
+        except FileExistsError:pass
+        finally:path.unlink(missing_ok=True)
+    return out|{"strategy":strategy,"status":store.document(out["id"])["status"]}
 
 
 @app.get("/api/processing/methods")
@@ -226,6 +247,13 @@ def download_markdown(ident:str):
 
 @app.post("/api/documents/{ident}/retry")
 def retry(ident:str):
+    d=store.document(ident)
+    if d["status"]=="failed":
+        path=uploads/ident
+        if not path.is_file():raise ValueError("Original file is missing. Upload the same file again, then retry.")
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream,"sha256").hexdigest()!=d["sha256"]:raise ValueError("Original file changed. Restore the original bytes before retrying.")
+        validate_method(d["strategy"],d["mime"])
     store.retry(ident);return {"queued":True}
 @app.get("/api/documents/{ident}/evidence")
 def doc_evidence(ident:str):return store.document_evidence(ident)
@@ -245,13 +273,13 @@ def search(q:Search):return perform_search(q)
 @app.get("/api/index")
 def index_info():return dict(index_status)|store.storage()
 @app.post("/api/index")
-def build_index(q:Selection):
+def build_index(q:IndexRequest):
     if q.ranker=="bm25":raise ValueError("BM25 index is created during ingestion")
     if not index_lock.acquire(False):raise HTTPException(409,"An index is already being built")
     index_status.clear();index_status.update(state="indexing",strategy=q.strategy,error=None)
     try:
         model,encode,_=configured_encoder(q.strategy)
-        result=retrieval.index(store,q.strategy,model,encode,root=evidence_root,document_ids=q.document_ids,cache={})
+        result=retrieval.index(store,q.strategy,model,encode,root=evidence_root,document_ids=q.document_ids,cache={},rebuild=q.rebuild)
         index_status.update(state="ready",**result)
         return result
     except Exception as exc:
@@ -682,7 +710,10 @@ async def message(s:str,q:Message):
         finally:
             if not task.done():task.cancel()
             await asyncio.gather(task,return_exceptions=True)
-    return StreamingResponse(stream(),media_type="text/event-stream",headers={"Cache-Control":"no-cache","X-Accel-Buffering":"no"})
+            # The task can be cancelled before work() enters its try block.
+            state.interrupt(turn)
+    return StreamingResponse(stream(),media_type="text/event-stream",headers={"Cache-Control":"no-cache","X-Accel-Buffering":"no"},
+        background=BackgroundTask(state.interrupt,turn))
 
 dist=Path(os.getenv("VHIN_FRONTEND","frontend/dist"))
 if dist.is_dir():app.mount("/",StaticFiles(directory=dist,html=True),name="workspace")
