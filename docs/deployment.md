@@ -2,7 +2,7 @@
 
 Follow the README for Compose. The API serves the frontend at port 8000 on loopback; the ingestion worker shares document metadata with the API; the warehouse has no published port. They run as an unprivileged user. Only the worker modifies extracted assets; the API reads them.
 
-Use new named volumes for v3. Previous volumes are left untouched. When upgrading, docker compose up -d --build --remove-orphans removes obsolete containers but preserves named volumes. Existing v3 documents and sessions are retained; re-upload only when moving from legacy v2. No legacy ontology migration is provided. Do not run multiple ingestion workers on the same database.
+Use new named volumes for v3. The v3-publications volume stores immutable extraction tables and provenance; it is read-only in the warehouse. Previous volumes are left untouched. When upgrading, docker compose up -d --build --remove-orphans removes obsolete containers but preserves named volumes. Existing v3 documents and sessions are retained; re-upload only when moving from legacy v2. No legacy ontology migration is provided. Do not run multiple ingestion workers on the same database.
 
 For development without Docker (Python 3.12 and Node 22):
 
@@ -20,11 +20,15 @@ uv run uvicorn vhin.api_v2:app --port 8000
 cd frontend && npm ci && npm run build
 ~~~
 
-Default local runtime paths are under /tmp/vhin-v3; override VHIN_DOCUMENT_DB, VHIN_SESSIONS_DB, VHIN_UPLOADS, VHIN_EVIDENCE for persistent development. Docling may require an initial local model download. Set VHIN_DOCLING_MODELS to predownloaded artifacts for offline processing. A failed extraction is visible in Documents and can be retried without creating duplicate source records.
+Default local runtime paths are under /tmp/vhin-v3; override VHIN_DOCUMENT_DB, VHIN_SESSIONS_DB, VHIN_UPLOADS, VHIN_EVIDENCE, VHIN_PUBLICATIONS for persistent development. Docling may require an initial local model download. Set VHIN_DOCLING_MODELS to predownloaded artifacts for offline processing. A failed extraction is visible in Documents and can be retried without creating duplicate source records.
 
 Benchmark or smoke tests should use isolated data/volumes. To validate a local stack, install httpx and run python scripts/smoke.py --document data/retail-policy.pdf --processing layout. Add --index only with an actual embedding model, and --chat only with actual Gemini configuration. To test raster-only ingestion, specify --processing raster. Unit tests use explicit fixtures for vector and model SDK contracts, not live-model accuracy.
 
 Frontend control contracts: run npm test in frontend (Node 22). This is not a browser interaction test.
+
+## Structured extraction
+
+Configure both `GEMINI_API_KEY` and `GEMINI_MODEL` in the API and ingest-worker environment. Process sources before starting a run; a single worker resumes queued extraction after restart. Runs are limited to 20 documents, 20 fields and 100,000 serialized source characters per document. The current implementation supports one record per source (not invoice line-item expansion). Numeric parsing uses a decimal point and comma thousands separator; ambiguous numeric/date formats are rejected. Use ISO dates or written English month names. Publication requires at least one accepted record. Each run creates a separate table; it never overwrites an existing dataset. The local workspace supports up to 32 published datasets.
 
 ## Semantic definitions
 

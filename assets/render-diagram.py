@@ -7,12 +7,13 @@ ROOT = Path(__file__).resolve().parent
 NS = "http://www.w3.org/2000/svg"
 ET.register_namespace("", NS)
 ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
-parts = ['''<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="476" viewBox="0 0 1120 476" role="img" aria-labelledby="title desc">
-<title id="title">Vhin architecture</title><desc id="desc">Documents flow through Docling and PyMuPDF to SQLite evidence and independent retrieval methods. The React workspace calls FastAPI and a Gemini Data Agent; ontology and DuckDB supply semantic context and SQL results.</desc>
+parts = ['''<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="566" viewBox="0 0 1120 566" role="img" aria-labelledby="title desc">
+<title id="title">Vhin architecture</title><desc id="desc">Documents flow through Docling and PyMuPDF to SQLite evidence and independent retrieval methods. The React workspace calls FastAPI and a Gemini Data Agent; ontology and DuckDB supply semantic context and SQL results. Explicit schema extraction publishes typed records and field evidence into DuckDB.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#81939D"/></marker></defs>
-<rect width="1120" height="476" rx="15" fill="#F8FAFB"/>
+<rect width="1120" height="566" rx="15" fill="#F8FAFB"/>
 <rect x="20" y="82" width="1080" height="174" rx="11" fill="#EDF3F5" stroke="#DBE5E9"/>
 <rect x="20" y="278" width="1080" height="178" rx="11" fill="#F4F1EB" stroke="#E5E0D7"/>
+<rect x="20" y="474" width="1080" height="74" rx="11" fill="#EDF3F5" stroke="#DBE5E9"/>
 <g font-family="Arial, Helvetica, sans-serif">''']
 
 
@@ -77,5 +78,16 @@ arrow("M779 367 H814","schema",781,358)
 arrow("M415 319 V269 H914 V221","search",834,263)
 arrow("M598 221 V244 H665 V319","source refs",674,244,True)
 arrow("M415 419 V439 H949 V419","SQL",665,444)
+text(36,495,"DOCUMENT TO DATASET",11,700,"#536E7A")
+icon(ROOT/"icons/googlegemini.svg",36,506,24)
+text(71,523,"Evidence + schema",14,700)
+arrow("M221 518 H278")
+text(296,523,"Source & type checks",14,700)
+arrow("M451 518 H508")
+text(526,523,"Typed records + field citations",14,700)
+arrow("M750 518 H797")
+icon(ROOT/"icons/duckdb.svg",815,503,28)
+text(854,523,"Published DuckDB tables",14,700)
+arrow("M949 474 V456")
 parts.append("</g></svg>")
 (ROOT/"deployment.svg").write_text("\n".join(parts)+"\n", encoding="utf-8")

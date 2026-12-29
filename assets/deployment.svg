@@ -1,9 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="476" viewBox="0 0 1120 476" role="img" aria-labelledby="title desc">
-<title id="title">Vhin architecture</title><desc id="desc">Documents flow through Docling and PyMuPDF to SQLite evidence and independent retrieval methods. The React workspace calls FastAPI and a Gemini Data Agent; ontology and DuckDB supply semantic context and SQL results.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="566" viewBox="0 0 1120 566" role="img" aria-labelledby="title desc">
+<title id="title">Vhin architecture</title><desc id="desc">Documents flow through Docling and PyMuPDF to SQLite evidence and independent retrieval methods. The React workspace calls FastAPI and a Gemini Data Agent; ontology and DuckDB supply semantic context and SQL results. Explicit schema extraction publishes typed records and field evidence into DuckDB.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#81939D"/></marker></defs>
-<rect width="1120" height="476" rx="15" fill="#F8FAFB"/>
+<rect width="1120" height="566" rx="15" fill="#F8FAFB"/>
 <rect x="20" y="82" width="1080" height="174" rx="11" fill="#EDF3F5" stroke="#DBE5E9"/>
 <rect x="20" y="278" width="1080" height="178" rx="11" fill="#F4F1EB" stroke="#E5E0D7"/>
+<rect x="20" y="474" width="1080" height="74" rx="11" fill="#EDF3F5" stroke="#DBE5E9"/>
 <g font-family="Arial, Helvetica, sans-serif">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" x="32" y="22" width="39" height="39"><rect width="40" height="40" rx="9" fill="#B9503B" /><path d="M8 10h7l5 14 5-14h7L20 33Z" fill="#fff" /><path d="M15 10h10l-5 14Z" fill="#F2C1AC" /></svg>
 <text x="82" y="48" font-size="28" font-weight="700" fill="#203743" text-anchor="start">Vhin</text>
@@ -181,4 +182,15 @@
 <path d="M415 419 V439 H949 V419" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
 <rect x="660" y="432" width="28.299999999999997" height="17" rx="3" fill="#F8FAFB"/>
 <text x="665" y="444" font-size="11" font-weight="400" fill="#637781" text-anchor="start">SQL</text>
+<text x="36" y="495" font-size="11" font-weight="700" fill="#536E7A" text-anchor="start">DOCUMENT TO DATASET</text>
+<svg xmlns="http://www.w3.org/2000/svg" fill="#4285F4" role="img" viewBox="0 0 24 24" x="36" y="506" width="24" height="24"><title>Google Gemini</title><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81" /></svg>
+<text x="71" y="523" font-size="14" font-weight="700" fill="#203743" text-anchor="start">Evidence + schema</text>
+<path d="M221 518 H278" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text x="296" y="523" font-size="14" font-weight="700" fill="#203743" text-anchor="start">Source &amp; type checks</text>
+<path d="M451 518 H508" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text x="526" y="523" font-size="14" font-weight="700" fill="#203743" text-anchor="start">Typed records + field citations</text>
+<path d="M750 518 H797" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="#252525" role="img" viewBox="0 0 24 24" x="815" y="503"><title>DuckDB</title><path d="M12 0C5.363 0 0 5.363 0 12s5.363 12 12 12 12-5.363 12-12S18.637 0 12 0zM9.502 7.03a4.974 4.974 0 0 1 4.97 4.97 4.974 4.974 0 0 1-4.97 4.97A4.974 4.974 0 0 1 4.532 12a4.974 4.974 0 0 1 4.97-4.97zm6.563 3.183h2.351c.98 0 1.787.782 1.787 1.762s-.807 1.789-1.787 1.789h-2.351v-3.551z" /></svg>
+<text x="854" y="523" font-size="14" font-weight="700" fill="#203743" text-anchor="start">Published DuckDB tables</text>
+<path d="M949 474 V456" fill="none" stroke="#81939D" stroke-width="1.6" marker-end="url(#arrow)"/>
 </g></svg>

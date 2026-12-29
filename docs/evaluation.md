@@ -46,3 +46,8 @@ docker run --rm --env-file .env -v "$PWD/data/multimedia:/work" vhin-multimedia-
   --download --input-dir /work/input --work-dir /work/pdf-text-01 \
   --output /work/pdf-text-01.json --processing pdf_text --lexical --no-vision
 ~~~
+
+
+## Schema extraction and chart transcription
+
+Schema extraction is a downstream task separate from the retrieval benchmarks above. Integration tests use real synthetic PDF text extraction, SQLite, typed DuckDB publication and guarded SQL joins, with explicit fixture LLM responses. Tests check rejected source literals, types, checkpoint recovery, visual consent, field provenance and document scope. Chart structure is validated separately from the visual description; no missing numeric value is imputed. These tests do not measure real-model extraction accuracy. Existing retrieval results remain historical; the updated visual prompt may change new vision-enriched indexes. A separate live labeled extraction study is needed before reporting field exact match, citation accuracy, rejection rate or cost.
