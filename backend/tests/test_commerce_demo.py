@@ -27,3 +27,11 @@ def test_snapshot_grain_and_locked_metrics(snapshot):
         sql,params=compile_metric(m,MetricQuery(metric_id=m["id"]),["fulfillment"])
         assert c.execute(sql,params).fetchone()[0]==pytest.approx(expected)
         assert 0<expected<100
+
+
+def test_metric_cannot_read_another_table(snapshot):
+    _,manifest=snapshot
+    m=dict(definitions()["net_revenue"])
+    m["sql_expression"]="SUM(net_amount) + (SELECT COUNT(*) FROM customers)"
+    with pytest.raises(ValueError,match="outside agent scope"):
+        compile_metric(m,MetricQuery(metric_id=m["id"]),list(manifest["tables"]))

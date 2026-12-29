@@ -154,6 +154,28 @@ def test_real_api_agent_dispatch_and_warehouse(snapshot, tmp_path, monkeypatch):
         assert final["chart"]
         assert final["evidence_ids"] == ["allowed-text"]
         assert len(calls) == 10
+        # Paginate a real SQL result through the same tool dispatcher.
+        stored=client.post(f"/api/sessions/{s}/sql",json={"sql":"SELECT order_id FROM sales ORDER BY order_id LIMIT 35"}).json()
+        seen=[]
+        async def pages(**kwargs):
+            if not seen:
+                seen.append(None)
+                return response(("inspect_result",{"result_id":stored["id"]}))
+            v=kwargs["contents"][-1].parts[0].function_response.response["result"]
+            seen.append(v)
+            if len(seen)==2:
+                assert v["rows"]==stored["rows"][:15] and v["next_offset"]==15
+                return response(("inspect_result",{"result_id":stored["id"],"offset":15}))
+            if len(seen)==3:
+                assert v["rows"]==stored["rows"][15:30] and v["next_offset"]==30
+                return response(("inspect_result",{"result_id":stored["id"],"offset":30}))
+            assert v["rows"]==stored["rows"][30:] and v["next_offset"] is None
+            return response(("finish_analysis",{"answer":"Read all 35 stored rows","result_id":stored["id"]}))
+        async def paged_runner(*args,**kwargs):
+            return await original(*args,**kwargs,generate=pages)
+        monkeypatch.setattr(api_v2,"run_agent",paged_runner)
+        page_response=client.post(f"/api/sessions/{s}/messages",json={"question":"Inspect saved rows"})
+        assert "event: final" in page_response.text and len(seen)==4, page_response.text
         other=client.post("/api/sessions",json={}).json()["id"]
         assert client.get(f"/api/sessions/{other}/results/{final['result_id']}").status_code == 404
     with TestClient(warehouse.app) as client:

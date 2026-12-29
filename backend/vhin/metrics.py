@@ -45,5 +45,6 @@ def compile_metric(m,q:MetricQuery,allowed:list[str]):
     sql="SELECT "+", ".join(selections)+" FROM "+ident(m["base_table"])
     if predicates: sql+=" WHERE "+" AND ".join(predicates)
     if dims: sql+=" GROUP BY "+", ".join(map(ident,dims))+" ORDER BY "+", ".join(map(ident,dims))
-    guard(sql,allowed)
+    # A named metric must not read a different dataset through a nested expression.
+    guard(sql,[m["base_table"]])
     return sql,params

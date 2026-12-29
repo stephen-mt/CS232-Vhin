@@ -64,3 +64,37 @@ async def test_visual_tool_uses_real_function_response_part():
     async def emit(*args): pass
     p={"instructions":"","datasets":[],"tools":["inspect_visual_evidence"]}
     assert await run_agent(p,[],"Inspect",dispatch,emit,generate)=={"answer":"Observed"}
+
+
+@pytest.mark.asyncio
+async def test_tool_using_agent_must_finalize_with_structured_citations():
+    def response(part):
+        return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(role="model",parts=[part]))])
+    def call(name,args):
+        return response(types.Part(function_call=types.FunctionCall(name=name,args=args)))
+    sequence=iter([call("search_documents",{"query":"returns","top_k":8}),
+                   response(types.Part(text="I found a return policy.")),
+                   call("finish_analysis",{"answer":"Return policy","evidence_ids":["source"]})])
+    dispatches=[]
+    async def generate(**kwargs):
+        if len(dispatches)==1 and len(kwargs["contents"])>3:
+            assert "finish_analysis alone" in kwargs["contents"][-1].parts[0].text
+        return next(sequence)
+    async def dispatch(name,args):
+        dispatches.append((name,args))
+        return {"answer":args["answer"],"evidence_ids":args["evidence_ids"]} if name=="finish_analysis" else {"results":[{"id":"source"}]}
+    async def emit(*args):pass
+    result=await run_agent({"tools":["search_documents"]},[],"Return policy?",dispatch,emit,generate)
+    assert result["evidence_ids"]==["source"]
+    assert dispatches==[("search_documents",{"query":"returns","top_k":8}),("finish_analysis",{"answer":"Return policy","evidence_ids":["source"]})]
+
+
+@pytest.mark.asyncio
+async def test_plain_clarification_is_unverified():
+    async def generate(**kwargs):
+        return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(role="model",parts=[types.Part(text="Which document?")]))])
+    async def dispatch(name,args):
+        assert name=="finish_analysis" and args["unstructured"] is True
+        return args
+    async def emit(*args):pass
+    assert (await run_agent({"tools":[]},[],"What was it?",dispatch,emit,generate))["answer"]=="Which document?"

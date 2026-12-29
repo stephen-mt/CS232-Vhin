@@ -85,7 +85,7 @@ def extract(job):
                 "visual_elements":0,"vision_attempted":0,"vision_enriched":0,"vision_enabled":False}}
         import onnxruntime
         onnxruntime.disable_telemetry_events()
-        from .media_ingest import embedded_image_boxes, extend_linked_caption, enrich_visuals
+        from .media_ingest import embedded_image_boxes, extend_linked_caption, enrich_visuals, bbox_union
         from docling.datamodel.base_models import InputFormat
         from docling.datamodel.pipeline_options import PdfPipelineOptions,AcceleratorOptions,AcceleratorDevice
         from docling.document_converter import DocumentConverter,PdfFormatOption,ImageFormatOption
@@ -117,9 +117,12 @@ def extract(job):
             for p in prov[:1]:
                 n=p.page_no
                 if n not in raster or n not in doc.pages:skip("missing_page");continue
-                name,w,h=raster[n];size=doc.pages[n].size;box=p.bbox
+                name,w,h=raster[n];size=doc.pages[n].size
                 if abs((size.width/size.height)/(w/h)-1)>.04:skip("geometry_mismatch");continue
-                try:bbox=normalized_bbox((box.l,box.t,box.r,box.b),size.width,size.height,box.coord_origin.value)
+                try:
+                    boxes=[normalized_bbox((item.bbox.l,item.bbox.t,item.bbox.r,item.bbox.b),size.width,size.height,item.bbox.coord_origin.value) for item in prov]
+                    bbox=boxes[0]
+                    for box in boxes[1:]:bbox=bbox_union(bbox,box)
                 except ValueError:skip("invalid_bbox");continue
                 eid=uid();crop=None
                 if isinstance(obj,(TableItem,PictureItem)):

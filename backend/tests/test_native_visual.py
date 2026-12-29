@@ -28,7 +28,7 @@ def test_native_index_strict_scope_and_pixel_ranking(tmp_path):
     store.register("doc","source.pdf","a"*64,"application/pdf","raster")
     store.complete("doc",{"pages":2,"evidence":page_anchors(raster)})
     with pytest.raises(ValueError,match="Incomplete"):
-        search(store,"blue","native","maxsim",query_vector=[[0,1]],model="fixture")
+        search(store,"blue","native","maxsim",query_vector=[[0,1]],model="fixture",root=tmp_path)
     def encode(path):
         with Image.open(path) as im:
             r,g,b=im.getpixel((0,0))
@@ -36,12 +36,12 @@ def test_native_index_strict_scope_and_pixel_ranking(tmp_path):
     cost=index(store,"native","fixture",encode,root=tmp_path)
     assert cost["indexed"]==2 and cost["vector_bytes"]>0
     assert index(store,"native","fixture",encode,root=tmp_path)["new_vectors"]==0
-    result=search(store,"blue","native","maxsim",query_vector=[[0,1]],model="fixture")
+    result=search(store,"blue","native","maxsim",query_vector=[[0,1]],model="fixture",root=tmp_path)
     assert result["results"][0]["page_num"]==2
     assert result["results"][0]["raw_text"]==""
-    assert search(store,"blue","native","maxsim",document_ids=[],query_vector=[[0,1]],model="fixture")["results"]==[]
+    assert search(store,"blue","native","maxsim",document_ids=[],query_vector=[[0,1]],model="fixture",root=tmp_path)["results"]==[]
     with pytest.raises(ValueError,match="Incomplete"):
-        search(store,"blue","native","maxsim",query_vector=[[0,1]],model="unindexed")
+        search(store,"blue","native","maxsim",query_vector=[[0,1]],model="unindexed",root=tmp_path)
 
 
 def test_native_index_rejects_changed_pixels(tmp_path):
@@ -59,3 +59,9 @@ def test_native_index_rejects_changed_pixels(tmp_path):
         search(store,"x","native","maxsim",query_vector=[[1,0]],model="fixture",root=tmp_path)
     with pytest.raises(ValueError):
         index(store,"native","fixture",lambda _: [[0,1]],root=tmp_path)
+
+
+def test_native_requires_verified_original_page_root(tmp_path):
+    store=DocumentStore(tmp_path/"db")
+    with pytest.raises(ValueError,match="original page assets"):
+        search(store,"page","native","maxsim",query_vector=[[1,0]],model="fixture")

@@ -284,6 +284,12 @@ class CatalogSearch(BaseModel):
 class DocumentSearch(BaseModel):
     query:str=Field(min_length=1,max_length=2000)
     document_id:str|None=None
+    top_k:int=Field(default=5,ge=1,le=20)
+
+
+class ResultRead(BaseModel):
+    result_id:str
+    offset:int=Field(default=0,ge=0,le=500)
 
 
 class EvidenceRead(BaseModel):
@@ -322,13 +328,18 @@ async def message(s:str,q:Message):
     async def emit(kind,data):
         trace.append({"type":kind,**data});await events.put((kind,data))
 
-    def preview(r):
+    def preview(r,offset=0):
         # Preserve only actual rows, bounded to provider context.
+        if offset and offset>=len(r["rows"]):raise ValueError("Result offset is outside the stored rows")
         payload={k:r[k] for k in ("id","columns","row_count","truncated","snapshot_id","sql","sql_params",
-                   "metric","sanity_warnings","tables") if k in r}|{"rows":r["rows"][:15],
-                   "preview_only":len(r["rows"])>15 or r["truncated"]}
+                   "metric","sanity_warnings","tables") if k in r}|{"rows":r["rows"][offset:offset+15], "offset":offset,
+                   "stored_rows":len(r["rows"]), "preview_only":offset>0 or len(r["rows"])>15 or r["truncated"]}
         out=compact(payload)
         if "error" not in out:
+            next_offset=offset+len(out["rows"])
+            out["next_offset"]=next_offset if next_offset<len(r["rows"]) and next_offset>offset else None
+            if not out["rows"] and offset<len(r["rows"]):
+                return {"error":"Rows exceed the tool context limit; narrow the SQL projection."}
             results[r["id"]]=r
             if r.get("metric") and r["snapshot_id"]==catalog.snapshot_id:
                 metric_id=r["metric"].get("ontology_id")
@@ -354,11 +365,11 @@ async def message(s:str,q:Message):
         if name=="search_documents":
             request=DocumentSearch(**args)
             scope=[n["document_id"] for n in catalog.nodes.values() if n["kind"]=="document"]
-            if len(scope)>500:raise ValueError("Choose a narrower document scope (maximum 500 ready documents)")
             if request.document_id:
                 if "document:"+request.document_id not in catalog.nodes:raise ValueError("Document outside current conversation or not ready")
                 scope=[request.document_id]
-            out=await asyncio.to_thread(perform_search,Search(**(settings.model_dump()|{"document_ids":scope}),query=request.query,top_k=5))
+            if len(scope)>500:raise ValueError("Choose a narrower document scope (maximum 500 ready documents)")
+            out=await asyncio.to_thread(perform_search,Search(**(settings.model_dump()|{"document_ids":scope}),query=request.query,top_k=request.top_k))
             hits=[]
             for ev in out["results"]:
                 retrieved[ev["id"]]=ev
@@ -387,6 +398,7 @@ async def message(s:str,q:Message):
             part=await asyncio.to_thread(vision_image,asset_path(evidence_root,relative))
             inspected.add(ident);image_calls.append(ident)
             return VisualToolResult({"evidence_id":ident,"filename":ev["filename"],"page":ev["page_num"],"view":kind},part.inline_data.data,part.inline_data.mime_type)
+        offset=0
         if name=="execute_sql":
             sql=SQLQuery(**args).sql
             _,used=guard(sql,list(catalog.tables))
@@ -396,7 +408,9 @@ async def message(s:str,q:Message):
         elif name=="execute_metric":
             r=await run_metric(s,MetricQuery(**args),catalog=catalog)
         elif name=="inspect_result":
-            r=state.result(s,args["result_id"])
+            request=ResultRead(**args)
+            r=state.result(s,request.result_id)
+            offset=request.offset
         elif name=="finish_analysis":
             final=Finish(**args)
             answer=final.answer.strip();ids=list(dict.fromkeys(final.evidence_ids))
@@ -416,7 +430,7 @@ async def message(s:str,q:Message):
                     "grounding_status":"executed_result" if rid else "cited_sources" if ids else "ontology_context" if ontology_ids else "unverified","trace":trace}
         else:raise ValueError("Unsupported tool")
         await emit("result",{"result_id":r["id"],"row_count":r["row_count"]})
-        return preview(r)
+        return preview(r,offset)
 
     async def work():
         try:

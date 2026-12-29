@@ -100,6 +100,8 @@ def search(store, query, strategy='structure', ranker='bm25', top_k=5, *,
         raise ValueError('Invalid retrieval request')
     if (strategy=='native') != (ranker=='maxsim'):
         raise ValueError('Native visual retrieval requires MaxSim; text uses BM25, dense or RRF')
+    if strategy=='native' and root is None:
+        raise ValueError('Native retrieval requires the original page assets')
     if strategy=='native' and page_aware:
         raise ValueError('Native retrieval already ranks pages')
     eligible=store.eligible(document_ids)
@@ -119,10 +121,9 @@ def search(store, query, strategy='structure', ranker='bm25', top_k=5, *,
                 rows=db.execute('SELECT * FROM visual_embeddings WHERE model=?',(model,))
                 for r in rows:
                     if r['evidence_id'] not in eligible:continue
-                    if root is not None:
-                        path=asset_path(root,eligible[r['evidence_id']]['page_image_path'])
-                        if digest(path)!=r['asset_sha']:
-                            raise ValueError('Native page image changed after indexing')
+                    path=asset_path(root,eligible[r['evidence_id']]['page_image_path'])
+                    if digest(path)!=r['asset_sha']:
+                        raise ValueError('Native page image changed after indexing')
                     vec=np.frombuffer(r['vectors'],dtype='<f2').reshape(r['tokens'],r['dim'])
                     dense.append((r['evidence_id'],maxsim(q,vec)))
             else:

@@ -24,7 +24,7 @@ TOOLS = [
     declaration("ontology_get_asset", "Inspect a discovered asset ID for business definition, actual dataset columns, metric contract, direct relationships and join grain.",
                 {"asset_id":S}, ["asset_id"]),
     declaration("search_documents", "Retrieve actual evidence using the conversation's selected representation and ranking. Optionally restrict to a scoped document ID from ontology.",
-                {"query":S,"document_id":S}, ["query"]),
+                {"query":S,"document_id":S,"top_k":{"type":"integer","minimum":1,"maximum":20}}, ["query"]),
     declaration("inspect_document_evidence", "Read the selected text, table Markdown or visual description in bounded chunks from retrieved evidence.",
                 {"evidence_id":S,"representation":{"type":"string","enum":["text","table","vision"]},"offset":INTEGER}, ["evidence_id","representation"]),
     declaration("inspect_visual_evidence", "Read actual page or crop pixels for a retrieved evidence ID. Required before citing page images or figures.",
@@ -34,7 +34,7 @@ TOOLS = [
     declaration("execute_metric", "Execute the exact named metric definition in the active ontology, with optional dimensions, filters and half-open date interval [start,end).",
                 {"metric_id":S,"dimensions":STRINGS,"filters":{"type":"object","additionalProperties":{"anyOf":[S,{"type":"number"},{"type":"boolean"}]}},"start":S,"end":S},
                 ["metric_id"]),
-    declaration("inspect_result", "Inspect a saved result in this conversation.", {"result_id":S}, ["result_id"]),
+    declaration("inspect_result", "Inspect a saved result in this conversation, using offset to read subsequent stored rows.", {"result_id":S,"offset":{"type":"integer","minimum":0,"maximum":500}}, ["result_id"]),
     declaration("finish_analysis", "Return answer and actual evidence, inspected ontology asset and executed/inspected result IDs. Call this alone as the last tool.",
                 {"answer":S,"evidence_ids":STRINGS,"ontology_ids":STRINGS,"result_id":S,
                  "chart_kind":{"type":"string","enum":["table","bar","line","pie","donut","scatter","kpi"]},"x":S,"y":S},
@@ -91,6 +91,7 @@ async def run_agent(profile,history,question,dispatch,emit,generate=None,max_ste
         tools=[types.Tool(function_declarations=[t for t in TOOLS if t.name=="finish_analysis" or t.name in allowed])],
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),max_output_tokens=4096,
     )
+    used_tools=False
     for step in range(max_steps):
         response=await generate(model=os.getenv("GEMINI_MODEL",""),contents=contents,config=cfg)
         if not response.candidates or not response.candidates[0].content:
@@ -102,9 +103,16 @@ async def run_agent(profile,history,question,dispatch,emit,generate=None,max_ste
             answer="".join(p.text or "" for p in content.parts or [] if not p.thought).strip()
             if not answer:
                 raise RuntimeError("Empty model response")
-            return await dispatch("finish_analysis",{"answer":answer,"unstructured":True})
+            if not used_tools:
+                # A direct clarification or unsupported answer is explicitly unverified.
+                return await dispatch("finish_analysis",{"answer":answer,"unstructured":True})
+            # Do not implicitly turn tool output into a citation. Give the model
+            # a chance to provide its own validated structured final response.
+            contents.append(types.Content(role="user",parts=[types.Part(text="Finalize using finish_analysis alone. Cite only the evidence, asset and result IDs you actually inspected. If there is insufficient evidence, explain that explicitly.")]))
+            continue
         if len(calls)>4:
             raise RuntimeError("Too many parallel tool calls")
+        used_tools=True
         parts=[]
         for call in calls:
             name=call.name; args=dict(call.args or {})
