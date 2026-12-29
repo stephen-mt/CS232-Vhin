@@ -156,8 +156,13 @@ def extract(job):
             if isinstance(obj,TableItem):
                 # Text baseline gets cell text without the table structure.
                 raw=" ".join(cell.text for cell in obj.data.table_cells if cell.text)
-            md=obj.export_to_markdown(doc=doc)[:14000] if isinstance(obj,TableItem) else None
-            html=obj.export_to_html(doc=doc)[:40000] if isinstance(obj,TableItem) else None
+            md=obj.export_to_markdown(doc=doc) if isinstance(obj,TableItem) else None
+            html=obj.export_to_html(doc=doc) if isinstance(obj,TableItem) else None
+            if len(raw)>12000:skip("truncated_text")
+            # An incomplete Markdown/HTML table can misrepresent its cells.
+            # Keep the full representation or explicitly mark it unavailable.
+            if md and len(md)>14000:md=None;skip("table_markdown_limit")
+            if html and len(html)>40000:html=None;skip("table_html_limit")
             prov=obj.prov or []
             # Do not attribute cross-page text or tables to the wrong page.
             if len({p.page_no for p in prov})!=1:skip("missing_or_cross_page_provenance");continue
@@ -214,6 +219,7 @@ def extract(job):
             report=enrich_visuals(entries,EVIDENCE,batch_size=int(os.getenv("VHIN_VISION_BATCH_SIZE","4")),
                 max_regions=int(os.getenv("VHIN_VISION_MAX_REGIONS","0")),time_budget=int(os.getenv("VHIN_VISION_TIME_BUDGET","480")))
             print(f"Vision: {report['vision_enriched']}/{visual_count} regions, {report['vision_calls']} calls, {report['vision_retries']} retries",flush=True)
+        if len({e["page_num"] for e in entries})<len(raster):skip("pages_without_regions")
         partial=result.status.value!="success" or bool(skipped) or (vision_enabled and report["vision_enriched"]<visual_count)
         return {"pages":len(raster),"evidence":entries+anchors,"processing":{"quality":"partial" if partial else "complete",
             "strategy":strategy,"raster_seconds":round(raster_seconds,4),"asset_bytes":sum(p.stat().st_size for folder in ("pages","crops") for p in (root/folder).glob("*.png")),"layout_seconds":round(layout_seconds,4),"vision_seconds":round(time.perf_counter()-vision_started,4) if vision_enabled else 0,"elapsed_seconds":round(time.perf_counter()-started,4),
@@ -245,15 +251,18 @@ def main():
     store.heartbeat()
     threading.Thread(target=heartbeat_loop,args=(store,threading.Event()),daemon=True).start()
     while True:
-        job=store.claim()
-        if not job:
+        kind=store.next_job_kind()
+        if kind=="extraction":
             run=claim_run(store)
-            if run:
-                process_run(store,run)
-            else:
-                run=classification.claim_run(store)
-                if run:classification.process_run(store,run)
-                else:time.sleep(2)
+            if run:process_run(store,run)
+            continue
+        if kind=="classification":
+            run=classification.claim_run(store)
+            if run:classification.process_run(store,run)
+            continue
+        job=store.claim() if kind=="document" else None
+        if not job:
+            time.sleep(2)
             continue
         ident=job["id"];out=Path("/tmp")/("vhin-"+ident+".json")
         try:

@@ -12,7 +12,7 @@ import re
 import time
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .documents import dump, now, uid
 
@@ -20,6 +20,7 @@ MAX_DOCUMENTS = 20
 MAX_FIELDS = 20
 MAX_CONTEXT = 100_000
 MAX_CONTEXT_BATCHES = 8
+VALIDATION_VERSION = 2
 NAME = r"^[a-z][a-z0-9_]{0,47}$"
 SYSTEM_FIELDS = {"document_id", "source_sha256", "filename"}
 SQL_TYPES = {"text": "VARCHAR", "integer": "BIGINT", "decimal": "DECIMAL(24,6)", "date": "DATE"}
@@ -34,6 +35,13 @@ class ExtractionField(Strict):
     type: Literal["text", "integer", "decimal", "date"] = "text"
     description: str = Field(min_length=1, max_length=500)
     required: bool = True
+
+    @field_validator("description")
+    @classmethod
+    def nonblank(cls, value):
+        if not value.strip():
+            raise ValueError("Description cannot be blank")
+        return value.strip()
 
 
 class ExtractionRequest(Strict):
@@ -55,7 +63,7 @@ class ExtractionRequest(Strict):
 
 class Candidate(Strict):
     name: str
-    value: str | None = Field(default=None, description="Exact literal from the quoted evidence; null if absent or ambiguous")
+    value: str | None = Field(description="Exact literal from the quoted evidence; null if absent or ambiguous")
     evidence_id: str | None = None
     representation: Literal["raw_text", "table_markdown", "summary", "chart_data"] | None = None
     quote: str | None = None
@@ -67,6 +75,9 @@ def new_run(store, request, model):
         raise ValueError("Select ready documents")
     if len({d["sha256"] for d in docs}) != len(docs):
         raise ValueError("Select only one processing version per source")
+    for d in docs:
+        if not evidence_parts(store.document_evidence(d["id"]), request.include_visual):
+            raise ValueError(f"No eligible extracted evidence in {d['filename']}; process text or include available visual transcriptions")
     ident = uid()
     with store.connect(True) as db:
         db.execute("INSERT INTO extraction_runs VALUES(?,?,?,'queued','[]',?,?)",
@@ -81,6 +92,7 @@ def _run(row):
     data["processed"] = len(data["rows"])
     data["accepted"] = sum(r["status"] == "accepted" for r in data["rows"])
     data["total"] = len(data["request"]["document_ids"])
+    data["publishable"] = bool(data["accepted"]) and data["status"] == "completed" and all(r.get("validation_version") == VALIDATION_VERSION for r in data["rows"] if r["status"] == "accepted")
     return data
 
 
@@ -238,18 +250,23 @@ def validate_candidates(fields, entries, candidates, include_visual=False):
     sources = evidence_parts(entries, include_visual)
     evidence = {e["id"]:e for e in entries}
     by_name = {}
+    if not isinstance(candidates, list):
+        raise ValueError("Expected a list of field candidates")
     for item in candidates:
         try:
             c = Candidate.model_validate(item)
-        except ValueError:
-            continue
-        if c.name in all_fields:
-            by_name.setdefault(c.name, []).append(c)
+        except ValueError as exc:
+            raise ValueError("Malformed field candidate") from exc
+        if c.name not in all_fields:
+            raise ValueError("Model returned an unrequested field")
+        by_name.setdefault(c.name, []).append(c)
     out = []
     for f in fields:
         record = {"name":f.name,"type":f.type,"value":None,"status":"missing","reason":None,"source":None}
         matches = by_name.get(f.name, [])
-        if len(matches) > 1:
+        if not matches:
+            record.update(status="invalid", reason="Model omitted the requested field; explicit null is required")
+        elif len(matches) > 1:
             record.update(status="invalid", reason="Multiple values proposed for the field")
         elif len(matches) == 1 and matches[0].value is not None:
             c = matches[0]
@@ -274,6 +291,8 @@ def validate_candidates(fields, entries, candidates, include_visual=False):
                                 "representation":c.representation,"quote":quote,"literal":literal})
                 except ValueError as exc:
                     record.update(status="invalid",reason=str(exc))
+        elif any((matches[0].evidence_id, matches[0].representation, matches[0].quote)):
+            record.update(status="invalid", reason="Null candidate cannot claim a source")
         elif f.required:
             record["reason"] = "Required value not found"
         out.append(record)
@@ -282,6 +301,25 @@ def validate_candidates(fields, entries, candidates, include_visual=False):
     # All-null optional records are not useful business records.
     accepted = accepted and any(r["value"] is not None for r in out)
     return out, accepted
+
+
+def verify_record(store, request, row):
+    """Recheck persisted values against the immutable source before reuse/publication."""
+    if row.get("validation_version") != VALIDATION_VERSION:
+        raise ValueError("Extraction predates current validation; run it again")
+    doc = store.document(row["document_id"])
+    if doc["status"] != "ready" or doc["sha256"] != row["source_sha256"] or doc["filename"] != row["filename"]:
+        raise ValueError("Source document changed; run extraction again")
+    if row["document_id"] not in request.document_ids:
+        raise ValueError("Record is outside the extraction scope")
+    candidates = []
+    for cell in row["fields"]:
+        source = cell.get("source")
+        candidates.append({"name":cell["name"],"value":source["literal"] if source else None,
+                           **({k:source[k] for k in ("evidence_id","representation","quote")} if source else {})})
+    cells, accepted = validate_candidates(request.fields, store.document_evidence(doc["id"]), candidates, request.include_visual)
+    if not accepted or cells != row["fields"]:
+        raise ValueError("Stored fields failed source validation; run extraction again")
 
 
 def reusable_records(store, request, model):
@@ -298,6 +336,10 @@ def reusable_records(store, request, model):
                 continue
             for row in json.loads(record["rows"]):
                 if row["status"] == "accepted" and row["document_id"] in remaining:
+                    try:
+                        verify_record(store, request, row)
+                    except (ValueError, KeyError, TypeError):
+                        continue
                     found[row["document_id"]] = (record["id"], row)
                     remaining.remove(row["document_id"])
             if not remaining:
@@ -317,7 +359,7 @@ def process_run(store, run, request_model=propose):
         started = time.perf_counter()
         d = store.document(ident)
         row = {"document_id":ident,"source_sha256":d["sha256"],"filename":d["filename"],
-               "status":"rejected","fields":[],"error":None,"source_quality":(d.get("processing") or {}).get("quality")}
+               "status":"rejected","fields":[],"error":None,"validation_version":VALIDATION_VERSION,"source_quality":(d.get("processing") or {}).get("quality")}
         previous = cached.get(ident)
         if previous and d["status"] == "ready" and previous[1]["source_sha256"] == d["sha256"]:
             row.update(fields=previous[1]["fields"], status="accepted", reused_from=previous[0], model_calls=0,

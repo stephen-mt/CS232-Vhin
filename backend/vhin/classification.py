@@ -9,7 +9,7 @@ import json
 import time
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from .documents import dump, now, uid
 from .extraction import Strict, MAX_DOCUMENTS, NAME, context_batches, evidence_parts, _ws
@@ -18,6 +18,13 @@ from .extraction import Strict, MAX_DOCUMENTS, NAME, context_batches, evidence_p
 class Label(Strict):
     name: str = Field(pattern=NAME)
     description: str = Field(min_length=1, max_length=500)
+
+    @field_validator("description")
+    @classmethod
+    def nonblank(cls, value):
+        if not value.strip():
+            raise ValueError("Description cannot be blank")
+        return value.strip()
 
 
 class ClassificationRequest(Strict):
@@ -50,6 +57,9 @@ def new_run(store, request, model):
         raise ValueError("Select ready documents")
     if len({d["sha256"] for d in docs}) != len(docs):
         raise ValueError("Select only one processing version per source")
+    for d in docs:
+        if not evidence_parts(store.document_evidence(d["id"]), request.include_visual):
+            raise ValueError(f"No eligible extracted evidence in {d['filename']}; process text or include available visual transcriptions")
     ident = uid()
     with store.connect(True) as db:
         db.execute("INSERT INTO classification_runs VALUES(?,?,?,'queued','[]',?,?)",
@@ -121,6 +131,8 @@ def validate_prediction(labels, entries, candidate, include_visual):
     result = {"label": None, "status": "failed", "source": None, "error": None}
     prediction = Prediction.model_validate(candidate)
     if prediction.label is None:
+        if any((prediction.evidence_id, prediction.representation, prediction.quote)):
+            return result | {"error": "Unknown label cannot claim a source"}
         return result | {"status": "unknown"}
     if prediction.label not in {label.name for label in labels}:
         return result | {"error": "Model returned a label outside the requested taxonomy"}
@@ -172,15 +184,19 @@ def process_run(store, run, request_model=propose):
         started = time.perf_counter()
         doc = store.document(ident)
         row = {"document_id": ident, "filename": doc["filename"], "source_sha256": doc["sha256"],
-               "label": None, "status": "failed", "source": None, "error": None, "reused": False, "model_calls": 0}
+               "label": None, "status": "failed", "source": None, "error": None, "reused": False, "model_calls": 0, "source_quality":(doc.get("processing") or {}).get("quality")}
         try:
             if doc["status"] != "ready":
                 raise ValueError("Document is no longer ready")
-            if ident in cached:
-                previous = cached[ident]
-                row.update({k: previous[k] for k in ("label", "status", "source", "error")}, reused=True)
-            else:
-                entries = store.document_evidence(ident, reading_order=True)
+            entries = store.document_evidence(ident, reading_order=True)
+            previous = cached.get(ident)
+            if previous and previous["source_sha256"] == doc["sha256"]:
+                source = previous.get("source") or {}
+                candidate = {"label":previous["label"], **{k:source[k] for k in ("evidence_id","representation","quote") if k in source}}
+                checked = validate_prediction(request.labels, entries, candidate, request.include_visual)
+                if checked["status"] == previous["status"]:
+                    row.update(checked, reused=True)
+            if not row["reused"]:
                 batches = context_batches(entries, request.include_visual)
                 try:
                     predictions = []

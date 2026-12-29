@@ -256,6 +256,7 @@ class Ontology:
 
     def attach_classifications(self, annotations, evidence_lookup):
         """Add source-backed metadata to in-scope document assets, not ranking."""
+        from .extraction import evidence_parts, _ws
         for document_id, record in annotations.items():
             node = self.nodes.get("document:"+document_id)
             if not node or record["source_sha256"] != node["sha256"]:
@@ -267,6 +268,11 @@ class Ontology:
             except KeyError:
                 continue
             if ev["document_id"] != document_id or ev["sha256"] != node["sha256"]:
+                continue
+            source=record["source"]
+            content=evidence_parts([ev],True).get((ev["id"],source["representation"]))
+            quote=_ws(source.get("quote") or "")
+            if not content or not quote or quote not in _ws(content):
                 continue
             node["classification"] = {k: record[k] for k in ("label","taxonomy_name","model","run_id","source","label_description")}
             node["description"] = f"Model-classified as {record['label']} ({record['taxonomy_name']}); inspect the supporting evidence."

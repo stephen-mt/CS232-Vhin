@@ -109,7 +109,18 @@ def configured_encoder(strategy):
     return model,embed,lambda text:embed(text,query=True)
 
 
+def validate_document_scope(ids):
+    if ids is None:
+        return
+    if len(set(ids)) != len(ids):
+        raise ValueError("Select each document once")
+    ready={d["id"] for d in store.list_documents() if d["status"]=="ready"}
+    if not set(ids).issubset(ready):
+        raise ValueError("Document scope must contain only ready documents")
+
+
 def perform_search(q:Search):
+    validate_document_scope(q.document_ids)
     start=time.perf_counter()
     model=vector=None
     if q.ranker!="bm25":
@@ -279,6 +290,7 @@ def search(q:Search):return perform_search(q)
 def index_info():return dict(index_status)|store.storage()
 @app.post("/api/index")
 def build_index(q:IndexRequest):
+    validate_document_scope(q.document_ids)
     if q.ranker=="bm25":raise ValueError("BM25 index is created during ingestion")
     if not index_lock.acquire(False):raise HTTPException(409,"An index is already being built")
     index_status.clear();index_status.update(state="indexing",strategy=q.strategy,error=None)
@@ -413,9 +425,7 @@ def sessions():return state.sessions()
 
 @app.post("/api/sessions")
 def create_session(q:SessionSettings):
-    if q.document_ids is not None:
-        known={d["id"] for d in store.list_documents()}
-        if not set(q.document_ids).issubset(known):raise ValueError("Unknown document scope")
+    validate_document_scope(q.document_ids)
     return state.new_session(q.model_dump())
 
 
@@ -439,7 +449,7 @@ async def run_sql(s,sql,params=None,metric=None,catalog=None):
 
 
 async def run_metric(s,q,catalog=None,on_sql=None):
-    if catalog is None:catalog=await ontology_for([],require_warehouse=True)
+    if catalog is None:catalog=await ontology_for(state.session(s)["settings"].get("document_ids"),require_warehouse=True)
     m=catalog.metric(q.metric_id)
     sql,params=compile_metric(m,q,list(catalog.tables))
     if on_sql:await on_sql("sql",{"sql":sql,"sql_params":params,"metric":m["name"]})

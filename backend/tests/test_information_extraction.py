@@ -145,10 +145,16 @@ def test_reject_invalid_types_duplicate_fields_and_unverified_source():
     adjacent=ev|{"summary":"Chart only.\nNearby page context: Other chart 900"}
     out,valid=validate_candidates(fields,[adjacent],[candidate("total","900","Other chart 900","summary")],True)
     assert not valid
-    out,valid=validate_candidates(fields,[ev],[candidate("total","900","Other chart 900","summary")],True)
+    out,valid=validate_candidates(fields,[ev],[candidate("total","900","Other chart 900","summary"),{"name":"due","value":None}],True)
     assert valid and out[0]["status"]=="visual_transcription" and out[1]["status"]=="missing"
     out,valid=validate_candidates(fields,[ev],[candidate("total","1200.00","Total 1200.00.")])
+    assert not valid and out[1]["status"]=="invalid"
+    out,valid=validate_candidates(fields,[ev],[candidate("total","1200.00","Total 1200.00."),{"name":"due","value":None}])
     assert valid
+    with pytest.raises(ValueError,match="Malformed"):
+        validate_candidates(fields,[ev],[{"name":"due"}])
+    with pytest.raises(ValueError,match="unrequested"):
+        validate_candidates(fields,[ev],[{"name":"other","value":None}])
     out,valid=validate_candidates(fields,[ev],[candidate("total","1200.00","Total 1200.00")]*2)
     assert not valid and out[0]["status"]=="invalid"
 
@@ -207,3 +213,62 @@ def test_vision_schema_validates_separately_from_description(tmp_path,monkeypatc
     out=media_ingest.vision_batch(path,entries,tmp_path)
     assert out["valid"]["chart_data"]["series"][0]["points"][1]["value"] is None
     assert out["invalid"]["chart_data"] is None and out["invalid"]["summary"]=="Unreadable values"
+
+
+def test_publish_and_reuse_recheck_persisted_values(setup):
+    from copy import deepcopy
+    from vhin.extraction import reusable_records, VALIDATION_VERSION
+    store,uploads,images,root=setup
+    ev=actual_document(store,uploads,images,"invoice","Amount 1200")
+    request=ExtractionRequest(name="invoices", document_ids=["invoice"], fields=[
+        {"name":"amount","type":"integer","description":"Amount"},
+        {"name":"note","description":"Optional note","required":False}
+    ], reuse_results=True)
+    new_run(store,request,"fixture")
+    complete=process_run(store,claim_run(store),lambda *_:[
+        {"name":"amount","value":"1200","evidence_id":ev["id"],"representation":"raw_text","quote":"Amount 1200"},
+        {"name":"note","value":None}
+    ])
+    assert complete["publishable"]
+    assert complete["rows"][0]["validation_version"]==VALIDATION_VERSION
+    assert "invoice" in reusable_records(store,request,"fixture")
+    stale=deepcopy(complete);stale["rows"][0].pop("validation_version")
+    with pytest.raises(ValueError,match="predates"):
+        publish(root,stale,store)
+    tampered=deepcopy(complete);tampered["rows"][0]["fields"][0]["value"]="9000"
+    with pytest.raises(ValueError,match="failed source validation"):
+        publish(root,tampered,store)
+    with store.connect(True) as db:
+        db.execute("UPDATE extraction_runs SET rows=? WHERE id=?",(json.dumps(tampered["rows"]),complete["id"]))
+    assert not reusable_records(store,request,"fixture")
+    assert not list(root.glob("*.duckdb"))
+    assert publish(root,complete,store)["accepted"]==1
+    # Already published immutable data remains available after validation upgrades.
+    assert publish(root,stale,store)["accepted"]==1
+
+
+def test_scope_and_fifo_worker_queue(setup):
+    from vhin import classification
+    store,uploads,images,_=setup
+    actual_document(store,uploads,images,"invoice","Amount 1200")
+    with TestClient(api_v2.app) as c:
+        for path in ("/api/search","/api/sessions","/api/index"):
+            payload={"document_ids":["missing"]}
+            if path=="/api/search":payload.update(query="amount")
+            if path=="/api/index":payload.update(ranker="dense")
+            assert c.post(path,json=payload).status_code==400
+        assert c.post("/api/sessions",json={"document_ids":["invoice","invoice"]}).status_code==400
+    request=classification.ClassificationRequest(name="types", document_ids=["invoice"],
+        labels=[{"name":"invoice","description":"Invoice"},{"name":"other","description":"Other"}])
+    c=classification.new_run(store,request,"fixture")
+    x=new_run(store,ExtractionRequest(name="amounts",document_ids=["invoice"],fields=[{"name":"amount","description":"Amount"}]),"fixture")
+    store.register("new","new.pdf","hash","application/pdf","pdf_text")
+    with store.connect(True) as db:
+        db.execute("UPDATE classification_runs SET created_at='2026-01-01' WHERE id=?",(c["id"],))
+        db.execute("UPDATE extraction_runs SET created_at='2026-01-02' WHERE id=?",(x["id"],))
+        db.execute("UPDATE documents SET created_at='2026-01-03' WHERE id='new'")
+    assert store.next_job_kind()=="classification"
+    classification.claim_run(store)
+    assert store.next_job_kind()=="extraction"
+    claim_run(store)
+    assert store.next_job_kind()=="document"

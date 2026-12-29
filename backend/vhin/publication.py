@@ -15,7 +15,7 @@ import re
 import duckdb
 
 from .documents import dump, now
-from .extraction import ExtractionRequest, SQL_TYPES
+from .extraction import ExtractionRequest, SQL_TYPES, verify_record
 
 RUN_ID = re.compile(r"^[0-9a-f]{32}$")
 TABLE_NAME = re.compile(r"^extracted_[a-z][a-z0-9_]{0,47}_[0-9a-f]{12}(?:_evidence)?$")
@@ -81,9 +81,7 @@ def publish(root, run, store):
         if len(records(root))>=MAX_PUBLICATIONS:
             raise ValueError("Local workspace publication limit reached (32 datasets)")
         for row in accepted:
-            doc=store.document(row["document_id"])
-            if doc["sha256"]!=row["source_sha256"] or doc["status"]!="ready":
-                raise ValueError("Source document changed; run extraction again")
+            verify_record(store, request, row)
         name=f"extracted_{request.name}_{ident[:12]}"
         evidence=name+"_evidence"
         temp=root/(f".{ident}.tmp.duckdb")

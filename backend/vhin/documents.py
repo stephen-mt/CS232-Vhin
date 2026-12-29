@@ -160,6 +160,16 @@ class DocumentStore:
         with self.connect(True) as db:
             db.execute("UPDATE documents SET status='queued',stage='Recovered after restart',progress=0,updated_at=? WHERE status='processing'",(now(),))
 
+    def next_job_kind(self):
+        """One worker, oldest queued job across the three processing queues."""
+        with self.connect() as db:
+            row=db.execute("""SELECT kind FROM (
+                SELECT 'document' AS kind, created_at, id FROM documents WHERE status='queued'
+                UNION ALL SELECT 'extraction',created_at,id FROM extraction_runs WHERE status='queued'
+                UNION ALL SELECT 'classification',created_at,id FROM classification_runs WHERE status='queued'
+            ) ORDER BY created_at,id LIMIT 1""").fetchone()
+            return row["kind"] if row else None
+
     def claim(self):
         with self.connect(True) as db:
             row = db.execute("SELECT * FROM documents WHERE status='queued' ORDER BY created_at,id LIMIT 1").fetchone()
@@ -197,7 +207,7 @@ class DocumentStore:
 
     def list_documents(self):
         with self.connect() as db:
-            return [self._document(r) for r in db.execute('SELECT d.*,(SELECT count(*) FROM evidence e WHERE e.document_id=d.id) AS evidence_count FROM documents d ORDER BY created_at DESC,id')]
+            return [self._document(r) for r in db.execute("SELECT d.*,(SELECT count(*) FROM evidence e WHERE e.document_id=d.id) AS evidence_count,(SELECT count(*) FROM evidence e WHERE e.document_id=d.id AND (length(trim(coalesce(e.raw_text,'')))>0 OR length(trim(coalesce(e.table_markdown,'')))>0)) AS text_evidence_count,(SELECT count(*) FROM evidence e WHERE e.document_id=d.id AND (e.vision_enriched=1 AND (length(trim(coalesce(e.summary,'')))>0 OR e.chart_data IS NOT NULL))) AS visual_evidence_count FROM documents d ORDER BY created_at DESC,id")]
 
     def document(self, ident):
         with self.connect() as db:

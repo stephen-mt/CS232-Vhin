@@ -138,7 +138,7 @@ def test_batched_context_no_silent_truncation_and_conflicts(monkeypatch):
         checked.append(cells)
     merged,accepted=extraction.merge_fields(fields,checked)
     assert not accepted and "Conflicting values" in merged[0]["reason"]
-    missing,_=extraction.validate_candidates(fields,entries,[])
+    missing,_=extraction.validate_candidates(fields,entries,[{"name":"amount","value":None}])
     merged,accepted=extraction.merge_fields(fields,[missing,checked[1]])
     assert accepted and merged[0]["value"]=="2"
     monkeypatch.setattr(extraction,"MAX_CONTEXT_BATCHES",1)
