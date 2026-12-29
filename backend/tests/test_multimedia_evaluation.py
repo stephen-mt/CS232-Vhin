@@ -63,3 +63,15 @@ def test_parsed_qadata_does_not_claim_geometry(tmp_path):
     store.complete("doc",{"evidence":[row]},parsed=True)
     assert store.evidence("p")["bbox"] is None
     assert search(store,"paragraph")["results"][0]["page_num"] is None
+
+
+def test_explicit_text_layer_benchmark_does_not_claim_table_or_vision(monkeypatch):
+    import multimedia
+    monkeypatch.setattr(multimedia,"REGIONS",{"probes":[]})
+    d,entries=fixture()
+    q={"question_id":"fixture","document":"public.pdf","question":"forest","pages":[1],"modalities":["text"]}
+    entries=[e for e in entries if e["element_type"]=="text"]
+    report=evaluate([(d,"doc-1",entries,{"requested_processing":"pdf_text","vision_enriched":0})],[q],dense=False)
+    assert set(report["summary"])=={"text/bm25/element","text/bm25/page"}
+    assert report["status"]["structure"]["status"]=="not_run"
+    assert report["status"]["vision"]["status"]=="not_run"

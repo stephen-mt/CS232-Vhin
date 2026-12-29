@@ -13,7 +13,7 @@ docker run --rm --env-file .env -v "$PWD/data/multimedia:/work" vhin-multimedia-
   --download --input-dir /work/input --work-dir /work/run-01 --output /work/result.json
 ~~~
 
-For a no-API, lexical-only run add --lexical --no-vision. For strict complete Gemini enrichment add --require-vision. For native pages only, add --native-only; set a compatible checkpoint/revision in the environment. Use a fresh work directory for each extraction; --reuse-extraction explicitly reuses the same region outputs with pixel provenance validation. --metadata-only allows metadata-only verification and must not be used as a pixel accuracy claim.
+For a no-API, lexical-only run add --lexical --no-vision. Explicitly choose --processing pdf_text for the embedded-text baseline, --processing layout for Docling, --processing ocr for whole-page OCR, or --processing vision for real Gemini enrichment. The PDF text-layer baseline does not report structure or vision as measured. A requested vision condition requires configured Gemini; it never silently changes to layout. For strict complete Gemini enrichment add --require-vision. For native pages only, add --native-only; set a compatible checkpoint/revision in the environment. Use a fresh work directory for each extraction; --reuse-extraction explicitly reuses the same region outputs with pixel provenance validation. --metadata-only allows metadata-only verification and must not be used as a pixel accuracy claim.
 
 The report contains per-method page Recall@5, hit/MRR/all-pages metrics, modality strata, query timings, extracted region diagnostics, model identity, geometry/crop checks, visual enrichment coverage, indexing costs and storage. Decoding or provider failures remain explicit; a failed dense/native condition is not a lexical result. Partial visual descriptions may be included in exploratory conditions; only complete runs meet the strict vision requirement. Hand-reviewed probes are diagnostic, not an exhaustive crop-level accuracy dataset.
 
@@ -36,3 +36,13 @@ The semantic ontology is a downstream asset catalog. Its metadata lookup, worksp
 
 
 Processing choices are independent of ranking. For a new processing ablation, keep source bytes, questions, representation/ranker and model versions fixed, then compare PDF text layer, Docling layout and full-page OCR; evaluate optional Gemini enrichment or raster/MaxSim separately. Use actual extraction/grounded evidence, not the agent's choice, as the measurement. The Markdown bundle is an operational export after ingestion; its separate storage/time cost is not included in historical extraction or retrieval measurements. These new modes have not been scored on the existing benchmark reports.
+
+### Recorded text-layer baseline (2026-12-29)
+
+The fixed 37-question, 4-PDF subset was evaluated with real PyMuPDF extraction and BM25. Page Recall@5 was 0.5270 (block ranking) and 0.5878 (page-aware). All four PDFs were processed; one reported partial extraction. No Docling, embedding, vision or native visual inference was run. See multimedia_pdf_text_summary.json for the recorded quality, diagnostics and cost. Reproduce using the same frozen source files:
+
+~~~sh
+docker run --rm --env-file .env -v "$PWD/data/multimedia:/work" vhin-multimedia-eval \
+  --download --input-dir /work/input --work-dir /work/pdf-text-01 \
+  --output /work/pdf-text-01.json --processing pdf_text --lexical --no-vision
+~~~

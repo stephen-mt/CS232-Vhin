@@ -76,11 +76,14 @@ def load_input(directory):
     return selected
 
 
-def extract(directory, work):
+def extract(directory, work, processing=None):
     """Run identical ingestion worker, isolated per document. Retain failures."""
     (work / "uploads").mkdir(parents=True, exist_ok=True)
     (work / "evidence").mkdir(exist_ok=True)
     (work / "extraction").mkdir(exist_ok=True)
+    strategy=processing or ("vision" if model_config()["vision"] else "layout")
+    if strategy=="vision" and not model_config()["vision"]:
+        raise ValueError("Vision extraction requested but Gemini vision is not configured")
     env = os.environ | {"VHIN_UPLOADS": str(work / "uploads"), "VHIN_EVIDENCE": str(work / "evidence"),
                         "PYTHONPATH": str(ROOT.parent / "backend"), "VHIN_OCR": "on"}
     for i, d in enumerate(MANIFEST["documents"], 1):
@@ -93,14 +96,15 @@ def extract(directory, work):
         start = time.monotonic()
         try:
             subprocess.run([sys.executable, "-m", "vhin.ingest_v2", "extract",
-                            json.dumps({"id": ident, "mime": "application/pdf", "strategy": "vision" if model_config()["vision"] else "layout"}), str(output)],
+                            json.dumps({"id": ident, "mime": "application/pdf", "strategy": strategy}), str(output)],
                            env=env, timeout=int(os.getenv("VHIN_INGEST_TIMEOUT","1200")), check=True)
             result = json.loads(output.read_text())
             result["elapsed_seconds"] = round(time.monotonic() - start, 2)
         except (subprocess.SubprocessError, OSError, ValueError) as exc:
             result = {"pages": d["pages"], "evidence": [], "error": type(exc).__name__}
         result["source_sha256"] = d["sha256"]
-        result["vision_model"] = os.getenv("GEMINI_VISION_MODEL") if model_config()["vision"] else None
+        result["vision_model"] = os.getenv("GEMINI_VISION_MODEL") if strategy=="vision" else None
+        result["requested_processing"] = strategy
         output.write_text(json.dumps(result, ensure_ascii=False))
     return read_extraction(work)
 
@@ -144,7 +148,7 @@ def read_extraction(work, *, verify_pixels=True):
                     "provenance_verification": "pixels" if verify_pixels else "metadata_only", "extraction_sha256": sha(source),
                     "tables_with_structure": sum(bool(e.get("table_markdown")) for e in entries),
                     "vision_enriched": sum(bool(e.get("summary")) for e in entries),
-                    "processing": r.get("processing"), "error": r.get("error"),
+                    "processing": r.get("processing"), "requested_processing": r.get("requested_processing"), "error": r.get("error"),
                     "elapsed_seconds": r.get("elapsed_seconds"), "vision_model": r.get("vision_model")}
         docs.append((d, ident, entries, coverage))
     return docs
@@ -194,7 +198,7 @@ def populate(store, docs):
     start=time.perf_counter()
     for d, ident, entries, coverage in docs:
         if not entries:continue
-        strategy="vision" if coverage.get("vision_enriched") else "layout"
+        strategy=(coverage.get("processing") or {}).get("strategy") or coverage.get("requested_processing") or ("vision" if coverage.get("vision_enriched") else "layout")
         store.register(ident,d["filename"],d["sha256"],"application/pdf",strategy)
         store.complete(ident,{"pages":d["pages"],"evidence":entries,"processing":coverage.get("processing") or {}})
     return round(time.perf_counter()-start,4)
@@ -233,6 +237,7 @@ def evaluate(docs, questions, dense=True):
     representations and rankers as separate factors. Failures stay in the denominator."""
     model=embedding_model() if dense else None
     visual_count=sum(c.get("vision_enriched",0) for _,_,_,c in docs)
+    text_layer_only=bool(docs) and all((c.get("processing") or {}).get("strategy",c.get("requested_processing"))=="pdf_text" for _,_,_,c in docs)
     has_evidence=any(e["element_type"]!="page_image" for _,_,entries,_ in docs for e in entries)
     summaries={};status={};records=[];costs={}
     with tempfile.TemporaryDirectory(prefix="vhin-mm-index-") as tmp:
@@ -241,6 +246,9 @@ def evaluate(docs, questions, dense=True):
         query_vectors={}
         rankers=["bm25","dense","rrf"] if dense else ["bm25"]
         for strategy in MODES:
+            if strategy=="structure" and text_layer_only:
+                status[strategy]={"status":"not_run","reason":"PDF text-layer processing does not reconstruct table structure"}
+                continue
             if not has_evidence or (strategy=="vision" and not visual_count):
                 status[strategy]={"status":"not_run","reason":"No extracted evidence" if not has_evidence else "No genuine vision summaries"}
                 continue
@@ -296,6 +304,7 @@ def main():
     vision = parser.add_mutually_exclusive_group()
     vision.add_argument("--no-vision", action="store_true", help="Disable external vision calls for this run")
     vision.add_argument("--require-vision", action="store_true", help="Require real complete Gemini enrichment; otherwise report a failed condition")
+    parser.add_argument("--processing", choices=["pdf_text","layout","ocr","vision"], help="Explicit ingestion method for a fresh extraction (default: configured layout/vision)")
     parser.add_argument("--reuse-extraction", action="store_true")
     parser.add_argument("--metadata-only", action="store_true", help="Rank cached extraction JSON without original raster assets; pixel verification is unavailable")
     parser.add_argument("--lexical", action="store_true")
@@ -311,6 +320,12 @@ def main():
         return
     if not args.work_dir or not args.output:
         parser.error("--work-dir and --output are required for evaluation")
+    if args.processing and (args.reuse_extraction or args.native_only):
+        parser.error("--processing requires a fresh text/layout extraction")
+    if args.no_vision and args.processing=="vision":
+        parser.error("--no-vision cannot be combined with --processing vision")
+    if args.require_vision and args.processing not in (None,"vision"):
+        parser.error("--require-vision needs vision processing")
     if args.no_vision:
         os.environ.pop("GEMINI_VISION_MODEL", None)
     work = args.work_dir.resolve()
@@ -327,7 +342,7 @@ def main():
         result["regions"]=[]
         for state in result["status"].values():state["reason"]="Native-only experiment; text extraction not requested"
     else:
-        docs = read_extraction(work, verify_pixels=not args.metadata_only) if args.reuse_extraction else extract(directory, work)
+        docs = read_extraction(work, verify_pixels=not args.metadata_only) if args.reuse_extraction else extract(directory, work,args.processing)
         result = evaluate(docs, questions, dense=not args.lexical)
     native_failed=False
     if args.native_visual or args.native_only:

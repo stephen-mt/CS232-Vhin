@@ -1,0 +1,615 @@
+{
+  "schema_version": 2,
+  "benchmark": "MMLongBench-Doc",
+  "manifest": {
+    "schema_version": 1,
+    "dataset": "MMLongBench-Doc",
+    "source_repo": "https://github.com/mayubo2333/MMLongBench-Doc",
+    "source_commit": "d73f0dc0be7e0a2ff6a403d5fe65fcd96461f384",
+    "samples_sha256": "4ffadad60b18cd7ede864155f3e8a366fe4deec2189b3d0a25691b7df4b839e8",
+    "selection": "Purposive, frozen before extraction/ranking: four relatively small whole PDFs (17–21 pages) selected using upstream evidence-source labels to cover text, table, chart, figure and layout. All records with nonempty evidence pages in these documents, including multi-page and noisy labels. No answer labels enter the index. Not a representative full-benchmark score.",
+    "page_convention": "One-based PDF page numbers, checked against page extrema and identifiable source text in these documents. Keep upstream labels unchanged even when wording appears inconsistent.",
+    "documents": [
+      {
+        "filename": "e79deb02a0c0e87511080836c5d4347b.pdf",
+        "sha256": "ca33492fafca0831b1a248f5ce5e8015cbe1f858100e8ebce55c7224f32a175e",
+        "pages": 17
+      },
+      {
+        "filename": "afe620b9beac86c1027b96d31d396407.pdf",
+        "sha256": "a7b0ae685a743a0acedd57477fd20e3ad0a09e15ec73203b83ea531facb4e5d9",
+        "pages": 20
+      },
+      {
+        "filename": "PG_2020.03.09_US-Germany_FINAL.pdf",
+        "sha256": "538faebdf5ff106946523de5cf66c2a55dfd5f5cf1fa77558bf8bfad88ba4a86",
+        "pages": 21
+      },
+      {
+        "filename": "GPL-Graduate-Studies-Professional-Learning-Brochure-Jul-2021.pdf",
+        "sha256": "83424ce04cc38c567e121a1f6827e370a878917a8d8b5b7743e05f1c49042f5b",
+        "pages": 17
+      }
+    ],
+    "question_indices": [
+      118,
+      119,
+      120,
+      121,
+      122,
+      123,
+      328,
+      330,
+      331,
+      332,
+      333,
+      334,
+      335,
+      364,
+      366,
+      368,
+      370,
+      371,
+      372,
+      373,
+      375,
+      377,
+      378,
+      379,
+      380,
+      383,
+      385,
+      386,
+      387,
+      389,
+      390,
+      391,
+      393,
+      396,
+      397,
+      398,
+      399
+    ],
+    "question_count": 37,
+    "license": "Upstream dataset CC BY-NC 4.0, research use. PDFs are downloaded locally, not redistributed.",
+    "conditions": {
+      "A": "Raw extracted text",
+      "B": "Raw + table Markdown",
+      "C": "Raw + visual summary",
+      "D": "Raw + table Markdown + visual summary"
+    },
+    "ranking": "Same Vhin multimodal_hybrid search and scope for A–D. Same stable candidate IDs and titles. D vs multimodal_ontorank separately; genuine relation/authority signals only."
+  },
+  "embedding_model": null,
+  "extraction": [
+    {
+      "document": "e79deb02a0c0e87511080836c5d4347b.pdf",
+      "pages": 17,
+      "evidence_items": 180,
+      "pages_with_evidence": 17,
+      "kinds": {
+        "text": 163,
+        "page_image": 17
+      },
+      "geometry_valid": 180,
+      "crops": 0,
+      "crop_pixel_match": 0,
+      "provenance_verification": "pixels",
+      "extraction_sha256": "d4196c1141c549ebb88e8c6a0007f956916cf59e5dd37abbf87b1296e9bc25bb",
+      "tables_with_structure": 0,
+      "vision_enriched": 0,
+      "processing": {
+        "quality": "complete",
+        "strategy": "pdf_text",
+        "ocr_mode": "disabled",
+        "parser": "PyMuPDF text blocks",
+        "raster_seconds": 1.1832,
+        "layout_seconds": 0,
+        "vision_seconds": 0,
+        "text_seconds": 0.045,
+        "elapsed_seconds": 1.2283,
+        "asset_bytes": 4031183,
+        "elements": 163,
+        "pages_with_evidence": 17,
+        "pages_without_text": 0,
+        "skipped_text_blocks": 0,
+        "visual_elements": 0,
+        "vision_attempted": 0,
+        "vision_enriched": 0,
+        "vision_enabled": false
+      },
+      "requested_processing": "pdf_text",
+      "error": null,
+      "elapsed_seconds": 2.53,
+      "vision_model": null
+    },
+    {
+      "document": "afe620b9beac86c1027b96d31d396407.pdf",
+      "pages": 20,
+      "evidence_items": 477,
+      "pages_with_evidence": 20,
+      "kinds": {
+        "text": 457,
+        "page_image": 20
+      },
+      "geometry_valid": 477,
+      "crops": 0,
+      "crop_pixel_match": 0,
+      "provenance_verification": "pixels",
+      "extraction_sha256": "c20b02fe766ee075f6320fa6cdef8dcf7a7751813961654929d22c1142cd9cf6",
+      "tables_with_structure": 0,
+      "vision_enriched": 0,
+      "processing": {
+        "quality": "complete",
+        "strategy": "pdf_text",
+        "ocr_mode": "disabled",
+        "parser": "PyMuPDF text blocks",
+        "raster_seconds": 1.5341,
+        "layout_seconds": 0,
+        "vision_seconds": 0,
+        "text_seconds": 0.08,
+        "elapsed_seconds": 1.6143,
+        "asset_bytes": 6296113,
+        "elements": 457,
+        "pages_with_evidence": 20,
+        "pages_without_text": 0,
+        "skipped_text_blocks": 0,
+        "visual_elements": 0,
+        "vision_attempted": 0,
+        "vision_enriched": 0,
+        "vision_enabled": false
+      },
+      "requested_processing": "pdf_text",
+      "error": null,
+      "elapsed_seconds": 2.49,
+      "vision_model": null
+    },
+    {
+      "document": "PG_2020.03.09_US-Germany_FINAL.pdf",
+      "pages": 21,
+      "evidence_items": 447,
+      "pages_with_evidence": 21,
+      "kinds": {
+        "text": 426,
+        "page_image": 21
+      },
+      "geometry_valid": 447,
+      "crops": 0,
+      "crop_pixel_match": 0,
+      "provenance_verification": "pixels",
+      "extraction_sha256": "ae225ed8afda0b61c26fc9e0b35942321ed207b544f0fdcc97178cb4e67eb28c",
+      "tables_with_structure": 0,
+      "vision_enriched": 0,
+      "processing": {
+        "quality": "partial",
+        "strategy": "pdf_text",
+        "ocr_mode": "disabled",
+        "parser": "PyMuPDF text blocks",
+        "raster_seconds": 1.5365,
+        "layout_seconds": 0,
+        "vision_seconds": 0,
+        "text_seconds": 0.0786,
+        "elapsed_seconds": 1.6152,
+        "asset_bytes": 4169678,
+        "elements": 426,
+        "pages_with_evidence": 21,
+        "pages_without_text": 0,
+        "skipped_text_blocks": 2,
+        "visual_elements": 0,
+        "vision_attempted": 0,
+        "vision_enriched": 0,
+        "vision_enabled": false
+      },
+      "requested_processing": "pdf_text",
+      "error": null,
+      "elapsed_seconds": 2.53,
+      "vision_model": null
+    },
+    {
+      "document": "GPL-Graduate-Studies-Professional-Learning-Brochure-Jul-2021.pdf",
+      "pages": 17,
+      "evidence_items": 315,
+      "pages_with_evidence": 17,
+      "kinds": {
+        "text": 298,
+        "page_image": 17
+      },
+      "geometry_valid": 315,
+      "crops": 0,
+      "crop_pixel_match": 0,
+      "provenance_verification": "pixels",
+      "extraction_sha256": "cbfe0096637ad0082b97ed11c651a9fa20f24c37037391ed6330af68c48bcdc0",
+      "tables_with_structure": 0,
+      "vision_enriched": 0,
+      "processing": {
+        "quality": "complete",
+        "strategy": "pdf_text",
+        "ocr_mode": "disabled",
+        "parser": "PyMuPDF text blocks",
+        "raster_seconds": 6.3356,
+        "layout_seconds": 0,
+        "vision_seconds": 0,
+        "text_seconds": 0.0592,
+        "elapsed_seconds": 6.3953,
+        "asset_bytes": 19289480,
+        "elements": 298,
+        "pages_with_evidence": 17,
+        "pages_without_text": 0,
+        "skipped_text_blocks": 0,
+        "visual_elements": 0,
+        "vision_attempted": 0,
+        "vision_enriched": 0,
+        "vision_enabled": false
+      },
+      "requested_processing": "pdf_text",
+      "error": null,
+      "elapsed_seconds": 7.36,
+      "vision_model": null
+    }
+  ],
+  "regions": [
+    {
+      "id": "chart-east-west",
+      "document": "PG_2020.03.09_US-Germany_FINAL.pdf",
+      "page": 15,
+      "element_type": "picture",
+      "bbox": [
+        0.51256,
+        0.51456,
+        0.88945,
+        0.8301
+      ],
+      "labels": [
+        "West",
+        "East",
+        "Russia",
+        "29%",
+        "43%",
+        "38"
+      ],
+      "table_rows": [],
+      "best_iou": 0,
+      "region_match_at_50": false,
+      "matched_kind": null,
+      "matched_bbox": null,
+      "labels_raw": 0,
+      "labels_table": 0,
+      "labels_vision": null,
+      "structured_rows_matched": null
+    },
+    {
+      "id": "chart-age",
+      "document": "PG_2020.03.09_US-Germany_FINAL.pdf",
+      "page": 15,
+      "element_type": "picture",
+      "bbox": [
+        0.51256,
+        0.11553,
+        0.88945,
+        0.49612
+      ],
+      "labels": [
+        "China",
+        "Germany",
+        "18-29",
+        "58%",
+        "32%"
+      ],
+      "table_rows": [],
+      "best_iou": 0,
+      "region_match_at_50": false,
+      "matched_kind": null,
+      "matched_bbox": null,
+      "labels_raw": 0,
+      "labels_table": 0,
+      "labels_vision": null,
+      "structured_rows_matched": null
+    },
+    {
+      "id": "program-table",
+      "document": "GPL-Graduate-Studies-Professional-Learning-Brochure-Jul-2021.pdf",
+      "page": 11,
+      "element_type": "table",
+      "bbox": [
+        0.58478,
+        0.16021,
+        0.91476,
+        0.43152
+      ],
+      "labels": [
+        "Programme",
+        "Full-Time",
+        "7 months",
+        "17 weeks",
+        "2 weeks"
+      ],
+      "table_rows": [
+        [
+          "Leaders in Education Programme",
+          "7 months"
+        ],
+        [
+          "Management and Leadership in Schools Programme",
+          "17 weeks"
+        ],
+        [
+          "Building Educational Bridges: Innovation for School Leaders",
+          "2 weeks"
+        ]
+      ],
+      "best_iou": 0,
+      "region_match_at_50": false,
+      "matched_kind": null,
+      "matched_bbox": null,
+      "labels_raw": 0,
+      "labels_table": 0,
+      "labels_vision": null,
+      "structured_rows_matched": 0
+    },
+    {
+      "id": "program-figure",
+      "document": "GPL-Graduate-Studies-Professional-Learning-Brochure-Jul-2021.pdf",
+      "page": 11,
+      "element_type": "picture",
+      "bbox": [
+        0.0,
+        0.4522,
+        1.0,
+        1.0
+      ],
+      "labels": [],
+      "table_rows": [],
+      "best_iou": 0,
+      "region_match_at_50": false,
+      "matched_kind": null,
+      "matched_bbox": null,
+      "labels_raw": null,
+      "labels_table": null,
+      "labels_vision": null,
+      "structured_rows_matched": null
+    },
+    {
+      "id": "cover-text",
+      "document": "e79deb02a0c0e87511080836c5d4347b.pdf",
+      "page": 1,
+      "element_type": "text",
+      "bbox": [
+        0.50503,
+        0.70874,
+        0.62186,
+        0.72816
+      ],
+      "labels": [
+        "Rick Scott"
+      ],
+      "table_rows": [],
+      "best_iou": 0.9307,
+      "region_match_at_50": true,
+      "matched_kind": "text",
+      "matched_bbox": [
+        0.507924846574372,
+        0.7085940428454467,
+        0.621333402745864,
+        0.7288739753491951
+      ],
+      "labels_raw": 1,
+      "labels_table": 1,
+      "labels_vision": null,
+      "structured_rows_matched": null
+    },
+    {
+      "id": "swot-table",
+      "document": "e79deb02a0c0e87511080836c5d4347b.pdf",
+      "page": 13,
+      "element_type": "table",
+      "bbox": [
+        0.11809,
+        0.15631,
+        0.87563,
+        0.89612
+      ],
+      "labels": [
+        "Strengths",
+        "Weaknesses",
+        "Customer service",
+        "Technology"
+      ],
+      "table_rows": [
+        [
+          "Customer service"
+        ],
+        [
+          "Technology"
+        ]
+      ],
+      "best_iou": 0,
+      "region_match_at_50": false,
+      "matched_kind": null,
+      "matched_bbox": null,
+      "labels_raw": 0,
+      "labels_table": 0,
+      "labels_vision": null,
+      "structured_rows_matched": 0
+    }
+  ],
+  "status": {
+    "text/bm25/element": {
+      "status": "measured",
+      "candidate_count": 1344,
+      "vector_coverage": 0
+    },
+    "text/bm25/page": {
+      "status": "measured",
+      "candidate_count": 1344,
+      "vector_coverage": 0
+    },
+    "structure": {
+      "status": "not_run",
+      "reason": "PDF text-layer processing does not reconstruct table structure"
+    },
+    "vision": {
+      "status": "not_run",
+      "reason": "No genuine vision summaries"
+    }
+  },
+  "summary": {
+    "text/bm25/element": {
+      "count": 37,
+      "page_recall_at_5": 0.527,
+      "all_pages_at_5": 0.4595,
+      "page_hit_at_1": 0.3784,
+      "page_mrr_at_5": 0.4775,
+      "p50_ms": 35.11,
+      "by_modality": {
+        "text": {
+          "count": 10,
+          "page_recall_at_5": 0.65,
+          "all_pages_at_5": 0.6,
+          "page_hit_at_1": 0.5,
+          "page_mrr_at_5": 0.6,
+          "p50_ms": 37.27
+        },
+        "layout": {
+          "count": 8,
+          "page_recall_at_5": 0.375,
+          "all_pages_at_5": 0.25,
+          "page_hit_at_1": 0.375,
+          "page_mrr_at_5": 0.4167,
+          "p50_ms": 35.81
+        },
+        "table": {
+          "count": 9,
+          "page_recall_at_5": 0.7222,
+          "all_pages_at_5": 0.5556,
+          "page_hit_at_1": 0.5556,
+          "page_mrr_at_5": 0.7037,
+          "p50_ms": 33.55
+        },
+        "chart": {
+          "count": 8,
+          "page_recall_at_5": 0.375,
+          "all_pages_at_5": 0.375,
+          "page_hit_at_1": 0.375,
+          "page_mrr_at_5": 0.375,
+          "p50_ms": 33.73
+        },
+        "figure": {
+          "count": 7,
+          "page_recall_at_5": 0.3571,
+          "all_pages_at_5": 0.2857,
+          "page_hit_at_1": 0.1429,
+          "page_mrr_at_5": 0.2857,
+          "p50_ms": 34.22
+        }
+      },
+      "multi_page": {
+        "count": 11,
+        "page_recall_at_5": 0.3182,
+        "all_pages_at_5": 0.0909,
+        "page_hit_at_1": 0.3636,
+        "page_mrr_at_5": 0.4545,
+        "p50_ms": 32.65
+      }
+    },
+    "text/bm25/page": {
+      "count": 37,
+      "page_recall_at_5": 0.5878,
+      "all_pages_at_5": 0.5135,
+      "page_hit_at_1": 0.4865,
+      "page_mrr_at_5": 0.5676,
+      "p50_ms": 37.98,
+      "by_modality": {
+        "text": {
+          "count": 10,
+          "page_recall_at_5": 0.7,
+          "all_pages_at_5": 0.6,
+          "page_hit_at_1": 0.6,
+          "page_mrr_at_5": 0.675,
+          "p50_ms": 39.33
+        },
+        "layout": {
+          "count": 8,
+          "page_recall_at_5": 0.375,
+          "all_pages_at_5": 0.25,
+          "page_hit_at_1": 0.375,
+          "page_mrr_at_5": 0.4375,
+          "p50_ms": 34.69
+        },
+        "table": {
+          "count": 9,
+          "page_recall_at_5": 0.8889,
+          "all_pages_at_5": 0.7778,
+          "page_hit_at_1": 0.6667,
+          "page_mrr_at_5": 0.8056,
+          "p50_ms": 38.25
+        },
+        "chart": {
+          "count": 8,
+          "page_recall_at_5": 0.4062,
+          "all_pages_at_5": 0.375,
+          "page_hit_at_1": 0.375,
+          "page_mrr_at_5": 0.4375,
+          "p50_ms": 38.44
+        },
+        "figure": {
+          "count": 7,
+          "page_recall_at_5": 0.3571,
+          "all_pages_at_5": 0.2857,
+          "page_hit_at_1": 0.4286,
+          "page_mrr_at_5": 0.4286,
+          "p50_ms": 37.98
+        }
+      },
+      "multi_page": {
+        "count": 11,
+        "page_recall_at_5": 0.4318,
+        "all_pages_at_5": 0.1818,
+        "page_hit_at_1": 0.4545,
+        "page_mrr_at_5": 0.5682,
+        "p50_ms": 39.01
+      }
+    }
+  },
+  "indexing": {
+    "lexical_seconds": 0.0717,
+    "lexical_by_representation": {
+      "text": {
+        "seconds": 0.014384631995881136,
+        "content_bytes": 164509,
+        "entries": 1344
+      },
+      "structure": {
+        "seconds": 0.010470587002146203,
+        "content_bytes": 164509,
+        "entries": 1344
+      },
+      "vision": {
+        "seconds": 0.010030485993411276,
+        "content_bytes": 164509,
+        "entries": 1344
+      }
+    },
+    "embedding_by_representation": {},
+    "shared_storage": {
+      "text_vector_bytes": 0,
+      "visual_vector_bytes": 0,
+      "lexical_content_bytes": 493527,
+      "sqlite_bytes": 1724416
+    }
+  },
+  "limitations": [
+    "Retrieval page recall, not answer accuracy or gold crop localization.",
+    "Same extracted source elements; empty representations cannot match. Failed PDF extractions remain in the question denominator.",
+    "Vision conditions use available real descriptions; inspect extraction coverage for partial runs.",
+    "Query latency includes encoding; model initialization may occur on the first call. Shared SQLite footprint includes all lexical representations.",
+    "No query labels in corpus; historical report files have a different ranking implementation."
+  ],
+  "run_date": "2026-12-29",
+  "question_count": 37,
+  "report_provenance": "Fresh execution against the pinned 4 original PDFs and 37 questions; text-layer extraction + BM25 only. Recorded summary (individual query records omitted).",
+  "full_run_sha256": "da2e27bce472328e1d3cd36d208d0d6be8a394fd9f16bce71c51294c02044c35",
+  "dense_tested": false,
+  "vision_ocr_tested": false,
+  "live_agent_tested": false,
+  "retrieval_only": true
+}

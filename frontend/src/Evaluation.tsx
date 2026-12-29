@@ -4,6 +4,7 @@ import {Select} from './Select'
 import {ErrorMessage,Heading,fmt,type Row,Empty,Tabs,Badge,Spinner} from './ui'
 
 const archives:Record<string,()=>Promise<{default:any}>>={
+ 'MMLongBench-Doc · PDF text layer (2026-12-29)':()=>import('../../evaluation/multimedia_pdf_text_summary.json'),
  'TAT-QA · recorded v3 BM25':()=>import('../../evaluation/tatqa_v3_lexical_summary.json'),
  'MMLongBench-Doc · historical baseline':()=>import('../../evaluation/multimedia_baseline.json'),
  'TAT-QA · lexical (historical)':()=>import('../../evaluation/tatqa_lexical_result.json'),
