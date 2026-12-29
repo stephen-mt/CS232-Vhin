@@ -1,17 +1,44 @@
 import {useState} from 'react'
-import {Search,Database,Eye} from 'lucide-react'
+import {Search,Database,Eye,FileText} from 'lucide-react'
 import {api} from './api'
 import {Select} from './Select'
 import {methods,rankers,selection} from './methods'
-import {bytes,Empty,ErrorMessage,Heading,fmt,Spinner,type Row} from './ui'
-export function Retrieval({docs,inspect,health}:{docs:Row[];inspect:(id:string)=>void;health:Row}){
- const [strategy,setStrategy]=useState('structure'),[ranker,setRanker]=useState('bm25'),[page,setPage]=useState(false),[doc,setDoc]=useState(''),[query,setQuery]=useState(''),[result,setResult]=useState<Row|null>(null),[index,setIndex]=useState<Row|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState('')
+import {bytes,Empty,ErrorMessage,Heading,fmt,Spinner,FilterInput,type Row} from './ui'
+export function Retrieval({docs,inspect,health,navigate}:{docs:Row[];inspect:(id:string)=>void;health:Row;navigate:(id:string)=>void}){
+ const [strategy,setStrategy]=useState('structure'),[ranker,setRanker]=useState('bm25'),[page,setPage]=useState(false),[doc,setDoc]=useState(''),[query,setQuery]=useState('')
+ const [result,setResult]=useState<Row|null>(null),[index,setIndex]=useState<Row|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(''),[submitted,setSubmitted]=useState('')
  const cfg=selection(strategy,ranker,page,doc),ready=docs.filter(d=>d.status==='ready')
- async function run(action:string){setError('');setBusy(action);try{if(action==='index'){setIndex(await api('/index',cfg))}else{setResult(null);setResult(await api('/search',{...cfg,query:query.trim(),top_k:5}))}}catch(e:any){setError(e.message)}finally{setBusy('')}}
- return <><Heading title="Search" description="Compare individual representations and retrieval methods against the same documents."/><section className="panel search-controls"><div className="fields"><label>Representation<Select aria-label="Representation" rich options={methods} value={strategy} onChange={e=>{setStrategy(e.target.value);setIndex(null)}}/></label><label>Ranking algorithm<Select aria-label="Ranking algorithm" options={strategy==='native'?[{value:'maxsim',label:'MaxSim'}]:rankers} value={cfg.ranker} onChange={e=>{setRanker(e.target.value);setIndex(null)}}/></label><label>Document scope<Select aria-label="Document scope" value={doc} options={[{value:'',label:'All ready documents'},...ready.map(d=>({value:d.id,label:d.filename,description:d.strategy}))]} onChange={e=>{setDoc(e.target.value);setIndex(null)}}/></label></div>
- <div className="toolbar bare">{strategy!=='native'&&<label className="checkbox"><input type="checkbox" checked={page} onChange={e=>setPage(e.target.checked)}/> Rank distinct pages</label>}{cfg.ranker!=='bm25'&&<button disabled={!!busy||!ready.length} onClick={()=>run('index')}><Database size={15}/>{busy==='index'?'Building index…':'Build / refresh index'}</button>}</div>
- {strategy==='native'&&!health.native_visual?.enabled&&<p className="notice">Native visual retrieval is not enabled. Start with the visual Compose override.</p>}{cfg.ranker!=='bm25'&&strategy!=='native'&&!health.providers?.embedding&&<p className="notice">No embedding model configured. BM25 remains available.</p>}
- {index&&<p className="notice">Index completed · {fmt(index.index_seconds)} s · {bytes(index.vector_bytes)}</p>}
- <form className="search-form" onSubmit={e=>{e.preventDefault();run('search')}}><input aria-label="Search query" value={query} placeholder="Find a policy, table, chart or document fact…" onChange={e=>setQuery(e.target.value)} required/><button className="primary" disabled={!!busy||!query.trim()||!ready.length}><Search size={17}/>{busy==='search'?'Searching…':'Search'}</button></form></section><ErrorMessage message={error}/>
- {busy==='search'?<Spinner label="Retrieving evidence…"/>:result?<section className="panel"><div className="toolbar"><h2>{result.results.length} matches</h2><span className="muted">{result.strategy} / {result.ranker} · {fmt(result.total_query_ms)} ms · {fmt(result.candidate_count)} candidates</span></div>{result.warning&&<p className="notice">{result.warning}</p>}{!result.results.length?<Empty title="No matches">Try different words or a different document scope.</Empty>:result.results.map((r:Row,i:number)=><div className="hit" key={r.id}><div className="rank">{i+1}</div><div className="hit-body"><strong>{r.filename}</strong><div className="muted">Page {r.page_num} · {r.element_type.replaceAll('_',' ')} · score {fmt(r.score)}</div><p>{(r.table_markdown||r.raw_text||r.summary||'Native page image').slice(0,450)}</p></div><button onClick={()=>inspect(r.id)}><Eye size={15}/> Inspect</button></div>)}</section>:<Empty title={ready.length?'Search your document library':'No ready documents'}>{ready.length?'Select a method and enter a query.':'Process a document before searching.'}</Empty>}</>
+ const unavailable=cfg.ranker==='maxsim'?!health.native_visual?.enabled:cfg.ranker!=='bm25'&&!health.providers?.embedding
+ function changed(){setResult(null);setIndex(null);setError('')}
+ async function run(action:string){
+   if(busy||unavailable||!ready.length)return
+   setError('');setBusy(action)
+   try{if(action==='index'){setIndex(await api('/index',cfg))}else{setResult(null);setSubmitted(query.trim());setResult(await api('/search',{...cfg,query:query.trim(),top_k:5}))}}
+   catch(e:any){setError(e.message)}finally{setBusy('')}
+ }
+ return <>
+   <Heading title="Search" description="Find evidence using an explicitly selected retrieval method."/>
+   <section className="panel search-controls">
+     <form className="search-form" onSubmit={e=>{e.preventDefault();run('search')}}><FilterInput label="Search query" placeholder="Find a fact, table, figure or policy…" value={query} onChange={setQuery}/><button className="primary" disabled={!!busy||!query.trim()||!ready.length||unavailable}><Search size={16}/>{busy==='search'?'Searching…':'Search'}</button></form>
+     <div className="fields">
+       <label>Document scope<Select aria-label="Document scope" disabled={!!busy} value={doc} searchable options={[{value:'',label:'All ready documents'},...ready.map(d=>({value:d.id,label:d.filename,description:d.strategy}))]} onChange={e=>{setDoc(e.target.value);changed()}}/></label>
+       <label>Representation<Select aria-label="Representation" disabled={!!busy} options={methods} value={strategy} onChange={e=>{setStrategy(e.target.value);changed()}}/></label>
+       <label>Ranking<Select aria-label="Ranking algorithm" disabled={!!busy} options={strategy==='native'?[{value:'maxsim',label:'MaxSim'}]:rankers} value={cfg.ranker} onChange={e=>{setRanker(e.target.value);changed()}}/></label>
+     </div>
+     <div className="actions wrap" style={{justifyContent:'space-between'}}>{strategy!=='native'?<label className="checkbox"><input type="checkbox" disabled={!!busy} checked={page} onChange={e=>{setPage(e.target.checked);changed()}}/> Rank by distinct page</label>:<span className="muted">Native retrieval ranks original pages.</span>}{cfg.ranker!=='bm25'&&<button type="button" disabled={!!busy||!ready.length||unavailable} onClick={()=>run('index')}><Database size={15}/>{busy==='index'?'Building index…':'Build index'}</button>}</div>
+     {unavailable&&<p className="notice">{strategy==='native'?'Enable the native visual Compose override to use MaxSim.':'Configure an embedding model for dense or hybrid ranking.'}</p>}
+     {index&&<p className="notice">Index complete · {fmt(index.indexed)} items · {fmt(index.index_seconds)} s · {bytes(index.vector_bytes)}</p>}
+   </section>
+   <ErrorMessage message={error}/>
+   {busy==='search'?<section className="panel"><Spinner label="Retrieving evidence…"/></section>:result?<section className="panel">
+     <div className="toolbar"><h2>{result.results.length} matches</h2><span className="muted">{fmt(result.total_query_ms)} ms · {fmt(result.candidate_count)} candidates</span></div>
+     <div className="toolbar"><span className="muted">Query</span><strong style={{overflowWrap:'anywhere',whiteSpace:'normal'}}>{submitted}</strong><span className="badge" style={{marginLeft:'auto'}}>{result.strategy} / {result.ranker}</span></div>
+     {result.warning&&<p className="notice">{result.warning}</p>}
+     {!result.results.length?<Empty title="No matching evidence">Try a different query or document.</Empty>:result.results.map((r:Row)=><div className="hit" key={r.id}>
+       {r.crop_image_path||r.element_type==='page_image'?<img loading="lazy" className="hit-thumb" src={'/api/evidence/'+r.id+'/image/'+(r.crop_image_path?'crop':'page')} alt="Evidence preview"/>:<span className="empty-icon"><FileText size={20}/></span>}
+       <div className="hit-body"><button className="link-button" onClick={()=>inspect(r.id)}>{r.filename}</button><small>Page {r.page_num} · {r.element_type.replaceAll('_',' ')} · Score {fmt(r.score)}</small><p>{(r.table_markdown||r.raw_text||r.summary||'Original page image').slice(0,450)}</p></div>
+       <button aria-label={'Inspect evidence on page '+r.page_num} onClick={()=>inspect(r.id)}><Eye size={16}/> Inspect</button>
+     </div>)}
+   </section>:<section className="panel"><Empty icon={<Search size={24}/>} title={ready.length?'Search the library':'No ready documents'} action={!ready.length&&<button onClick={()=>navigate('documents')}>Go to documents</button>}>{ready.length?'Enter a query to retrieve ranked evidence.':'Process a document before searching.'}</Empty></section>}
+ </>
 }

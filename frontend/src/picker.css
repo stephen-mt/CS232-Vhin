@@ -2,7 +2,7 @@
 .picker-trigger {
   width: 100%;
   min-width: 0;
-  min-height: 40px;
+  min-height: 36px;
   justify-content: flex-start;
   gap: 9px;
   padding: 8px 10px 8px 12px;
@@ -20,7 +20,7 @@
 }
 .picker-trigger[data-state='open'] {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px #d8ecea;
+  box-shadow: 0 0 0 2px #dceaf3;
 }
 .picker-trigger[data-placeholder] {
   color: var(--muted);
@@ -56,8 +56,8 @@
   place-items: center;
   flex: none;
   border-radius: 6px;
-  background: #e5f0ef;
-  color: #276c70;
+  background: #e7eff5;
+  color: #25658b;
 }
 .picker-subtitle {
   color: var(--muted);
