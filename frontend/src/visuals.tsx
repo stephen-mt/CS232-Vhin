@@ -16,6 +16,7 @@ export function Evidence({id}:{id:string}){
  {e.page_image_path&&!pageError?<><div className="pageimg"><img src={'/api/evidence/'+id+'/image/page'} alt={'Original page '+e.page_num} onError={()=>setPageError(true)}/>{box&&<div className="bounding" style={{left:box[0]*100+'%',top:box[1]*100+'%',width:(box[2]-box[0])*100+'%',height:(box[3]-box[1])*100+'%'}}/>}</div><a className="subtle-link" href={'/api/evidence/'+id+'/image/page'} target="_blank" rel="noreferrer"><Download size={14}/> Open page image</a></>:<p className="muted">{pageError?'Page preview unavailable.':'No page image in this parsed source.'}</p>}
  {e.crop_image_path&&<details><summary>Region crop</summary><img className="crop" src={'/api/evidence/'+id+'/image/crop'} alt="Evidence region"/></details>}
  {e.table_markdown&&<section><h3>Table structure</h3><div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{e.table_markdown}</ReactMarkdown></div></section>}
+ {e.table_html&&<details><summary>HTML representation</summary><pre className="json">{e.table_html}</pre></details>}
  {e.summary&&<section><h3>Visual description</h3><p className="pre">{e.summary}</p></section>}
  {e.raw_text&&<details open={!e.table_markdown&&!e.summary}><summary>Extracted text</summary><p className="pre">{e.raw_text}</p></details>}
  <details><summary>Provenance</summary><p className="mono break">{e.id}</p>{box&&<p>Normalized bounds: {box.map((n:number)=>n.toFixed(3)).join(', ')}</p>}</details></div>

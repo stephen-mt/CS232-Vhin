@@ -23,3 +23,5 @@ cd frontend && npm ci && npm run build
 Default local runtime paths are under /tmp/vhin-v3; override VHIN_DOCUMENT_DB, VHIN_SESSIONS_DB, VHIN_UPLOADS, VHIN_EVIDENCE for persistent development. Docling may require an initial local model download. Set VHIN_DOCLING_MODELS to predownloaded artifacts for offline processing. A failed extraction is visible in Documents and can be retried without creating duplicate source records.
 
 Benchmark or smoke tests should use isolated data/volumes. To validate a local stack, install httpx and run python scripts/smoke.py --document data/retail-policy.pdf --processing layout. Add --index only with an actual embedding model, and --chat only with actual Gemini configuration. To test raster-only ingestion, specify --processing raster. Unit tests use explicit fixtures for vector and model SDK contracts, not live-model accuracy.
+
+Frontend control contracts: run npm test in frontend (Node 22). This is not a browser interaction test.
