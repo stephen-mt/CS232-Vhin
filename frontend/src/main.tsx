@@ -1,5 +1,5 @@
 import { Select } from './Select'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Network,
@@ -9,8 +9,9 @@ import {
   RefreshCw,
   ChevronRight,
   Bot,
-  Database,
-  ShieldCheck,
+  BriefcaseBusiness,
+  Search,
+  SlidersHorizontal,
   ChartNoAxesCombined,
   X,
 } from 'lucide-react'
@@ -18,13 +19,20 @@ import { api } from './api'
 import { roles, initialRole, type Role, type Page } from './navigation'
 import { ErrorMessage, Spinner, getQuerySession, type Row } from './ui'
 import { Analyst } from './Analyst'
-import { Knowledge, Documents } from './Knowledge'
-import { Admin } from './Admin'
 import '@fontsource-variable/dm-sans'
 import '@fontsource/dm-mono/400.css'
 import './style.css'
 import './picker.css'
 import './workspace.css'
+import './product.css'
+
+const Knowledge = lazy(() =>
+  import('./Knowledge').then((m) => ({ default: m.Knowledge })),
+)
+const Documents = lazy(() =>
+  import('./Knowledge').then((m) => ({ default: m.Documents })),
+)
+const Admin = lazy(() => import('./Admin').then((m) => ({ default: m.Admin })))
 
 function App() {
   const [role, setRole] = useState<Role>(initialRole),
@@ -40,7 +48,10 @@ function App() {
     [sessions, setSessions] = useState<Row[]>([]),
     [sessionId, setSessionId] = useState(''),
     [chatBusy, setChatBusy] = useState(false),
-    [sessionError, setSessionError] = useState('')
+    [sessionError, setSessionError] = useState(''),
+    [historySearch, setHistorySearch] = useState(''),
+    [chatReset, setChatReset] = useState(0)
+  const consumer = role !== 'studio'
   const epoch = useRef(0)
   async function refresh() {
     try {
@@ -55,7 +66,9 @@ function App() {
       setManifest(m)
       setDomains(d)
       setProfileId((old) =>
-        p.some((x) => x.id === old) ? old : p[0]?.id || '',
+        p.some((x) => x.id === old)
+          ? old
+          : p.find((x) => x.id === 'commerce')?.id || p[0]?.id || '',
       )
       setError('')
     } catch (e: any) {
@@ -80,7 +93,8 @@ function App() {
     setSessions([])
     setSessionId('')
     setSessionError('')
-    if (role !== 'analyst' || !profileId) return
+    setHistorySearch('')
+    if (!consumer || !profileId) return
     api<Row[]>('/sessions?profile_id=' + encodeURIComponent(profileId))
       .then((list) => {
         if (epoch.current === generation)
@@ -89,7 +103,7 @@ function App() {
       .catch((e) => {
         if (epoch.current === generation) setSessionError(e.message)
       })
-  }, [role, profileId])
+  }, [consumer, profileId])
   async function refreshSessions() {
     const generation = epoch.current
     try {
@@ -109,21 +123,37 @@ function App() {
   function changeRole(r: Role) {
     if (chatBusy) return
     setRole(r)
-    localStorage.setItem('vhin-role', r)
+    try {
+      localStorage.setItem('vhin-workspace-view', r)
+    } catch {}
     navigate(roles[r].home)
   }
   function newChat() {
+    if (!sessionId) setChatReset((v) => v + 1)
     setSessionId('')
     navigate('Workspace')
   }
   function openAgent(id: string) {
     setProfileId(id)
-    changeRole('analyst')
+    changeRole('business')
   }
   const profile = profiles.find((p) => p.id === profileId)
-  const current = roles[role].nav.find((n) => n.page === page)
+  const nav = roles[role].nav.filter(
+    (n) =>
+      !(
+        role === 'business' &&
+        n.page === 'Explorer' &&
+        !profile?.tools?.includes('execute_metric')
+      ),
+  )
+  const current = nav.find((n) => n.page === page)
+  const visibleSessions = sessions.filter((s) =>
+    (s.title || 'New conversation')
+      .toLocaleLowerCase()
+      .includes(historySearch.trim().toLocaleLowerCase()),
+  )
   return (
-    <div className="app">
+    <div className={'app workspace-' + role}>
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
@@ -156,28 +186,37 @@ function App() {
             onChange={(e) => changeRole(e.target.value as Role)}
             options={[
               {
+                value: 'business',
+                label: 'Business',
+                description: 'Questions and metrics',
+                icon: <BriefcaseBusiness size={17} />,
+              },
+              {
                 value: 'analyst',
-                label: roles.analyst.label,
-                description: 'Ask and explore data',
+                label: 'Analysis',
+                description: 'Data, SQL and charts',
                 icon: <ChartNoAxesCombined size={17} />,
               },
               {
-                value: 'steward',
-                label: roles.steward.label,
-                description: 'Curate shared knowledge',
-                icon: <Database size={17} />,
-              },
-              {
-                value: 'admin',
-                label: roles.admin.label,
-                description: 'Manage agents and quality',
-                icon: <ShieldCheck size={17} />,
+                value: 'studio',
+                label: 'Studio',
+                description: 'Knowledge and settings',
+                icon: <SlidersHorizontal size={17} />,
               },
             ]}
           />
         </div>
+        {consumer && (
+          <button
+            className="primary new-chat"
+            disabled={chatBusy || !profile}
+            onClick={newChat}
+          >
+            <Plus size={18} /> New question
+          </button>
+        )}
         <nav className="railnav" aria-label="Workspace navigation">
-          {roles[role].nav.map(({ page: p, label, icon: Icon }) => (
+          {nav.map(({ page: p, label, icon: Icon }) => (
             <button
               key={p}
               aria-current={page === p ? 'page' : undefined}
@@ -190,44 +229,46 @@ function App() {
             </button>
           ))}
         </nav>
-        {role === 'analyst' && (
-          <>
-            <div className="rail-history">
-              <div className="history-title">
-                <span>Conversations</span>
+        {consumer && (
+          <div className="rail-history">
+            <div className="history-title">Conversations</div>
+            {sessions.length > 4 && (
+              <div className="history-search">
+                <Search size={14} />
+                <input
+                  aria-label="Search conversations"
+                  placeholder="Find a conversation"
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                />
               </div>
-              <button
-                className="new-chat"
-                disabled={chatBusy || !profile}
-                onClick={newChat}
-              >
-                <Plus size={16} /> New conversation
-              </button>
-              <div className="session-list">
-                {sessionError && <small>{sessionError}</small>}
-                {sessions.map((s) => (
-                  <button
-                    key={s.id}
-                    className={
-                      sessionId === s.id && page === 'Workspace' ? 'active' : ''
-                    }
-                    disabled={chatBusy}
-                    title={s.title}
-                    onClick={() => {
-                      setSessionId(s.id)
-                      navigate('Workspace')
-                    }}
-                  >
-                    <MessageSquare size={15} />
-                    <span>{s.title || 'New conversation'}</span>
-                  </button>
-                ))}
-                {!sessions.length && !sessionError && (
-                  <small className="history-empty">No conversations yet</small>
-                )}
-              </div>
+            )}
+            <div className="session-list">
+              {sessionError && <small>{sessionError}</small>}
+              {visibleSessions.map((s) => (
+                <button
+                  key={s.id}
+                  className={
+                    sessionId === s.id && page === 'Workspace' ? 'active' : ''
+                  }
+                  disabled={chatBusy}
+                  title={s.title}
+                  onClick={() => {
+                    setSessionId(s.id)
+                    navigate('Workspace')
+                  }}
+                >
+                  <MessageSquare size={15} />
+                  <span>{s.title || 'New conversation'}</span>
+                </button>
+              ))}
+              {!visibleSessions.length && !sessionError && (
+                <small className="history-empty">
+                  {historySearch ? 'No matches' : 'No conversations yet'}
+                </small>
+              )}
             </div>
-          </>
+          </div>
         )}
         <div className="railbottom">
           <span
@@ -264,23 +305,32 @@ function App() {
             <ChevronRight className="crumb" size={14} />
             <strong>{current?.label}</strong>
           </div>
-          {role === 'analyst' && profiles.length > 0 && (
+          {consumer && profiles.length > 0 && (
             <label className="agent-select">
-              <span>Agent</span>
+              <span>Data space</span>
               <Select
-                aria-label="Agent profile"
+                aria-label="Data space"
                 disabled={chatBusy}
                 value={profileId}
-                menuLabel="Available agents"
+                menuLabel="Choose data space"
                 className="agent-picker"
                 onChange={(e) => {
                   setProfileId(e.target.value)
                   setSessionId('')
+                  if (
+                    role === 'business' &&
+                    !profiles
+                      .find((p) => p.id === e.target.value)
+                      ?.tools?.includes('execute_metric')
+                  )
+                    navigate('Workspace')
                 }}
                 options={profiles.map((p) => ({
                   value: p.id,
-                  label: p.name,
-                  description: p.description || (p.domains || []).join(', '),
+                  label: p.name.replace(/ analyst$/i, ''),
+                  description: (p.datasets || [])
+                    .map((d: string) => d.replaceAll('_', ' '))
+                    .join(', '),
                   icon: <Bot size={16} />,
                 }))}
               />
@@ -288,46 +338,56 @@ function App() {
           )}
         </header>
         <ErrorMessage message={error} />
-        {loading ? (
-          <Spinner label="Connecting to Vhin…" />
-        ) : role === 'analyst' ? (
-          <Analyst
-            key={profileId}
-            page={page}
-            profile={profile}
-            manifest={manifest}
-            domains={domains}
-            health={health}
-            sessionId={sessionId}
-            setSessionId={setSessionId}
-            refreshSessions={refreshSessions}
-            setChatBusy={setChatBusy}
-            onExplore={() => navigate('Explorer')}
-            onWorkspace={() => navigate('Workspace')}
-            onAgents={() => changeRole('admin')}
-          />
-        ) : role === 'steward' ? (
-          page === 'Documents' ? (
-            <Documents domains={domains} />
-          ) : (
-            <Knowledge
+        <Suspense fallback={<Spinner label="Loading workspace…" />}>
+          {loading ? (
+            <Spinner label="Connecting to Vhin…" />
+          ) : consumer ? (
+            <Analyst
+              key={profileId + ':' + chatReset}
+              business={role === 'business'}
+              page={page}
+              profile={profile}
+              manifest={manifest}
               domains={domains}
               health={health}
-              profiles={profiles}
-              refreshBasics={refresh}
+              sessionId={sessionId}
+              setSessionId={setSessionId}
+              refreshSessions={refreshSessions}
+              setChatBusy={setChatBusy}
+              onExplore={() => navigate('Explorer')}
+              onWorkspace={() => navigate('Workspace')}
+              onAgents={() => {
+                changeRole('studio')
+                navigate('Agents')
+              }}
+              onAnalysis={() => {
+                changeRole('analyst')
+                navigate(page)
+              }}
             />
-          )
-        ) : (
-          <Admin
-            page={page}
-            profiles={profiles}
-            domains={domains}
-            manifest={manifest}
-            health={health}
-            refresh={refresh}
-            openAgent={openAgent}
-          />
-        )}
+          ) : page === 'Ontology' || page === 'Documents' ? (
+            page === 'Documents' ? (
+              <Documents domains={domains} />
+            ) : (
+              <Knowledge
+                domains={domains}
+                health={health}
+                profiles={profiles}
+                refreshBasics={refresh}
+              />
+            )
+          ) : (
+            <Admin
+              page={page}
+              profiles={profiles}
+              domains={domains}
+              manifest={manifest}
+              health={health}
+              refresh={refresh}
+              openAgent={openAgent}
+            />
+          )}
+        </Suspense>
       </main>
     </div>
   )

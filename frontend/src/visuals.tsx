@@ -3,12 +3,22 @@ import { Database, FileText } from 'lucide-react'
 import { api } from './api'
 import { Badge, type Row } from './ui'
 
-const LazyChart = lazy(() => import('./charts').then(m => ({ default: m.Chart })))
-const LazyGraph = lazy(() => import('./charts').then(m => ({ default: m.Graph })))
+const LazyChart = lazy(() =>
+  import('./charts').then((m) => ({ default: m.Chart })),
+)
+const LazyGraph = lazy(() =>
+  import('./charts').then((m) => ({ default: m.Graph })),
+)
 
 export function Chart({ spec }: { spec: Row }) {
   return (
-    <Suspense fallback={<div className="chart muted" role="status">Loading chart…</div>}>
+    <Suspense
+      fallback={
+        <div className="chart muted" role="status">
+          Loading chart…
+        </div>
+      }
+    >
       <LazyChart spec={spec} />
     </Suspense>
   )
@@ -16,7 +26,13 @@ export function Chart({ spec }: { spec: Row }) {
 
 export function Graph(props: { graph: Row; select: (id: string) => void }) {
   return (
-    <Suspense fallback={<div className="graph-stage muted" role="status">Loading relationships…</div>}>
+    <Suspense
+      fallback={
+        <div className="graph-stage muted" role="status">
+          Loading relationships…
+        </div>
+      }
+    >
       <LazyGraph {...props} />
     </Suspense>
   )
@@ -82,24 +98,44 @@ export function KnowledgeCard({
   item,
   onEvidence,
   showTitle = true,
+  simple = false,
 }: {
   item: Row
   onEvidence: (s: string) => void
   showTitle?: boolean
+  simple?: boolean
 }) {
   return (
     <article className="knowledge-card">
-      <div className="row">
-        <Badge status={item.status} />
+      {!simple && (
+        <div className="row">
+          <Badge status={item.status} />
+          <small>
+            v{item.version}
+            {item.source_kind ? ' · ' + item.source_kind : ''}
+          </small>
+        </div>
+      )}
+      {simple && (
         <small>
-          v{item.version}
-          {item.source_kind ? ' · ' + item.source_kind : ''}
+          {item.status === 'certified'
+            ? 'Reviewed definition'
+            : item.status === 'deprecated' || item.status === 'stale'
+              ? 'Outdated source'
+              : 'Source observation'}
         </small>
-      </div>
+      )}
       {showTitle && <h4>{item.title}</h4>}
       <p>{item.body}</p>
-      {item.source_stale && <p className="notice">Supporting evidence has been superseded. Review the source before relying on this definition.</p>}
-      {item.current_status && <small>Current status: {item.current_status}</small>}
+      {item.source_stale && (
+        <p className="notice">
+          Supporting evidence has been superseded. Review the source before
+          relying on this definition.
+        </p>
+      )}
+      {item.current_status && (
+        <small>Current status: {item.current_status}</small>
+      )}
       {item.conflicts?.length > 0 && (
         <div className="lab-alert">
           <div>
@@ -121,10 +157,12 @@ export function KnowledgeCard({
       )}
       {item.source_ref && (
         <details>
-          <summary>Provenance</summary>
+          <summary>{simple ? 'Source details' : 'Provenance'}</summary>
           <small>
             {item.source_ref}{' '}
-            {item.source_version && ' · ' + item.source_version.slice(0, 12)}
+            {!simple &&
+              item.source_version &&
+              ' · ' + item.source_version.slice(0, 12)}
           </small>
           {item.learning_source && (
             <>
@@ -137,7 +175,7 @@ export function KnowledgeCard({
           )}
         </details>
       )}
-      {item.score_breakdown && (
+      {!simple && item.score_breakdown && (
         <details>
           <summary>
             Ranking details ·{' '}

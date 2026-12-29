@@ -6,7 +6,9 @@ import {
   Settings,
   FlaskConical,
   Activity,
+  ChartNoAxesCombined,
 } from 'lucide-react'
+
 export type Page =
   | 'Workspace'
   | 'Explorer'
@@ -15,7 +17,9 @@ export type Page =
   | 'Agents'
   | 'Evaluation'
   | 'Sources'
-export type Role = 'analyst' | 'steward' | 'admin'
+
+// Workspace views change presentation, never API permissions.
+export type Role = 'business' | 'analyst' | 'studio'
 export const roles: Record<
   Role,
   {
@@ -24,37 +28,43 @@ export const roles: Record<
     nav: { page: Page; label: string; icon: typeof Activity }[]
   }
 > = {
-  analyst: {
-    label: 'Business analyst',
+  business: {
+    label: 'Business',
     home: 'Workspace',
     nav: [
       { page: 'Workspace', label: 'Ask Vhin', icon: MessageSquare },
-      { page: 'Explorer', label: 'Explore data', icon: Database },
+      {
+        page: 'Explorer',
+        label: 'Business metrics',
+        icon: ChartNoAxesCombined,
+      },
     ],
   },
-  steward: {
-    label: 'Knowledge steward',
+  analyst: {
+    label: 'Analysis',
+    home: 'Workspace',
+    nav: [
+      { page: 'Workspace', label: 'Ask Vhin', icon: MessageSquare },
+      { page: 'Explorer', label: 'Data explorer', icon: Database },
+    ],
+  },
+  studio: {
+    label: 'Studio',
     home: 'Ontology',
     nav: [
       { page: 'Ontology', label: 'Knowledge', icon: BookOpen },
       { page: 'Documents', label: 'Documents', icon: FileText },
-    ],
-  },
-  admin: {
-    label: 'AI administrator',
-    home: 'Agents',
-    nav: [
-      { page: 'Agents', label: 'Agent profiles', icon: Settings },
+      { page: 'Agents', label: 'Data spaces', icon: Settings },
       { page: 'Evaluation', label: 'Evaluation', icon: FlaskConical },
-      { page: 'Sources', label: 'Sources & services', icon: Activity },
+      { page: 'Sources', label: 'Connections & services', icon: Activity },
     ],
   },
 }
 export function initialRole(): Role {
   try {
-    const v = localStorage.getItem('vhin-role')
-    return v && v in roles ? (v as Role) : 'analyst'
+    const v = localStorage.getItem('vhin-workspace-view')
+    return v && Object.hasOwn(roles, v) ? (v as Role) : 'business'
   } catch {
-    return 'analyst'
+    return 'business'
   }
 }

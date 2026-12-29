@@ -91,11 +91,11 @@ export function Admin({
       {page === 'Agents' ? (
         <>
           <Heading
-            title="Agent profiles"
-            description="Configure the business context and capabilities available to each agent."
+            title="Data spaces"
+            description="Choose the data, documents and instructions available in each space."
           >
             <button className="primary" onClick={() => setDraft(empty())}>
-              <Plus size={16} /> Create agent
+              <Plus size={16} /> Create data space
             </button>
           </Heading>
           {notice && (
@@ -106,12 +106,12 @@ export function Admin({
           <section className="panel list-panel">
             <div className="list-toolbar">
               <h3>
-                Profiles <small>{profiles.length}</small>
+                Data spaces <small>{profiles.length}</small>
               </h3>
               <SearchBox
                 value={search}
                 onChange={setSearch}
-                placeholder="Find an agent"
+                placeholder="Find a data space"
               />
             </div>
             {profiles.filter((p) =>
@@ -143,7 +143,7 @@ export function Admin({
               </div>
             ) : (
               <Empty
-                title="No matching agents"
+                title="No matching data spaces"
                 description="Create a profile or change your search."
               />
             )}
@@ -205,8 +205,8 @@ export function Admin({
                   </ul>
                 </details>
                 <small>
-                  Profiles are immutable after creation. Duplicate a profile to
-                  make changes without changing existing conversations.
+                  Duplicate a data space to make changes without changing
+                  existing conversations.
                 </small>
               </div>
             </Dialog>
@@ -222,7 +222,7 @@ export function Admin({
               onSaved={async () => {
                 await refresh()
                 setDraft(null)
-                setNotice('Agent profile created.')
+                setNotice('Data space created.')
               }}
             />
           )}
@@ -298,7 +298,18 @@ export function Admin({
                   </div>
                 ))}
               </div>
-              {health.native_visual?.enabled && <div className="service-list"><div><strong>Native visual index</strong><span>{health.native_visual.indexed_pages ?? 0}/{health.native_visual.candidate_pages ?? 0} pages · {health.native_visual.status}</span></div></div>}
+              {health.native_visual?.enabled && (
+                <div className="service-list">
+                  <div>
+                    <strong>Native visual index</strong>
+                    <span>
+                      {health.native_visual.indexed_pages ?? 0}/
+                      {health.native_visual.candidate_pages ?? 0} pages ·{' '}
+                      {health.native_visual.status}
+                    </span>
+                  </div>
+                </div>
+              )}
               <p className="panel-note">
                 Provider configuration is managed through the deployment
                 environment (.env). Changing a workspace view does not grant
@@ -401,7 +412,7 @@ function AgentDialog({
   }
   return (
     <Dialog
-      title="Create agent profile"
+      title="Create data space"
       wide
       onClose={onClose}
       footer={
@@ -422,7 +433,7 @@ function AgentDialog({
               !d.datasets.length
             }
           >
-            {a.busy ? 'Creating…' : 'Create agent'}
+            {a.busy ? 'Creating…' : 'Create data space'}
           </button>
         </>
       }
@@ -449,7 +460,7 @@ function AgentDialog({
             />
           </label>
           <label>
-            Profile ID
+            Space ID
             <input
               required
               value={d.id}

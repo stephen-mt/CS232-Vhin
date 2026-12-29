@@ -28,6 +28,10 @@ import {
   ChartScatter,
   Donut,
   Hash,
+  ArrowLeft,
+  ChevronRight,
+  Copy,
+  ChartBar,
 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -48,31 +52,8 @@ import {
   type Row,
 } from './ui'
 import type { Page } from './navigation'
+import { starterQuestionsFor } from './workspaceModel'
 
-const suggestions = (id: string) =>
-  id === 'commerce'
-    ? [
-        'Run certified net revenue by region and chart it',
-        'Compare completed revenue by customer segment',
-        'What is the carrier claim deadline?',
-      ]
-    : id === 'finance-demo'
-      ? [
-          'Compare monthly revenue to targets by region',
-          'Explain how supplier rebates are expressed',
-          'Run certified net revenue by region',
-        ]
-      : id === 'operations-demo'
-        ? [
-            'Run certified on-time delivery grouped by carrier',
-            'What is the carrier claim deadline?',
-            'Explain the refund event grain',
-          ]
-        : [
-            'Net revenue by region',
-            'What is the current net revenue policy?',
-            'Compare completed orders by channel',
-          ]
 function Markdown({ text }: { text: string }) {
   return (
     <div className="markdown">
@@ -137,12 +118,14 @@ function Result({
   result,
   chart,
   editable = false,
+  business = false,
   onLearn,
 }: {
   sid: string
   result: Row
   chart?: Row
   editable?: boolean
+  business?: boolean
   onLearn?: () => void
 }) {
   const [tab, setTab] = useState(
@@ -153,14 +136,29 @@ function Result({
     [x, setX] = useState(result.columns?.[0] || ''),
     [y, setY] = useState(result.columns?.[1] || result.columns?.[0] || '')
   const a = useAction()
+  useEffect(() => {
+    setSpec(chart)
+    if (chart && chart.kind !== 'table') setTab('chart')
+  }, [chart])
+  const currentTab = business && tab === 'sql' ? 'table' : tab
+  const contract = result.metric_provenance?.metric_contract
+  const total =
+    business &&
+    contract &&
+    result.row_count === 1 &&
+    result.columns?.length === 1 &&
+    typeof result.rows?.[0]?.[0] === 'number'
+  const metricQuery = result.metric_provenance?.query
+
   return (
     <section className="result-card">
       <div className="result-head">
         <div className="row">
           <CheckCircle2 className="ok-icon" size={15} />
-          <strong>Query result</strong>
+          <strong>{business ? 'Results' : 'Query result'}</strong>
           <small>
-            {result.row_count?.toLocaleString()} rows · {result.execution_ms} ms
+            {result.row_count?.toLocaleString()} rows
+            {!business && ' · ' + result.execution_ms + ' ms'}
           </small>
           {result.truncated && <Badge status="truncated" />}
         </div>
@@ -173,28 +171,63 @@ function Result({
           <Download size={16} />
         </a>
       </div>
-      <Tabs
-        items={[
-          { id: 'table', label: 'Table' },
-          ...((spec && spec.kind !== 'table') || editable
-            ? [{ id: 'chart', label: 'Chart' }]
-            : []),
-          { id: 'sql', label: 'SQL' },
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
+      {!total && (
+        <Tabs
+          items={[
+            { id: 'table', label: 'Table' },
+            ...((spec && spec.kind !== 'table') || editable
+              ? [{ id: 'chart', label: 'Chart' }]
+              : []),
+            ...(!business ? [{ id: 'sql', label: 'SQL' }] : []),
+          ]}
+          value={currentTab}
+          onChange={setTab}
+        />
+      )}
       {result.sanity_warnings?.map((w: string) => (
         <div className="warning" key={w}>
           {w}
         </div>
       ))}
-      {tab === 'table' ? (
+      {total ? (
+        <div className="metric-total">
+          <span>{contract.name}</span>
+          <strong>
+            {result.rows[0][0].toLocaleString(undefined, {
+              maximumFractionDigits: 10,
+            })}
+          </strong>
+          <small>{contract.description}</small>
+          {metricQuery && (
+            <small>
+              {metricQuery.start || metricQuery.end
+                ? [
+                    metricQuery.start && 'From ' + metricQuery.start,
+                    metricQuery.end && 'Before ' + metricQuery.end,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : 'All dates in the available data'}
+            </small>
+          )}
+          <details>
+            <summary>View data</summary>
+            <ResultTable result={result} />
+          </details>
+        </div>
+      ) : currentTab === 'table' ? (
         <ResultTable result={result} />
-      ) : tab === 'sql' ? (
+      ) : currentTab === 'sql' ? (
         <div>
           <pre className="sql-code">{result.sql}</pre>
-          {result.sql_params?.length > 0 && <><small>Bound parameters (in order)</small><pre className="sql-code">{JSON.stringify(result.sql_params, null, 2)}</pre></>}
+          {result.sql_params?.length > 0 && (
+            <>
+              <small>Bound parameters (in order)</small>
+              <pre className="sql-code">
+                {JSON.stringify(result.sql_params, null, 2)}
+              </pre>
+            </>
+          )}
         </div>
       ) : (
         <div className="chart-panel">
@@ -302,7 +335,15 @@ function Result({
     </section>
   )
 }
-function ChatArtifact({ sid, turn }: { sid: string; turn: Row }) {
+function ChatArtifact({
+  sid,
+  turn,
+  business,
+}: {
+  sid: string
+  turn: Row
+  business: boolean
+}) {
   const [result, setResult] = useState<Row | null>(null),
     [error, setError] = useState(''),
     [attempt, setAttempt] = useState(0)
@@ -322,7 +363,13 @@ function ChatArtifact({ sid, turn }: { sid: string; turn: Row }) {
     }
   }, [sid, turn.result_id, attempt])
   return result ? (
-    <Result key={result.id} sid={sid} result={result} chart={turn.chart} />
+    <Result
+      key={result.id}
+      sid={sid}
+      result={result}
+      chart={turn.chart}
+      business={business}
+    />
   ) : error ? (
     <div className="row">
       <ErrorMessage message={error} />
@@ -333,7 +380,8 @@ function ChatArtifact({ sid, turn }: { sid: string; turn: Row }) {
   )
 }
 type Detail = {
-  kind: 'knowledge' | 'evidence' | 'activity' | 'correction' | 'learn'
+  kind:
+    'sources' | 'knowledge' | 'evidence' | 'activity' | 'correction' | 'learn'
   id?: string
   item?: Row
   turn?: Row
@@ -344,6 +392,7 @@ type Detail = {
 }
 export function Analyst({
   page,
+  business,
   profile,
   manifest,
   domains,
@@ -355,8 +404,10 @@ export function Analyst({
   onExplore,
   onWorkspace,
   onAgents,
+  onAnalysis,
 }: {
   page: Page
+  business: boolean
   profile?: Row
   manifest: Row
   domains: Row[]
@@ -368,6 +419,7 @@ export function Analyst({
   onExplore: () => void
   onWorkspace: () => void
   onAgents: () => void
+  onAnalysis: () => void
 }) {
   const [session, setSession] = useState<Row | null>(null),
     [loading, setLoading] = useState(false),
@@ -388,6 +440,7 @@ export function Analyst({
   useEffect(() => {
     let active = true
     setError('')
+    setDetail(null)
     if (!busy.current) setQuestion('')
     setSession((old) => (old?.id === sessionId ? old : null))
     if (!sessionId) {
@@ -420,8 +473,8 @@ export function Analyst({
       return () => clearTimeout(t)
     }
   }, [toast])
-  async function submit() {
-    const q = question.trim()
+  async function submit(text = question) {
+    const q = text.trim()
     if (!q || !health.providers?.chat || !profile || busy.current || loading)
       return
     busy.current = true
@@ -502,42 +555,128 @@ export function Analyst({
   if (!profile)
     return (
       <Empty
-        title="No agent configured"
-        description="Create an agent profile to start working."
+        title="No data space configured"
+        description="Set up a data space in Studio to start answering questions."
       >
         <button className="primary" onClick={onAgents}>
-          Open agent profiles
+          Open Studio
         </button>
       </Empty>
     )
+  const isWelcome = !loading && !pending && !session?.turns?.length
+  const starterQuestions = [
+    ...(session?.title === 'Discuss query result'
+      ? ['Explain the saved query result.']
+      : []),
+    ...starterQuestionsFor(profile, manifest),
+  ].slice(0, 3)
+  const composer = (
+    <div className={'composer-area ' + (isWelcome ? 'composer-welcome' : '')}>
+      <div className="composer-inner">
+        <ErrorMessage message={error} />
+        {!health.providers?.chat && (
+          <div className="notice">
+            Answers are temporarily unavailable.{' '}
+            {(!business || profile.tools.includes('execute_metric')) && (
+              <button className="text-button" onClick={onExplore}>
+                {business ? 'Browse metrics' : 'Explore data manually'}
+              </button>
+            )}
+          </div>
+        )}
+        {toast && (
+          <div className="notice" role="status">
+            {toast}
+          </div>
+        )}
+        <form
+          className="composer"
+          onSubmit={(e) => {
+            e.preventDefault()
+            submit()
+          }}
+        >
+          <textarea
+            ref={input}
+            aria-label="Ask a question"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder={
+              isWelcome
+                ? 'Ask about your business…'
+                : 'Ask a follow-up question…'
+            }
+            disabled={!health.providers?.chat}
+            onKeyDown={(e) => {
+              if (
+                e.key === 'Enter' &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault()
+                submit()
+              }
+            }}
+          />
+          {pending ? (
+            <button
+              type="button"
+              className="primary send"
+              title="Stop waiting"
+              aria-label="Stop waiting"
+              onClick={() => controller.current?.abort()}
+            >
+              <Square size={17} />
+            </button>
+          ) : (
+            <button
+              className="primary send"
+              title="Send"
+              aria-label="Send"
+              disabled={!question.trim() || loading || !health.providers?.chat}
+            >
+              <ArrowUp size={19} />
+            </button>
+          )}
+        </form>
+      </div>
+    </div>
+  )
   return (
     <>
-      <div className="chat-view" hidden={page !== 'Workspace'}>
-        <header className="chat-header">
-          <div className="row">
-            <div className="agent-icon">
-              <Network size={19} />
-            </div>
-            <div>
+      <div
+        className={'chat-view ' + (isWelcome ? 'chat-welcome' : '')}
+        hidden={page !== 'Workspace'}
+      >
+        {!isWelcome && (
+          <header className="chat-header">
+            <div className="conversation-heading">
+              <Network size={18} />
               <h1>
-                {session?.id === sessionId && session?.turns?.length
-                  ? session.title || profile.name
-                  : profile.name}
+                {session?.title && session?.title !== 'New conversation'
+                  ? session.title
+                  : 'New question'}
               </h1>
-              <small>
-                {profile.datasets.length} datasets · {profile.domains.length}{' '}
-                domains
-              </small>
             </div>
-          </div>
-          <button
-            className="text-button"
-            onClick={onExplore}
-            disabled={!!pending}
-          >
-            <Database size={15} /> Explore data
-          </button>
-        </header>
+            {business && !pending && (
+              <button
+                className="text-button analysis-link"
+                onClick={onAnalysis}
+              >
+                <ChartNoAxesCombined size={16} /> Open in Analysis
+              </button>
+            )}
+            {!business && (
+              <button
+                className="text-button"
+                onClick={onExplore}
+                disabled={!!pending || loading}
+              >
+                <Database size={15} /> Data explorer
+              </button>
+            )}
+          </header>
+        )}
         <div className="chat-scroll">
           <div className="chat-inner">
             {loading && !pending ? (
@@ -545,32 +684,59 @@ export function Analyst({
             ) : !session?.turns?.length && !pending ? (
               <div className="welcome">
                 <div className="welcome-icon">
-                  <Network size={27} />
+                  <Network size={24} />
                 </div>
-                <h2>What would you like to know?</h2>
-                <p>Ask about your data or business definitions.</p>
-                <div className="suggestions">
-                  {(session?.title === 'Discuss query result' ? ['Explain the saved query result.', ...suggestions(profile.id)] : suggestions(profile.id)).map((q, i) => (
-                    <button
-                      key={q}
-                      disabled={!health.providers?.chat}
-                      onClick={() => {
-                        setQuestion(q)
-                        input.current?.focus()
-                      }}
-                    >
-                      <span className="suggestion-icon">
-                        {i === 2 ? (
-                          <BookOpen size={17} />
-                        ) : (
-                          <ChartNoAxesCombined size={17} />
-                        )}
-                      </span>
-                      <span className="suggestion-text">{q}</span>
-                      <ArrowUpRight className="suggestion-arrow" size={16} />
-                    </button>
-                  ))}
-                </div>
+                <h1>
+                  {business
+                    ? 'What would you like to know?'
+                    : 'What would you like to analyze?'}
+                </h1>
+                <p>
+                  {profile.name.replace(/ analyst$/i, '')}
+                  {business
+                    ? ' data'
+                    : ' · ' + profile.datasets.length + ' available tables'}
+                </p>
+                {composer}
+                {starterQuestions.length > 0 && (
+                  <div className="starter-section">
+                    <h2>Try asking</h2>
+                    <div className="suggestions">
+                      {starterQuestions.map((q, i) => (
+                        <button
+                          key={q}
+                          disabled={!health.providers?.chat}
+                          onClick={() => submit(q)}
+                        >
+                          <span className="suggestion-icon">
+                            {q.includes('policies') ? (
+                              <BookOpen size={17} />
+                            ) : (
+                              <ChartNoAxesCombined size={17} />
+                            )}
+                          </span>
+                          <span className="suggestion-text">{q}</span>
+                          <ArrowUpRight
+                            className="suggestion-arrow"
+                            size={16}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {(!business || profile.tools.includes('execute_metric')) && (
+                  <button
+                    className="text-button welcome-browse"
+                    onClick={onExplore}
+                  >
+                    <ChartBar size={16} />{' '}
+                    {business
+                      ? 'Browse business metrics'
+                      : 'Browse data and metrics'}{' '}
+                    <ChevronRight size={15} />
+                  </button>
+                )}
               </div>
             ) : null}
             {session?.id === sessionId &&
@@ -596,55 +762,59 @@ export function Analyst({
                         <small>Analysis is still running.</small>
                       )}
                       {t.result_id && (
-                        <ChatArtifact sid={session.id} turn={t} />
+                        <ChatArtifact
+                          sid={session.id}
+                          turn={t}
+                          business={business}
+                        />
                       )}
                       {(t.knowledge?.length > 0 ||
                         t.evidence_ids?.length > 0) && (
-                        <div className="citation-group">
-                          <span>Sources</span>
-                          <div className="citations">
-                            {t.knowledge?.map((i: Row) => (
-                              <button
-                                key={i.id}
-                                onClick={() =>
-                                  setDetail({
-                                    kind: 'knowledge',
-                                    id: i.id,
-                                    item: i,
-                                    asCited: true,
-                                    sid: session.id,
-                                  })
-                                }
-                              >
-                                <BookOpen size={14} />
-                                {i.title}
-                              </button>
-                            ))}
-                            {t.evidence_ids?.map((id: string, i: number) => (
-                              <button
-                                key={id}
-                                onClick={() =>
-                                  setDetail({
-                                    kind: 'evidence',
-                                    id,
-                                    sid: session.id,
-                                  })
-                                }
-                              >
-                                <FileText size={14} /> Evidence{' '}
-                                {t.evidence_ids.length > 1 ? i + 1 : ''}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
+                        <button
+                          className="sources-button"
+                          onClick={() =>
+                            setDetail({
+                              kind: 'sources',
+                              turn: t,
+                              sid: session.id,
+                            })
+                          }
+                        >
+                          <BookOpen size={16} /> View sources
+                          <span className="source-count">
+                            {(t.knowledge?.length || 0) +
+                              (t.evidence_ids?.length || 0)}
+                          </span>
+                          <ChevronRight size={15} />
+                        </button>
                       )}
-                      {(t.unstructured || t.grounding_status === 'unverified' || (!t.result_id && !t.knowledge?.length && !t.evidence_ids?.length)) && (
+                      {(t.unstructured ||
+                        t.grounding_status === 'unverified' ||
+                        (!t.result_id &&
+                          !t.knowledge?.length &&
+                          !t.evidence_ids?.length)) && (
                         <small>
-                          Unverified response · no attached result or citations
+                          This answer has no verified data or sources. Check
+                          before relying on it.
                         </small>
                       )}
                       {t.answer && (
                         <div className="feedback">
+                          <button
+                            className="iconbtn"
+                            aria-label="Copy answer"
+                            title="Copy answer"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(t.answer)
+                                setToast('Answer copied')
+                              } catch {
+                                setToast('Could not copy the answer')
+                              }
+                            }}
+                          >
+                            <Copy size={15} />
+                          </button>
                           <button
                             className={
                               'iconbtn ' +
@@ -667,19 +837,21 @@ export function Analyst({
                           >
                             <ThumbsDown size={15} />
                           </button>
-                          <button
-                            className="text-button"
-                            onClick={() =>
-                              setDetail({
-                                kind: 'correction',
-                                turn: t,
-                                sid: session.id,
-                              })
-                            }
-                          >
-                            Suggest correction
-                          </button>
-                          {t.trace?.length > 0 && (
+                          {!business && (
+                            <button
+                              className="text-button"
+                              onClick={() =>
+                                setDetail({
+                                  kind: 'correction',
+                                  turn: t,
+                                  sid: session.id,
+                                })
+                              }
+                            >
+                              Suggest correction
+                            </button>
+                          )}
+                          {!business && t.trace?.length > 0 && (
                             <button
                               className="iconbtn"
                               title="Tool activity"
@@ -709,76 +881,14 @@ export function Analyst({
             <div ref={end} />
           </div>
         </div>
-        <div className="composer-area">
-          <div className="composer-inner">
-            <ErrorMessage message={error} />
-            {!health.providers?.chat && (
-              <div className="notice">
-                Chat model unavailable.{' '}
-                <button className="text-button" onClick={onExplore}>
-                  Explore data manually
-                </button>
-              </div>
-            )}
-            {toast && (
-              <div className="notice" role="status">
-                {toast}
-              </div>
-            )}
-            <form
-              className="composer"
-              onSubmit={(e) => {
-                e.preventDefault()
-                submit()
-              }}
-            >
-              <textarea
-                ref={input}
-                aria-label="Ask a question"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Ask a question…"
-                disabled={!health.providers?.chat}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === 'Enter' &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
-                    e.preventDefault()
-                    submit()
-                  }
-                }}
-              />
-              {pending ? (
-                <button
-                  type="button"
-                  className="primary send"
-                  title="Stop waiting"
-                  aria-label="Stop waiting"
-                  onClick={() => controller.current?.abort()}
-                >
-                  <Square size={17} />
-                </button>
-              ) : (
-                <button
-                  className="primary send"
-                  title="Send"
-                  aria-label="Send"
-                  disabled={
-                    !question.trim() || loading || !health.providers?.chat
-                  }
-                >
-                  <ArrowUp size={19} />
-                </button>
-              )}
-            </form>
-            <small>Enter to send · Shift + Enter for a new line</small>
-          </div>
-        </div>
+        {!isWelcome && composer}
       </div>
       <div className="explorer-host" hidden={page !== 'Explorer'}>
         <Explorer
+          key={business ? 'business' : 'analysis'}
+          business={business}
+          active={page === 'Explorer'}
+          onBusy={setChatBusy}
           profile={profile}
           manifest={manifest}
           domains={domains}
@@ -786,7 +896,10 @@ export function Analyst({
           ensureSession={ensureQuerySession}
           onDetail={setDetail}
           onDiscuss={async (sid, rid) => {
-            const r = await api('/sessions/' + sid + '/results/' + rid + '/discuss', {})
+            const r = await api(
+              '/sessions/' + sid + '/results/' + rid + '/discuss',
+              {},
+            )
             setSessionId(r.session_id)
             await refreshSessions()
             onWorkspace()
@@ -801,6 +914,7 @@ export function Analyst({
             (detail.id || detail.turn?.id || detail.result?.id)
           }
           detail={detail}
+          business={business}
           profile={profile}
           health={health}
           domains={domains}
@@ -811,8 +925,34 @@ export function Analyst({
     </>
   )
 }
+function EvidenceSource({ id, onOpen }: { id: string; onOpen: () => void }) {
+  const [info, setInfo] = useState<Row | null>(null)
+  useEffect(() => {
+    let active = true
+    api('/evidence/' + id)
+      .then((v) => {
+        if (active) setInfo(v)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [id])
+  return (
+    <button className="source-row" onClick={onOpen}>
+      <FileText size={18} />
+      <span>
+        <strong>{info?.filename || 'Document evidence'}</strong>
+        <small>{info ? 'Page ' + info.page_num : 'View document'}</small>
+      </span>
+      <ChevronRight size={16} />
+    </button>
+  )
+}
+
 function DetailPanel({
   detail,
+  business,
   profile,
   health,
   domains,
@@ -820,6 +960,7 @@ function DetailPanel({
   onOpen,
 }: {
   detail: Detail
+  business: boolean
   profile: Row
   health: Row
   domains: Row[]
@@ -832,7 +973,12 @@ function DetailPanel({
     [message, setMessage] = useState('')
   const a = useAction()
   useEffect(() => {
-    if (detail.kind === 'knowledge' && detail.id && !detail.asExecuted && !detail.asCited)
+    if (
+      detail.kind === 'knowledge' &&
+      detail.id &&
+      !detail.asExecuted &&
+      !detail.asCited
+    )
       a.run(async () => setItem(await api('/knowledge/' + detail.id)))
   }, [detail.id, detail.asExecuted, detail.asCited, detail.kind])
   const canLearn =
@@ -861,26 +1007,74 @@ function DetailPanel({
   return (
     <Dialog
       title={
-        detail.kind === 'knowledge'
-          ? detail.asExecuted
-            ? 'Metric definition at execution'
-            : detail.asCited ? 'Knowledge cited in this answer' : 'Knowledge source'
-          : detail.kind === 'evidence'
-            ? 'Source evidence'
-            : detail.kind === 'activity'
-              ? 'Tool activity'
-              : detail.kind === 'learn'
-                ? 'Propose knowledge'
-                : 'Suggest correction'
+        detail.kind === 'sources'
+          ? 'Sources'
+          : detail.kind === 'knowledge'
+            ? detail.asExecuted
+              ? 'Metric definition at execution'
+              : detail.asCited
+                ? 'Knowledge cited in this answer'
+                : 'Knowledge source'
+            : detail.kind === 'evidence'
+              ? 'Source evidence'
+              : detail.kind === 'activity'
+                ? 'Tool activity'
+                : detail.kind === 'learn'
+                  ? 'Propose knowledge'
+                  : 'Suggest correction'
       }
       drawer
       onClose={onClose}
     >
       <ErrorMessage message={a.error} />
-      {detail.kind === 'knowledge' ? (
+      {detail.turn &&
+        (detail.kind === 'knowledge' || detail.kind === 'evidence') && (
+          <button
+            className="text-button"
+            onClick={() =>
+              onOpen({ kind: 'sources', turn: detail.turn, sid: detail.sid })
+            }
+          >
+            <ArrowLeft size={15} /> All sources
+          </button>
+        )}
+      {detail.kind === 'sources' ? (
+        <div className="source-list">
+          {detail.turn?.knowledge?.map((i: Row) => (
+            <button
+              className="source-row"
+              key={i.id}
+              onClick={() =>
+                onOpen({
+                  ...detail,
+                  kind: 'knowledge',
+                  item: i,
+                  id: i.id,
+                  asCited: true,
+                })
+              }
+            >
+              <BookOpen size={18} />
+              <span>
+                <strong>{i.title}</strong>
+                <small>Business definition</small>
+              </span>
+              <ChevronRight size={16} />
+            </button>
+          ))}
+          {detail.turn?.evidence_ids?.map((id: string) => (
+            <EvidenceSource
+              key={id}
+              id={id}
+              onOpen={() => onOpen({ ...detail, kind: 'evidence', id })}
+            />
+          ))}
+        </div>
+      ) : detail.kind === 'knowledge' ? (
         item ? (
           <KnowledgeCard
             item={item}
+            simple={business}
             onEvidence={(id) => onOpen({ ...detail, kind: 'evidence', id })}
           />
         ) : a.busy ? (
@@ -983,6 +1177,9 @@ function DetailPanel({
   )
 }
 function Explorer({
+  business,
+  active,
+  onBusy,
   profile,
   manifest,
   domains,
@@ -991,6 +1188,9 @@ function Explorer({
   onDetail,
   onDiscuss,
 }: {
+  business: boolean
+  active: boolean
+  onBusy: (busy: boolean) => void
   profile: Row
   manifest: Row
   domains: Row[]
@@ -999,7 +1199,7 @@ function Explorer({
   onDetail: (d: Detail) => void
   onDiscuss: (sid: string, rid: string) => Promise<void>
 }) {
-  const [tab, setTab] = useState('catalog'),
+  const [tab, setTab] = useState(business ? 'metric' : 'catalog'),
     [search, setSearch] = useState(''),
     [chosen, setChosen] = useState(''),
     [sql, setSql] = useState(''),
@@ -1008,8 +1208,16 @@ function Explorer({
     [metric, setMetric] = useState(''),
     [dimension, setDimension] = useState(''),
     [history, setHistory] = useState<Row[]>([]),
-    [metricLoaded, setMetricLoaded] = useState(false)
+    [metricLoaded, setMetricLoaded] = useState(false),
+    [metricChart, setMetricChart] = useState<Row | undefined>(),
+    [metricAttempt, setMetricAttempt] = useState(0)
   const a = useAction()
+  useEffect(() => {
+    if (active) {
+      onBusy(a.busy)
+      return () => onBusy(false)
+    }
+  }, [a.busy, active, onBusy])
   const tables = Object.entries(manifest.tables || {}).filter(([name]) =>
     profile.datasets.includes(name),
   ) as [string, Row][]
@@ -1022,7 +1230,9 @@ function Explorer({
     setMetrics(list)
     setMetricLoaded(true)
     setMetric((old) =>
-      list.some((v) => v.id === old && v.available !== false) ? old : list.find(v => v.available !== false)?.id || '',
+      list.some((v) => v.id === old && v.available !== false)
+        ? old
+        : list.find((v) => v.available !== false)?.id || '',
     )
     return list
   }
@@ -1033,8 +1243,24 @@ function Explorer({
         .catch(() => {})
     }
   }, [sid])
+  useEffect(() => {
+    if (
+      business &&
+      active &&
+      !metricLoaded &&
+      !a.busy &&
+      profile.tools.includes('execute_metric')
+    ) {
+      a.run(async () => {
+        await getMetrics(await ensureSession())
+      })
+    }
+  }, [business, active, metricAttempt])
   async function changeTab(v: string) {
-    if (v !== tab) setResult(null)
+    if (v !== tab) {
+      setResult(null)
+      setMetricChart(undefined)
+    }
     setTab(v)
     a.setError('')
     if (v === 'metric')
@@ -1053,30 +1279,63 @@ function Explorer({
           : { sql },
       )
       setResult(r)
+      setMetricChart(undefined)
+      if (business && dimension && r.row_count > 1 && r.columns?.length >= 2) {
+        try {
+          setMetricChart(
+            await api('/sessions/' + s + '/chart', {
+              result_id: r.id,
+              kind: 'bar',
+              x: r.columns[0],
+              y: r.columns[1],
+            }),
+          )
+        } catch {
+          /* The table remains available even if charting fails. */
+        }
+      }
       setHistory(await api('/sessions/' + s + '/results'))
     })
   }
   return (
-    <div className="management explore">
+    <div className={'management explore ' + (business ? 'metric-browser' : '')}>
       <Heading
-        title="Explore data"
-        description={profile.name + ' · ' + tables.length + ' available tables'}
+        title={business ? 'Business metrics' : 'Data explorer'}
+        description={
+          business
+            ? 'Choose a measure and how you want to break it down.'
+            : profile.name.replace(/ analyst$/i, '') +
+              ' · ' +
+              tables.length +
+              ' available tables'
+        }
       />
-      <Tabs
-        items={[
-          { id: 'catalog', label: 'Data catalog' },
-          ...(profile.tools.includes('execute_sql')
-            ? [{ id: 'sql', label: 'SQL editor' }]
-            : []),
-          ...(profile.tools.includes('execute_metric')
-            ? [{ id: 'metric', label: 'Certified metrics' }]
-            : []),
-        ]}
-        value={tab}
-        disabled={a.busy}
-        onChange={changeTab}
-      />
+      {!business && (
+        <Tabs
+          items={[
+            { id: 'catalog', label: 'Data catalog' },
+            ...(profile.tools.includes('execute_sql')
+              ? [{ id: 'sql', label: 'SQL editor' }]
+              : []),
+            ...(profile.tools.includes('execute_metric')
+              ? [{ id: 'metric', label: 'Metrics' }]
+              : []),
+          ]}
+          value={tab}
+          disabled={a.busy}
+          onChange={changeTab}
+        />
+      )}
       <ErrorMessage message={a.error} />
+      {business && a.error && !metricLoaded && (
+        <button
+          className="metric-retry"
+          disabled={a.busy}
+          onClick={() => setMetricAttempt((x) => x + 1)}
+        >
+          Retry loading metrics
+        </button>
+      )}
       {tab === 'catalog' ? (
         <div className="catalog-layout">
           <label className="mobile-picker">
@@ -1192,16 +1451,26 @@ function Explorer({
                 {tab === 'sql' ? <Terminal size={19} /> : <Sigma size={20} />}
               </span>
               <div>
-                <h2>{tab === 'sql' ? 'SQL query' : 'Build a metric query'}</h2>
+                <h2>
+                  {tab === 'sql'
+                    ? 'SQL query'
+                    : business
+                      ? 'Choose a metric'
+                      : 'Build a metric query'}
+                </h2>
                 <p className="muted">
                   {tab === 'sql'
                     ? 'Read-only access to the scoped data snapshot.'
-                    : 'Use a certified business definition.'}
+                    : business
+                      ? 'View a total or compare a breakdown.'
+                      : 'Use a certified business definition.'}
                 </p>
               </div>
-              <span className="query-scope">
-                <ShieldCheck size={15} /> Read only
-              </span>
+              {!business && (
+                <span className="query-scope">
+                  <ShieldCheck size={15} /> Read only
+                </span>
+              )}
             </div>
             {tab === 'sql' ? (
               <>
@@ -1223,106 +1492,243 @@ function Explorer({
                     onClick={execute}
                     disabled={a.busy || !sql.trim()}
                   >
-                    <Play size={14} /> {a.busy ? 'Running…' : 'Run query'}
+                    <Play size={14} />{' '}
+                    {a.busy
+                      ? 'Running…'
+                      : business
+                        ? 'Show results'
+                        : 'Run query'}
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <div className="metricform">
-                  <label>
-                    Metric
-                    <Select
-                      aria-label="Metric"
-                      value={metric}
-                      disabled={a.busy}
-                      placeholder="Choose a certified metric"
-                      menuLabel="Certified metrics"
-                      onChange={(e) => {
-                        setMetric(e.target.value)
-                        setDimension('')
-                        setResult(null)
-                      }}
-                      options={metrics.map((v) => ({
-                        value: v.id,
-                        label: v.name,
-                        description: v.available === false ? v.reason : v.description,
-                        disabled: v.available === false,
-                        icon: <Sigma size={16} />,
-                      }))}
-                    />
-                  </label>
-                  <label>
-                    Group by
-                    <Select
-                      aria-label="Group by"
-                      value={dimension}
-                      disabled={!m || a.busy}
-                      menuLabel="Break down by"
-                      onChange={(e) => {
-                        setDimension(e.target.value)
-                        setResult(null)
-                      }}
-                      options={[
-                        {
-                          value: '',
-                          label: 'Total',
-                          description: 'One aggregate result',
-                          icon: <Sigma size={15} />,
-                        },
-                        ...(m?.allowed_dimensions || []).map((d: string) => ({
-                          value: d,
-                          label: d
-                            .replaceAll('_', ' ')
-                            .replace(/^./, (c) => c.toUpperCase()),
-                          icon: <Layers size={15} />,
-                        })),
-                      ]}
-                    />
-                  </label>
-                  <button
-                    className="primary run-metric"
-                    onClick={execute}
-                    disabled={a.busy || !metric || m?.available === false}
-                  >
-                    <Play size={14} /> {a.busy ? 'Running…' : 'Run query'}
-                  </button>
-                </div>
-                {m && (
-                  <div className="metric-definition">
-                    <div className="row metric-meta">
-                      <Badge status="certified" />
-                      <span>
-                        <Table2 size={13} /> {m.base_table}
-                      </span>
-                      {Object.keys(m.default_filters || {}).length > 0 && (
-                        <span>
-                          {Object.entries(m.default_filters)
-                            .map(([k, v]) => k + ' = ' + String(v))
-                            .join(' · ')}
-                        </span>
-                      )}
+                {business ? (
+                  <div className="business-metric-picker">
+                    {metrics.length > 9 && (
+                      <SearchBox
+                        value={search}
+                        onChange={setSearch}
+                        placeholder="Find a metric"
+                      />
+                    )}
+                    <div
+                      className="metric-tiles"
+                      role="group"
+                      aria-label="Available metrics"
+                    >
+                      {metrics
+                        .filter(
+                          (v) =>
+                            !search ||
+                            (v.name + ' ' + v.description)
+                              .toLowerCase()
+                              .includes(search.toLowerCase()),
+                        )
+                        .map((v) => (
+                          <button
+                            key={v.id}
+                            className={
+                              'metric-tile ' +
+                              (metric === v.id ? 'selected' : '')
+                            }
+                            aria-pressed={metric === v.id}
+                            disabled={a.busy || v.available === false}
+                            onClick={() => {
+                              setMetric(v.id)
+                              setDimension('')
+                              setResult(null)
+                              setMetricChart(undefined)
+                            }}
+                          >
+                            <span className="tile-icon">
+                              <ChartNoAxesCombined size={17} />
+                            </span>
+                            <span className="tile-content">
+                              <strong>{v.name}</strong>
+                              <small>
+                                {v.available === false
+                                  ? 'Currently unavailable'
+                                  : v.description}
+                              </small>
+                            </span>
+                            {metric === v.id && (
+                              <CheckCircle2 size={16} className="tile-check" />
+                            )}
+                          </button>
+                        ))}
                     </div>
+                    {m && (
+                      <div className="metric-breakdown">
+                        <div>
+                          <label>Break down by</label>
+                          <div
+                            role="group"
+                            aria-label="Metric breakdown"
+                            className="breakdown-options"
+                          >
+                            {['', ...(m.allowed_dimensions || [])].map((d) => (
+                              <button
+                                key={d}
+                                aria-pressed={dimension === d}
+                                disabled={a.busy}
+                                className={dimension === d ? 'selected' : ''}
+                                onClick={() => {
+                                  setDimension(d)
+                                  setResult(null)
+                                  setMetricChart(undefined)
+                                }}
+                              >
+                                {d
+                                  ? d
+                                      .replaceAll('_', ' ')
+                                      .replace(/^./, (c: string) =>
+                                        c.toUpperCase(),
+                                      )
+                                  : 'Total'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <button
+                          className="primary run-metric"
+                          onClick={execute}
+                          disabled={a.busy || !metric || m.available === false}
+                        >
+                          <Play size={14} />{' '}
+                          {a.busy ? 'Loading…' : 'Show results'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="metricform">
+                    <label>
+                      Metric
+                      <Select
+                        aria-label="Metric"
+                        value={metric}
+                        disabled={a.busy}
+                        placeholder="Choose a metric"
+                        menuLabel="Available metrics"
+                        searchable
+                        onChange={(e) => {
+                          setMetric(e.target.value)
+                          setDimension('')
+                          setResult(null)
+                          setMetricChart(undefined)
+                        }}
+                        options={metrics.map((v) => ({
+                          value: v.id,
+                          label: v.name,
+                          description:
+                            v.available === false
+                              ? business
+                                ? 'Currently unavailable'
+                                : v.reason
+                              : v.description,
+                          disabled: v.available === false,
+                          icon: <Sigma size={16} />,
+                        }))}
+                      />
+                    </label>
+                    <label>
+                      Group by
+                      <Select
+                        aria-label="Group by"
+                        value={dimension}
+                        disabled={!m || a.busy}
+                        menuLabel="Break down by"
+                        onChange={(e) => {
+                          setDimension(e.target.value)
+                          setResult(null)
+                          setMetricChart(undefined)
+                        }}
+                        options={[
+                          {
+                            value: '',
+                            label: 'Total',
+                            description: 'One aggregate result',
+                            icon: <Sigma size={15} />,
+                          },
+                          ...(m?.allowed_dimensions || []).map((d: string) => ({
+                            value: d,
+                            label: d
+                              .replaceAll('_', ' ')
+                              .replace(/^./, (c) => c.toUpperCase()),
+                            icon: <Layers size={15} />,
+                          })),
+                        ]}
+                      />
+                    </label>
+                    <button
+                      className="primary run-metric"
+                      onClick={execute}
+                      disabled={a.busy || !metric || m?.available === false}
+                    >
+                      <Play size={14} />{' '}
+                      {a.busy
+                        ? 'Running…'
+                        : business
+                          ? 'Show results'
+                          : 'Run query'}
+                    </button>
+                  </div>
+                )}
+                {!business && m && (
+                  <div className="metric-definition">
+                    {!business && (
+                      <div className="row metric-meta">
+                        <Badge status="certified" />
+                        <span>
+                          <Table2 size={13} /> {m.base_table}
+                        </span>
+                        {Object.keys(m.default_filters || {}).length > 0 && (
+                          <span>
+                            {Object.entries(m.default_filters)
+                              .map(([k, v]) => k + ' = ' + String(v))
+                              .join(' · ')}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <p>{m.description}</p>
                   </div>
                 )}
-                {metrics.filter(m => m.available === false).map(m => <p key={m.id} className="notice"><strong>{m.name} unavailable.</strong> {m.reason} Review the metric contract with the steward.</p>)}
-                {metricLoaded && !metrics.some(m => m.available !== false) && (
-                  <p className="notice">
-                    No eligible certified metrics for this agent. Use the
-                    catalog or ask a steward to review metric definitions.
-                  </p>
-                )}
+                {!business &&
+                  metrics
+                    .filter((m) => m.available === false)
+                    .map((m) => (
+                      <p key={m.id} className="notice">
+                        <strong>{m.name} unavailable.</strong> {m.reason} Review
+                        the metric contract with the steward.
+                      </p>
+                    ))}
+                {metricLoaded &&
+                  !metrics.some((m) => m.available !== false) && (
+                    <p className="notice">
+                      {business
+                        ? 'No metrics are available in this data space.'
+                        : 'No eligible certified metrics for this data space.'}
+                    </p>
+                  )}
                 {!metricLoaded && a.busy && (
-                  <Spinner label="Loading certified definitions…" />
+                  <Spinner label="Loading metrics…" />
                 )}
               </>
             )}
           </section>
           <div className="query-result-toolbar">
             <h2>Results</h2>
-            {result && sid && <button disabled={a.busy} onClick={() => a.run(() => onDiscuss(sid, result.id))}>Discuss result</button>}
-            {history.length > 0 && (
+            {result && sid && (
+              <button
+                disabled={a.busy}
+                onClick={() => a.run(() => onDiscuss(sid, result.id))}
+              >
+                Discuss result
+              </button>
+            )}
+            {!business && history.length > 0 && (
               <label className="history-select">
                 <span>
                   <History size={14} /> Recent results
@@ -1367,9 +1773,13 @@ function Explorer({
               key={result.id}
               sid={sid}
               result={result}
-              editable
+              chart={metricChart}
+              business={business}
+              editable={!business}
               onLearn={
-                profile.tools.includes('ontology_create_page') && domains.length
+                !business &&
+                profile.tools.includes('ontology_create_page') &&
+                domains.length
                   ? () => onDetail({ kind: 'learn', sid, result })
                   : undefined
               }
@@ -1377,8 +1787,16 @@ function Explorer({
           ) : (
             <div className="panel">
               <Empty
-                title="Query results will appear here"
-                description="Run a metric or SQL statement to explore the data."
+                title={
+                  business
+                    ? 'Choose a metric to see results'
+                    : 'Query results will appear here'
+                }
+                description={
+                  business
+                    ? undefined
+                    : 'Run a metric or SQL statement to explore the data.'
+                }
               />
             </div>
           )}
