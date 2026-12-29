@@ -71,3 +71,23 @@ def test_explicit_region_budget(monkeypatch,tmp_path):
     result=enrich_visuals(entries,tmp_path,max_regions=2,request=lambda _,b,__:{e["id"]:"description" for e in b})
     assert result["vision_enriched"]==2
     assert result["vision_unenriched_reasons"]=={"region_limit":3}
+
+
+def test_vision_payload_does_not_mutate_cited_raster(tmp_path):
+    pytest.importorskip("google.genai")
+    from PIL import Image
+    from vhin.media_ingest import vision_image
+
+    small=tmp_path/"small.png"
+    Image.new("RGB",(160,160),"red").save(small)
+    assert vision_image(small).inline_data.data==small.read_bytes()
+    large=tmp_path/"large.png"
+    Image.effect_noise((2400,2400),100).convert("RGB").save(large)
+    original=large.read_bytes()
+    assert len(original)>1_000_000
+    part=vision_image(large)
+    assert part.inline_data.mime_type=="image/jpeg"
+    assert len(part.inline_data.data)<=1_000_000
+    assert large.read_bytes()==original
+    with Image.open(io.BytesIO(part.inline_data.data)) as image:
+        assert max(image.size)<=2000

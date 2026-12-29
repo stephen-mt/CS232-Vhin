@@ -229,7 +229,7 @@ uv run --locked --extra ingest --extra local-embedding --env-file .env \
 
 Use `--download-only --input-dir data/multimedia/input` to acquire and verify inputs separately, then omit `--download` for evaluation. For an offline text/table run use `--no-vision` and prefetch the local Docling/OCR and BGE weights before restricting network access.
 
-Run with `--lexical` only if intentionally measuring lexical-only retrieval. It is never an automatic dense fallback. If no vision summaries are produced, C, D and D + OntoRank are reported **not run**, not zero or simulated. If some visual regions were enriched, they are retained alongside unenriched regions; inspect vision coverage before interpreting the result. The production worker attempts at most 12 visual crops per document. Use a new work directory for every extraction run; `--reuse-extraction` permits reranking existing, hash-checked extraction outputs without another provider call. Model installation may be slow on CPU. The local inference path disables ONNX and Hugging Face telemetry; if network telemetry remains a concern, apply your own outbound egress controls during local recognition.
+Run with `--lexical` only if intentionally measuring lexical-only retrieval. It is never an automatic dense fallback. If no vision summaries are produced, C, D and D + OntoRank are reported **not run**, not zero or simulated. If some visual regions were enriched, they are retained alongside unenriched regions; inspect vision coverage before interpreting the result. The initial run used a 12-region cap per document. The revised worker defaults to all detected visual regions, batching same-page crops with the page raster and bounded retries/time budget. Figures missed by Docling may be recovered from actual PDF raster placements. Unenriched regions and their reasons remain explicit. Use a new work directory for every extraction run; `--reuse-extraction` permits reranking existing, hash-checked extraction outputs without another provider call. Model installation may be slow on CPU. The local inference path disables ONNX and Hugging Face telemetry; if network telemetry remains a concern, apply your own outbound egress controls during local recognition.
 
 Alternatively, use the isolated evaluation image (Docker, fish shell):
 
@@ -246,4 +246,23 @@ The optional target is not part of `docker compose up`. For a text/table-only ru
 
 Open Vhin as **AI administrator → Evaluation → Multimedia → Import run**, choose `data/multimedia/result.json`. The UI shows only measured values, extraction/region diagnostics and all per-question ranking failures. It leaves unmeasured conditions blank.
 
-**Status:** manifest and runner are implemented. The reference VM could install BGE and RapidOCR, but its security control interrupted Docling during initialization because of an unverified outbound telemetry connection. No complete multimedia extraction or ranking score was produced here. Do not use the protocol or the prior synthetic demo as evidence of an ablation gain. The frozen TAT-QA results still apply to external *parsed* retrieval only.
+**Initial measured reference:** user local Docker, 2026-12-28. All 75 pages were represented by 1,127 elements; 45 of 96 visual regions were enriched (48 attempted). Page Recall@5 was 57.84% for A/B, 60.54% for C/D/D + OntoRank. Chart recall increased from 37.50% to 62.50%, figure recall decreased from 35.71% to 21.43%. The result is archived in `evaluation/multimedia_baseline.json`; the original report is retained by the operator. It measures page evidence retrieval, not answer accuracy. TAT-QA remains a parsed-document robustness benchmark.
+
+### Revised extraction and ranking: paired comparison
+
+The revised worker uses explicit nearby caption links, actual embedded-image placements, and batch vision with original page context. It never changes a bounding box using gold labels or model predictions. Defaults: `VHIN_VISION_BATCH_SIZE=4`, `VHIN_VISION_MAX_REGIONS=0` (no fixed region count cap), `VHIN_VISION_TIME_BUDGET=480` seconds per document. Transient errors are retried with bounded backoff; exhausted 429 responses stop further requests and preserve partial output. Inference image compression does not alter saved evidence. A new run may have a different candidate count from the original extraction; do not attribute that combined difference to ranking alone.
+
+For physical document snippets, the search engine builds scoped lexical document/page representations, max-pools compatible element similarity to pages and documents, fuses the ranked page leaders with the element BM25/vector streams, then softly discounts repeated evidence from the same page. Document relevance is a bounded prior, never a hard document filter. Curated definitions and authority/graph-only result positions are preserved. Parsed TAT-QA entries without physical page geometry keep the original path. No query routing or benchmark-specific parameters were added.
+
+The evaluator now runs the revised ranker and the old element-only ranker on the **same** populated store, embeddings, scope, questions and representation for A–D and D + OntoRank. It measures both even if the new ranker performs worse. The published initial run remains distinct from the paired legacy score. Run once with the original cached extraction to isolate ranker effects (no new vision request):
+
+```fish
+docker run --rm --user (id -u):(id -g) --env-file .env \
+  -v "$PWD/data/multimedia:/work" vhin-multimedia-eval \
+  --input-dir /work/input --work-dir /work/run-01 \
+  --reuse-extraction --output /work/ranking-comparison.json
+```
+
+Then run a separate fresh extraction (`/work/run-02`, output `/work/result-v2.json`) to assess the revised complete pipeline. The same frozen manifest and questions are used; no change to the scoring. When sharing only cached extraction JSONs, `--reuse-extraction --metadata-only` permits ranking while explicitly marking pixel verification unavailable. Never use cached metadata as proof of successful extraction or crop integrity.
+
+The revised pipeline has unit/functional coverage and the UI supports both current and earlier report formats. Full vision extraction and retrieval must be measured on the operator's machine; no newer performance number is asserted until the independent runs complete.

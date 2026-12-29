@@ -6,6 +6,7 @@ the model can use the full page for surrounding labels, but cannot make up a box
 from __future__ import annotations
 
 from collections import defaultdict
+import io
 import json
 import math
 import os
@@ -79,6 +80,25 @@ class RegionDescription(BaseModel):
     page_context: str = Field(default="", description="Relevant nearby text or labels elsewhere on the supplied page, clearly separate from the crop.")
 
 
+def vision_image(path: Path):
+    """Bound provider payload only; do not modify the cited raster or crop."""
+    from PIL import Image
+    from google.genai import types
+    raw=path.read_bytes()
+    if len(raw)<=1_000_000:
+        return types.Part.from_bytes(data=raw,mime_type="image/png")
+    with Image.open(path) as image:
+        img=image.convert("RGB")
+        img.thumbnail((2000,2000))
+        for quality in (94,88,80):
+            buf=io.BytesIO();img.save(buf,format="JPEG",quality=quality)
+            if buf.tell()<=1_000_000:
+                return types.Part.from_bytes(data=buf.getvalue(),mime_type="image/jpeg")
+        img.thumbnail((1300,1300))
+        buf=io.BytesIO();img.save(buf,format="JPEG",quality=80)
+        return types.Part.from_bytes(data=buf.getvalue(),mime_type="image/jpeg")
+
+
 def vision_batch(page_path: Path, entries, evidence_root: Path):
     """One actual provider call for a bounded group of same-page crops."""
     from google.genai import types
@@ -92,12 +112,12 @@ def vision_batch(page_path: Path, entries, evidence_root: Path):
         "for tables preserve rows/columns and cell associations; for photos describe observable objects, counts, and relationships "
         "only when discernible. Do not guess unreadable values. Distinguish what appears inside the crop from nearby page context. "
         "Do not identify people by name from images. Keep each response concise and faithful.",
-        types.Part.from_bytes(data=page_path.read_bytes(), mime_type="image/png"),
+        vision_image(page_path),
     ]
     for entry in entries:
         contents.extend([
             f"region_id={entry['id']}; kind={entry['element_type']}; normalized box={entry['bbox']}",
-            types.Part.from_bytes(data=(evidence_root/entry["crop_image_path"]).read_bytes(), mime_type="image/png"),
+            vision_image(evidence_root/entry["crop_image_path"]),
         ])
     response = client().models.generate_content(
         model=os.environ["GEMINI_VISION_MODEL"], contents=contents,

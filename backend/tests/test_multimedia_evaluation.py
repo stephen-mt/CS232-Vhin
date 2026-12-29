@@ -52,3 +52,22 @@ def test_all_extractions_failed_remain_visible():
     assert all(v["status"] == "not_run" for v in result["status"].values())
     assert all(v is None for v in result["summary"].values())
     assert len(result["regions"]) == 6
+
+
+def test_paired_ranker_comparison_on_same_extraction(tmp_path, monkeypatch):
+    from multimedia import evaluate
+    import multimedia
+    monkeypatch.setattr(multimedia, "REGIONS", {"probes":[]})
+    d={"filename":"public.pdf","sha256":"abc"}
+    common={"page_width":200,"page_height":200,"page_image_path":"page.png","crop_image_path":None,
+            "bbox":[0.1,0.1,0.5,0.5],"element_type":"text","table_markdown":None,"table_html":None,"summary":None}
+    entries=[common|{"stable_id":f"item-{i}","page_num":page,"raw_text":body}
+             for i,(page,body) in enumerate([(1,"forest health"),(1,"forest carbon"),(2,"soil carbon")])]
+    docs=[(d,"doc-1",entries,{"vision_enriched":0,"vision_model":None})]
+    q={"question_id":"fake_fixture","document":"public.pdf","question":"forest carbon","pages":[1],"modalities":["text"]}
+    report=evaluate(docs,[q],dense=False)
+    assert report["ranking_version"]=="document_page_element_v1"
+    assert len(report["records"])==len(report["ranking_comparison"]["records"])==2
+    assert report["status"]["A"]["candidate_count"]==report["status"]["B"]["candidate_count"]==3
+    assert report["ranking_comparison"]["legacy_same_extraction"]["A"]["count"]==1
+    assert report["summary"]["C"] is None

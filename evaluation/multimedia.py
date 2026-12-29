@@ -105,36 +105,43 @@ def extract(directory, work):
     return read_extraction(work)
 
 
-def read_extraction(work):
+def read_extraction(work, *, verify_pixels=True):
     from PIL import Image, ImageChops
     from vhin.ingest_v2 import crop_bounds
     docs = []
     for i, d in enumerate(MANIFEST["documents"], 1):
         ident = f"doc-{i}"
-        r = json.loads((work / "extraction" / (ident + ".json")).read_text())
+        source = work / "extraction" / (ident + ".json")
+        r = json.loads(source.read_text())
         if r.get("source_sha256") != d["sha256"] or r["pages"] != d["pages"]:
             raise ValueError("Extraction provenance mismatch: " + ident)
         entries = []
         geometry = crops = crop_valid = 0
         for j, ev in enumerate(r["evidence"]):
             box = ev["bbox"]
-            page = work / "evidence" / ev["page_image_path"]
-            with Image.open(page) as im:
-                valid = (im.size == (ev["page_width"], ev["page_height"])
-                         and page.name == f"page_{ev['page_num']}.png"
-                         and 1 <= ev["page_num"] <= d["pages"]
-                         and 0 <= box[0] < box[2] <= 1 and 0 <= box[1] < box[3] <= 1)
-                geometry += int(valid)
-                if ev.get("crop_image_path"):
-                    crops += 1
-                    with Image.open(work / "evidence" / ev["crop_image_path"]) as crop:
-                        expected = im.crop(crop_bounds(box, *im.size))
-                        crop_valid += int(valid and crop.size == expected.size and ImageChops.difference(crop.convert("RGB"), expected.convert("RGB")).getbbox() is None)
+            expected_page = f"{ident}/pages/page_{ev['page_num']}.png"
+            expected_crop = f"{ident}/crops/{ev['id']}.png"
+            if ev["page_image_path"] != expected_page or (ev.get("crop_image_path") and ev["crop_image_path"] != expected_crop) or "/" in ev["id"] or "\\" in ev["id"]:
+                raise ValueError("Unexpected evidence asset path")
+            valid = (ev["page_width"] > 0 and ev["page_height"] > 0 and
+                     1 <= ev["page_num"] <= d["pages"] and len(box)==4 and
+                     0 <= box[0] < box[2] <= 1 and 0 <= box[1] < box[3] <= 1)
+            crops += int(bool(ev.get("crop_image_path")))
+            if verify_pixels:
+                page = work / "evidence" / expected_page
+                with Image.open(page) as im:
+                    valid = valid and im.size == (ev["page_width"], ev["page_height"])
+                    if ev.get("crop_image_path"):
+                        with Image.open(work / "evidence" / expected_crop) as crop:
+                            expected = im.crop(crop_bounds(box, *im.size))
+                            crop_valid += int(valid and crop.size == expected.size and ImageChops.difference(crop.convert("RGB"), expected.convert("RGB")).getbbox() is None)
+            geometry += int(valid)
             entries.append(ev | {"stable_id": f"{ident}-{j:05d}"})
         kinds = collections.Counter(e["element_type"] for e in entries)
         coverage = {"document": d["filename"], "pages": d["pages"], "evidence_items": len(entries),
                     "pages_with_evidence": len({e["page_num"] for e in entries}), "kinds": dict(kinds),
-                    "geometry_valid": geometry, "crops": crops, "crop_pixel_match": crop_valid,
+                    "geometry_valid": geometry, "crops": crops, "crop_pixel_match": crop_valid if verify_pixels else None,
+                    "provenance_verification": "pixels" if verify_pixels else "metadata_only", "extraction_sha256": sha(source),
                     "tables_with_structure": sum(bool(e.get("table_markdown")) for e in entries),
                     "vision_enriched": sum(bool(e.get("summary")) for e in entries),
                     "processing": r.get("processing"), "error": r.get("error"),
@@ -235,12 +242,19 @@ def aggregate(rows):
             "p50_ms": round(statistics.median(r["latency_ms"] for r in rows), 2)}
 
 
+def summarize(rows):
+    return aggregate(rows) | {
+        "by_modality": {m: aggregate([r for r in rows if m in r["modalities"]]) for m in LABELS.values()},
+        "multi_page": aggregate([r for r in rows if len(r["pages"]) > 1])}
+
+
 def evaluate(docs, questions, dense=True):
     model = embedding_model() if dense else None
     if dense and not model:
         raise RuntimeError("Dense mode requires a configured embedding provider; use --lexical explicitly otherwise")
     visual_count = sum(c["vision_enriched"] for _, _, _, c in docs)
     records, summaries, status = [], {}, {}
+    legacy_records, legacy_summary = [], {}
     has_evidence = any(entries for _, _, entries, _ in docs)
     query_vectors = {q["question_id"]: embed(q["question"], query=True) for q in questions} if model and has_evidence else {}
     cache = {}
@@ -248,10 +262,12 @@ def evaluate(docs, questions, dense=True):
         if not has_evidence:
             status[condition] = {"status": "not_run", "reason": "All document extractions failed"}
             summaries[condition] = None
+            legacy_summary[condition] = None
             continue
         if condition in {"C", "D", "D_ontorank"} and not visual_count:
             status[condition] = {"status": "not_run", "reason": "No real vision summaries available"}
             summaries[condition] = None
+            legacy_summary[condition] = None
             continue
         with tempfile.TemporaryDirectory(prefix="vhin-mm-index-") as tmp:
             store = ContextStore(Path(tmp) / "ontology.db")
@@ -260,33 +276,42 @@ def evaluate(docs, questions, dense=True):
                 raise RuntimeError("No extracted evidence in any document")
             if model:
                 index(store, model, cache)
-            rows = []
-            for q in questions:
-                start = time.perf_counter()
-                result = store.search(q["question"], SCOPE,
-                    "multimodal_ontorank" if condition == "D_ontorank" else "multimodal_hybrid",
-                    5, query_vectors.get(q["question_id"]), model)
-                elapsed = (time.perf_counter() - start) * 1000
-                if dense and result.get("vector_unavailable"):
-                    raise RuntimeError("Dense mode unexpectedly fell back")
-                ranked = [candidates[r["id"]] | {"id": r["id"]} for r in result["results"]]
-                rows.append(q | {"condition": condition, "ranked": ranked, "effective_mode": result["effective_mode"],
-                                 "latency_ms": round(elapsed, 2), **score_pages(ranked, q)})
+            rows, old_rows = [], []
+            for i, q in enumerate(questions):
+                # Interleave order to reduce systematic warm-cache timing bias.
+                for page_aware in (True, False) if i%2==0 else (False, True):
+                    start = time.perf_counter()
+                    result = store.search(q["question"], SCOPE,
+                        "multimodal_ontorank" if condition == "D_ontorank" else "multimodal_hybrid",
+                        5, query_vectors.get(q["question_id"]), model, page_aware=page_aware)
+                    elapsed = (time.perf_counter() - start) * 1000
+                    if dense and result.get("vector_unavailable"):
+                        raise RuntimeError("Dense mode unexpectedly fell back")
+                    ranked = [candidates[r["id"]] | {"id": r["id"]} for r in result["results"]]
+                    target = rows if page_aware else old_rows
+                    target.append(q | {"condition": condition, "ranked": ranked, "effective_mode": result["effective_mode"],
+                                      "page_context_applied": result.get("page_context_applied",False),
+                                      "latency_ms": round(elapsed, 2), **score_pages(ranked, q)})
             records.extend(rows)
-            summaries[condition] = aggregate(rows) | {
-                "by_modality": {m: aggregate([r for r in rows if m in r["modalities"]]) for m in LABELS.values()},
-                "multi_page": aggregate([r for r in rows if len(r["pages"]) > 1])}
+            legacy_records.extend(old_rows)
+            summaries[condition] = summarize(rows)
+            legacy_summary[condition] = summarize(old_rows)
             status[condition] = {"status": "measured", "candidate_count": len(candidates),
                                  "effective_modes": sorted({r["effective_mode"] for r in rows})}
-            print(condition, summaries[condition]["page_recall_at_5"], flush=True)
+            print(condition, "page-aware", summaries[condition]["page_recall_at_5"],
+                  "legacy same extraction", legacy_summary[condition]["page_recall_at_5"], flush=True)
     return {"schema_version": 1, "manifest": MANIFEST, "embedding_model": model,
+            "ranking_version": "document_page_element_v1",
+            "ranking_comparison": {"legacy_same_extraction": legacy_summary, "records": legacy_records},
             "vision_model": ", ".join(sorted({c["vision_model"] for _, _, _, c in docs if c["vision_enriched"] and c.get("vision_model")})) or None,
             "extraction": [c for _, _, _, c in docs], "regions": region_diagnostics(docs), "status": status, "summary": summaries, "records": records,
             "limitations": ["Upstream page labels, not region-level gold boxes or answer accuracy. Six hand-reviewed reference regions are a separate diagnostic. Crop checks verify geometric/pixel integrity.",
                             "Modality groups overlap. All questions retained, including failed-document and multi-page cases.",
                             "No artificial certified relations, authority, feedback or query mappings were generated. D_ontorank is a limited comparison on ungoverned PDF snippets.",
                             "Same full corpus and metadata-only picture candidates across conditions; production may omit empty unenriched pictures.",
-                            "Query-vector latency and ingestion are not included in measured search latency."]}
+                            "Query-vector latency and ingestion are not included in measured search latency.",
+                            "Paired legacy and page-aware runs share the same source extraction, embeddings, candidates and scoring. Prior released baselines also differ in extraction coverage.",
+                            "Metadata-only cache imports do not verify original crop pixels."]}
 
 
 def main():
@@ -298,6 +323,7 @@ def main():
     parser.add_argument("--download-only", action="store_true", help="Fetch and verify public inputs, then exit")
     parser.add_argument("--no-vision", action="store_true", help="Disable external vision calls for this run")
     parser.add_argument("--reuse-extraction", action="store_true")
+    parser.add_argument("--metadata-only", action="store_true", help="Rank cached extraction JSON without original raster assets; pixel verification is unavailable")
     parser.add_argument("--lexical", action="store_true")
     args = parser.parse_args()
     directory = args.input_dir.resolve()
@@ -312,7 +338,9 @@ def main():
     if args.no_vision:
         os.environ.pop("GEMINI_VISION_MODEL", None)
     work = args.work_dir.resolve()
-    docs = read_extraction(work) if args.reuse_extraction else extract(directory, work)
+    if args.metadata_only and not args.reuse_extraction:
+        parser.error("--metadata-only requires --reuse-extraction")
+    docs = read_extraction(work, verify_pixels=not args.metadata_only) if args.reuse_extraction else extract(directory, work)
     result = evaluate(docs, questions, dense=not args.lexical)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")

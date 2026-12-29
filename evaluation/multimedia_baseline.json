@@ -1,0 +1,306 @@
+{
+  "name": "Initial whole-PDF run (user local Docker, 2026-12-28)",
+  "ranking_version": "element_rrf",
+  "source_sha256": "e6a77e68cc62ea9f9dcf1c95f63a7cff177b5c6d6c290318d45d0cee01eb7305",
+  "source_commit": "d73f0dc0be7e0a2ff6a403d5fe65fcd96461f384",
+  "samples_sha256": "4ffadad60b18cd7ede864155f3e8a366fe4deec2189b3d0a25691b7df4b839e8",
+  "question_count": 37,
+  "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+  "vision_model": "gemini-3.5-flash-lite",
+  "candidate_count": 1127,
+  "vision_crops": 96,
+  "vision_enriched": 45,
+  "summary": {
+    "A": {
+      "count": 37,
+      "page_recall_at_5": 0.5784,
+      "all_pages_at_5": 0.5135,
+      "page_hit_at_1": 0.3784,
+      "page_mrr_at_5": 0.486,
+      "p50_ms": 36.65,
+      "by_modality": {
+        "text": {
+          "count": 10,
+          "page_recall_at_5": 0.75,
+          "all_pages_at_5": 0.7,
+          "page_hit_at_1": 0.4,
+          "page_mrr_at_5": 0.57,
+          "p50_ms": 36.53
+        },
+        "layout": {
+          "count": 8,
+          "page_recall_at_5": 0.4875,
+          "all_pages_at_5": 0.375,
+          "page_hit_at_1": 0.375,
+          "page_mrr_at_5": 0.4792,
+          "p50_ms": 36.99
+        },
+        "table": {
+          "count": 9,
+          "page_recall_at_5": 0.8889,
+          "all_pages_at_5": 0.7778,
+          "page_hit_at_1": 0.6667,
+          "page_mrr_at_5": 0.8333,
+          "p50_ms": 36.36
+        },
+        "chart": {
+          "count": 8,
+          "page_recall_at_5": 0.375,
+          "all_pages_at_5": 0.375,
+          "page_hit_at_1": 0.375,
+          "page_mrr_at_5": 0.375,
+          "p50_ms": 38.81
+        },
+        "figure": {
+          "count": 7,
+          "page_recall_at_5": 0.3571,
+          "all_pages_at_5": 0.2857,
+          "page_hit_at_1": 0.1429,
+          "page_mrr_at_5": 0.2071,
+          "p50_ms": 38.23
+        }
+      },
+      "multi_page": {
+        "count": 11,
+        "page_recall_at_5": 0.4909,
+        "all_pages_at_5": 0.2727,
+        "page_hit_at_1": 0.6364,
+        "page_mrr_at_5": 0.6818,
+        "p50_ms": 36.65
+      }
+    },
+    "B": {
+      "count": 37,
+      "page_recall_at_5": 0.5784,
+      "all_pages_at_5": 0.5135,
+      "page_hit_at_1": 0.4054,
+      "page_mrr_at_5": 0.495,
+      "p50_ms": 42.75,
+      "by_modality": {
+        "text": {
+          "count": 10,
+          "page_recall_at_5": 0.75,
+          "all_pages_at_5": 0.7,
+          "page_hit_at_1": 0.4,
+          "page_mrr_at_5": 0.5533,
+          "p50_ms": 43.53
+        },
+        "layout": {
+          "count": 8,
+          "page_recall_at_5": 0.4875,
+          "all_pages_at_5": 0.375,
+          "page_hit_at_1": 0.375,
+          "page_mrr_at_5": 0.4792,
+          "p50_ms": 44.63
+        },
+        "table": {
+          "count": 9,
+          "page_recall_at_5": 0.8889,
+          "all_pages_at_5": 0.7778,
+          "page_hit_at_1": 0.7778,
+          "page_mrr_at_5": 0.8704,
+          "p50_ms": 39.37
+        },
+        "chart": {
+          "count": 8,
+          "page_recall_at_5": 0.375,
+          "all_pages_at_5": 0.375,
+          "page_hit_at_1": 0.375,
+          "page_mrr_at_5": 0.375,
+          "p50_ms": 44.25
+        },
+        "figure": {
+          "count": 7,
+          "page_recall_at_5": 0.3571,
+          "all_pages_at_5": 0.2857,
+          "page_hit_at_1": 0.1429,
+          "page_mrr_at_5": 0.2071,
+          "p50_ms": 43.4
+        }
+      },
+      "multi_page": {
+        "count": 11,
+        "page_recall_at_5": 0.4909,
+        "all_pages_at_5": 0.2727,
+        "page_hit_at_1": 0.6364,
+        "page_mrr_at_5": 0.6818,
+        "p50_ms": 40.9
+      }
+    },
+    "C": {
+      "count": 37,
+      "page_recall_at_5": 0.6054,
+      "all_pages_at_5": 0.5405,
+      "page_hit_at_1": 0.4324,
+      "page_mrr_at_5": 0.5207,
+      "p50_ms": 36.74,
+      "by_modality": {
+        "text": {
+          "count": 10,
+          "page_recall_at_5": 0.75,
+          "all_pages_at_5": 0.7,
+          "page_hit_at_1": 0.4,
+          "page_mrr_at_5": 0.57,
+          "p50_ms": 36.66
+        },
+        "layout": {
+          "count": 8,
+          "page_recall_at_5": 0.4875,
+          "all_pages_at_5": 0.375,
+          "page_hit_at_1": 0.375,
+          "page_mrr_at_5": 0.4792,
+          "p50_ms": 37.72
+        },
+        "table": {
+          "count": 9,
+          "page_recall_at_5": 0.8889,
+          "all_pages_at_5": 0.7778,
+          "page_hit_at_1": 0.7778,
+          "page_mrr_at_5": 0.8704,
+          "p50_ms": 36.47
+        },
+        "chart": {
+          "count": 8,
+          "page_recall_at_5": 0.625,
+          "all_pages_at_5": 0.625,
+          "page_hit_at_1": 0.5,
+          "page_mrr_at_5": 0.525,
+          "p50_ms": 38.59
+        },
+        "figure": {
+          "count": 7,
+          "page_recall_at_5": 0.2143,
+          "all_pages_at_5": 0.1429,
+          "page_hit_at_1": 0.1429,
+          "page_mrr_at_5": 0.1714,
+          "p50_ms": 37.82
+        }
+      },
+      "multi_page": {
+        "count": 11,
+        "page_recall_at_5": 0.4909,
+        "all_pages_at_5": 0.2727,
+        "page_hit_at_1": 0.6364,
+        "page_mrr_at_5": 0.6818,
+        "p50_ms": 36.48
+      }
+    },
+    "D": {
+      "count": 37,
+      "page_recall_at_5": 0.6054,
+      "all_pages_at_5": 0.5405,
+      "page_hit_at_1": 0.4324,
+      "page_mrr_at_5": 0.5207,
+      "p50_ms": 38.22,
+      "by_modality": {
+        "text": {
+          "count": 10,
+          "page_recall_at_5": 0.75,
+          "all_pages_at_5": 0.7,
+          "page_hit_at_1": 0.4,
+          "page_mrr_at_5": 0.57,
+          "p50_ms": 38.56
+        },
+        "layout": {
+          "count": 8,
+          "page_recall_at_5": 0.4875,
+          "all_pages_at_5": 0.375,
+          "page_hit_at_1": 0.375,
+          "page_mrr_at_5": 0.4792,
+          "p50_ms": 37.81
+        },
+        "table": {
+          "count": 9,
+          "page_recall_at_5": 0.8889,
+          "all_pages_at_5": 0.7778,
+          "page_hit_at_1": 0.7778,
+          "page_mrr_at_5": 0.8704,
+          "p50_ms": 38.33
+        },
+        "chart": {
+          "count": 8,
+          "page_recall_at_5": 0.625,
+          "all_pages_at_5": 0.625,
+          "page_hit_at_1": 0.5,
+          "page_mrr_at_5": 0.525,
+          "p50_ms": 38.23
+        },
+        "figure": {
+          "count": 7,
+          "page_recall_at_5": 0.2143,
+          "all_pages_at_5": 0.1429,
+          "page_hit_at_1": 0.1429,
+          "page_mrr_at_5": 0.1714,
+          "p50_ms": 38.02
+        }
+      },
+      "multi_page": {
+        "count": 11,
+        "page_recall_at_5": 0.4909,
+        "all_pages_at_5": 0.2727,
+        "page_hit_at_1": 0.6364,
+        "page_mrr_at_5": 0.6818,
+        "p50_ms": 38.3
+      }
+    },
+    "D_ontorank": {
+      "count": 37,
+      "page_recall_at_5": 0.6054,
+      "all_pages_at_5": 0.5405,
+      "page_hit_at_1": 0.4324,
+      "page_mrr_at_5": 0.5207,
+      "p50_ms": 43.88,
+      "by_modality": {
+        "text": {
+          "count": 10,
+          "page_recall_at_5": 0.75,
+          "all_pages_at_5": 0.7,
+          "page_hit_at_1": 0.4,
+          "page_mrr_at_5": 0.57,
+          "p50_ms": 44.89
+        },
+        "layout": {
+          "count": 8,
+          "page_recall_at_5": 0.4875,
+          "all_pages_at_5": 0.375,
+          "page_hit_at_1": 0.375,
+          "page_mrr_at_5": 0.4792,
+          "p50_ms": 44.2
+        },
+        "table": {
+          "count": 9,
+          "page_recall_at_5": 0.8889,
+          "all_pages_at_5": 0.7778,
+          "page_hit_at_1": 0.7778,
+          "page_mrr_at_5": 0.8704,
+          "p50_ms": 42.77
+        },
+        "chart": {
+          "count": 8,
+          "page_recall_at_5": 0.625,
+          "all_pages_at_5": 0.625,
+          "page_hit_at_1": 0.5,
+          "page_mrr_at_5": 0.525,
+          "p50_ms": 46.25
+        },
+        "figure": {
+          "count": 7,
+          "page_recall_at_5": 0.2143,
+          "all_pages_at_5": 0.1429,
+          "page_hit_at_1": 0.1429,
+          "page_mrr_at_5": 0.1714,
+          "p50_ms": 43.74
+        }
+      },
+      "multi_page": {
+        "count": 11,
+        "page_recall_at_5": 0.4909,
+        "all_pages_at_5": 0.2727,
+        "page_hit_at_1": 0.6364,
+        "page_mrr_at_5": 0.6818,
+        "p50_ms": 45.51
+      }
+    }
+  },
+  "limitations": "Archived aggregate only. Initial extraction used the old 12-region cap. Comparisons with a new extraction measure the combined pipeline change; use the paired same-extraction comparison to isolate ranking."
+}
