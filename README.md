@@ -1,6 +1,6 @@
 # Vhin
 
-Multimodal document processing, evidence retrieval, and data analysis.
+Multimodal document processing, document classification, evidence retrieval and data analysis.
 
 ![Architecture](assets/architecture.svg)
 

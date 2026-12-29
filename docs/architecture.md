@@ -9,10 +9,10 @@ Vhin processes documents into inspectable evidence and queryable data. The works
 | Service | Responsibility |
 |---|---|
 | API | FastAPI, React workspace, retrieval, ontology, agent and publication |
-| Ingestion worker | PDF/image processing, OCR, visual enrichment, schema extraction and Markdown export |
+| Ingestion worker | PDF/image processing, OCR, visual enrichment, classification, schema extraction and Markdown export |
 | DuckDB worker | Read-only queries against the base snapshot and published tables |
 
-SQLite stores document metadata, evidence, lexical/vector indexes, extraction runs and sessions. Original files, page images, crops, exports and published databases live in persistent volumes. The SQL worker has read-only access to published datasets and no public port.
+SQLite stores document metadata, evidence, lexical/vector indexes, classification/extraction runs and sessions. Original files, page images, crops, exports and published databases live in persistent volumes. The SQL worker has read-only access to published datasets and no public port.
 
 ## Document processing
 
@@ -35,6 +35,14 @@ Text retrieval supports SQLite FTS/BM25, dense cosine similarity, and reciprocal
 
 These exact-scoring methods target small workloads and reproducible comparisons. Ontology metadata is not used to rerank document results.
 
+## Document intelligence
+
+Classify ready documents using a user-defined taxonomy. Gemini predicts one class or abstains, with an exact source quote. Completed results become searchable document metadata in Ontology, scoped to the same processed source. A failed prediction does not erase an earlier annotation; explicit abstention does. No label changes retrieval scores.
+
+Choose a classified group, define a typed extraction schema, and publish accepted records. Previous runs supply reusable taxonomies and schemas. Identical source versions and matching model/configuration can reuse prior results; rejected extraction records are evaluated again. Both workflows checkpoint per document.
+
+Long documents are packed into bounded reading-order evidence batches without splitting evidence regions. Results are merged only when fields agree; conflicting values are rejected, and conflicting type predictions abstain. An oversized region or more than eight batches produces an explicit limit error. This is not arbitrary-length reasoning.
+
 ## Structured extraction
 
 Choose ready documents and define a schema. Gemini proposes one record per source, with a literal, quote and evidence ID for each field. The system validates evidence membership, quoted values, types and required fields; unsupported or ambiguous data is rejected. This does not establish semantic correctness. Visual transcriptions require explicit opt-in.
@@ -43,7 +51,7 @@ Accepted rows publish to an immutable DuckDB table and a companion field-evidenc
 
 ## Ontology and Data Agent
 
-Ontology connects real datasets, columns, grain, keys, business metrics, documents and user-authored knowledge. Definitions are bound to an applicable snapshot or evidence source. There is no automatic knowledge learning or graph ranking.
+Ontology connects real datasets, columns, grain, keys, business metrics, documents and user-authored knowledge and source-linked document types. Definitions are bound to an applicable snapshot or evidence source. There is no automatic knowledge learning or graph ranking.
 
 The Gemini agent chooses tools for document search, visual inspection, ontology lookup, metric execution and guarded SQL. When enabled, it can inspect staged sources and queue processing. Tool calls, SQL, results and model timings stream to the workspace; final answers retain source citations. Private model reasoning is not displayed.
 

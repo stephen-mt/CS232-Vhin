@@ -119,3 +119,30 @@ def test_classification_checkpoint_abstention_and_invalid_prediction(setup):
     with pytest.raises(ValueError):
         classification.ClassificationRequest(name="test", document_ids=["a"], labels=[
             {"name":"failed","description":"A"},{"name":"invoice","description":"B"}])
+
+
+def test_batched_context_no_silent_truncation_and_conflicts(monkeypatch):
+    monkeypatch.setattr(extraction,"MAX_CONTEXT",190)
+    entries = [{"id":f"e{i}","page_num":i,"bbox":[0,0,1,1],"raw_text":f"Amount: {i}."+" Heading"*6}
+               for i in (1,2)]
+    batches=extraction.context_batches(entries,False)
+    assert len(batches)==2
+    assert all(len(ctx)<=190 for _,ctx in batches)
+    assert [json.loads(ctx)[0]["evidence_id"] for _,ctx in batches]==["e1","e2"]
+    fields=[extraction.ExtractionField(name="amount",type="integer",description="Total")]
+    checked=[]
+    for i,(members,ctx) in enumerate(batches,1):
+        e=json.loads(ctx)[0]
+        cells,_=extraction.validate_candidates(fields,members,[{"name":"amount","value":str(i),
+            "quote":f"Amount: {i}.","evidence_id":e["evidence_id"],"representation":"raw_text"}])
+        checked.append(cells)
+    merged,accepted=extraction.merge_fields(fields,checked)
+    assert not accepted and "Conflicting values" in merged[0]["reason"]
+    missing,_=extraction.validate_candidates(fields,entries,[])
+    merged,accepted=extraction.merge_fields(fields,[missing,checked[1]])
+    assert accepted and merged[0]["value"]=="2"
+    monkeypatch.setattr(extraction,"MAX_CONTEXT_BATCHES",1)
+    with pytest.raises(ValueError,match="more than"):
+        extraction.context_batches(entries,False)
+    with pytest.raises(ValueError,match="region exceeds"):
+        extraction.context_batches([entries[0]|{"raw_text":"x"*250}],False)

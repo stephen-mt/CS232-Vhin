@@ -41,7 +41,7 @@ Append `--dense` with a configured embedding model. For a live answer pilot, pre
 - Report retrieval quality (Recall@5, MRR, nDCG or page coverage), latency, indexing cost and storage separately.
 - Report model/checkpoint failures or partial enrichment explicitly; no silent fallback. Historical results are not new measurements of the current version.
 - Keep ontology, agent answers and Markdown exports outside retrieval scores.
-- Schema extraction tests verify typed rows, rejected values and field citations using actual PDFs/SQL and fixture model responses. A labeled live evaluation is needed for field accuracy, chart accuracy and rejection rates.
+- Classification and extraction tests use actual PDF parsing, fixture model responses and DuckDB to verify source quotes, abstention, field types, conflicting batches, scoped metadata, incremental reuse and publication. Live classification accuracy, field accuracy, chart accuracy and rejection rates require separately labeled model evaluation. No retrieval benchmark is changed by these workflows.
 
 ## Tests
 

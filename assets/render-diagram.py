@@ -15,7 +15,7 @@ WHITE = "#FFFFFF"
 parts = [
     '<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="400" viewBox="0 0 1120 400" role="img" aria-labelledby="title description">',
     '<title id="title">Vhin architecture</title>',
-    '<desc id="description">PDF and image sources enter document processing. SQLite evidence feeds retrieval and explicit schema extraction. Accepted records publish to DuckDB alongside the base dataset. A workspace exposes documents, search, ontology, Data Agent, and evaluation.</desc>',
+    '<desc id="description">PDF and image sources enter document processing. SQLite evidence feeds retrieval, classification and typed extraction. Accepted records publish to DuckDB alongside the base dataset. A workspace exposes documents, search, ontology, Data Agent, and evaluation.</desc>',
     '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#57747A"/></marker></defs>',
     '<rect width="1120" height="400" rx="8" fill="#fff"/>',
     '<g font-family="Arial, Helvetica, sans-serif">',
@@ -87,7 +87,7 @@ capability(408, 116, 200, 108, "Evidence store", ["Text · Tables · Images"], (
 capability(632, 116, 200, 108, "Retrieval", ["BM25 · Dense · RRF", "Native visual · MaxSim"])
 
 # A separate explicit path from evidence into queryable tables.
-capability(408, 250, 200, 108, "Schema extraction", ["Typed fields · Evidence"], ("googlegemini",))
+capability(408, 250, 200, 108, "Document intelligence", ["Classify · Extract fields"], ("googlegemini",))
 capability(632, 250, 200, 108, "SQL warehouse", ["Base + extracted tables"], ("duckdb",))
 
 # The workspace consumes both retrieval and SQL. Ontology is a context catalog,

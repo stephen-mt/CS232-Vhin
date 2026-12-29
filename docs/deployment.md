@@ -18,7 +18,7 @@ Configure only the features you use in `.env`.
 
 | Feature | Variables |
 |---|---|
-| Data Agent / schema extraction | `GEMINI_API_KEY`, `GEMINI_MODEL` |
+| Data Agent / classification / schema extraction | `GEMINI_API_KEY`, `GEMINI_MODEL` |
 | Vision enrichment | `GEMINI_API_KEY`, `GEMINI_VISION_MODEL` |
 | Local dense retrieval | `EMBEDDING_PROVIDER=local_cpu`, `LOCAL_EMBEDDING_MODEL=BAAI/bge-small-en-v1.5` |
 | Gemini dense retrieval | `EMBEDDING_PROVIDER=gemini`, `GEMINI_EMBEDDING_MODEL` |
@@ -68,15 +68,17 @@ docker compose cp api:/data/volume/processed ./data/exports
 2. Inspect returned source pages and crops.
 3. Open Data Agent, select the desired retrieval scope, and ask a question. The activity timeline shows tools and SQL. Use Ontology to inspect schemas and add linked context.
 
-## Document-to-table demo
+## Document intelligence demo
 
-Generate three synthetic invoices in the inbox:
+Generate a mixed business inbox (synthetic invoices, scanned contract, claim and cover sheet):
 
 ```sh
-docker compose exec -T api python - /data/volume/inbox < scripts/generate_invoice_demo.py
+docker compose exec -T api python - /data/volume/inbox --mixed < scripts/generate_invoice_demo.py
 ```
 
-Process with PDF text layer. In **Documents → Extract data**, select the three ready documents and define dataset `invoices`:
+1. In **Documents → Volume inbox**, process digital PDFs with PDF text layer and the scanned agreement with Docling OCR. You can also ask the agent to inspect the inbox and choose methods.
+2. In **Classify**, create taxonomy `business_documents` with types `invoice` (payment request), `contract` (signed business agreement), and `claim` (insurance reimbursement claim). Select the six ready documents, then run. Inspect the model's labels and supporting quotes; the cover sheet should be unknown. These are expected outcomes, not measured model results.
+3. Select **Extract data** next to the invoice group and define dataset `invoices`:
 
 | Field | Type | Description |
 |---|---|---|
@@ -84,9 +86,10 @@ Process with PDF text layer. In **Documents → Extract data**, select the three
 | total | Decimal | Invoice total, without currency |
 | due_date | Date | Payment due date |
 
-Run extraction; inspect values and their source quotes. The third invoice deliberately lacks a total. Publish accepted records; find the tables in Ontology and ask Data Agent to sum their amounts with citations.
+4. Run extraction; inspect values, rejected records and their source quotes. The third invoice deliberately lacks a total. Publish accepted records, locate the tables in Ontology, then ask Data Agent to sum amounts and cite their source.
+5. Repeat for contract (`agreement_id`, `renewal_date`, `annual_fee`) or claim (`claim_id`, `policy_id`, `requested_reimbursement`). To classify another batch, reuse a selected taxonomy; reuse a selected extraction schema for additional documents. Exact version/model/configuration matches can skip repeat calls when enabled.
 
-Extraction supports one record per document, up to 20 documents and 20 fields per run. Dates must be ISO or unambiguous written English; decimal numbers use a decimal point and optional comma thousands separator. Oversized evidence context (100,000 serialized source characters) is rejected. Published datasets are limited to 32 per workspace. Visual transcriptions must be explicitly enabled and verified against pixels.
+The worker handles up to 20 documents per run, 20 labels/fields, and eight 100,000-character evidence batches per document. Evidence regions are not split. Extraction publishes one record per document; line-item extraction is not supported. Visual transcriptions require explicit opt-in and pixel verification. Published datasets are immutable and limited to 32 per workspace. Dates and amounts use unambiguous formats; conflicting field values are rejected.
 
 ## Custom structured data
 
