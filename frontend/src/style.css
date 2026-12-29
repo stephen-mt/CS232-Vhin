@@ -140,3 +140,27 @@ summary{cursor:pointer;font-weight:600}.sql,.json,.mono,pre{font-family:'DM Mono
 .rotate{transform:rotate(90deg)}
 @keyframes activity-spin{to{transform:rotate(360deg)}}
 @media(max-width:700px){.activity-summary{gap:5px;padding:8px}.activity-summary>small{max-width:106px}.activity-body{padding:4px 8px 7px}}
+
+/* Schema extraction uses the same document workspace controls. */
+.extraction-workspace{display:grid;gap:16px;max-width:1200px}
+.extraction-body{display:grid;gap:16px;padding:16px}
+.extraction-body>p{margin:0}
+.extraction-body h3{margin:0 0 8px}
+.extraction-body h3 small{font-weight:400;margin-left:8px}
+.extraction-docs{display:grid;gap:0;border:1px solid var(--border);border-radius:6px;max-height:220px;overflow:auto;margin-bottom:6px}
+.extraction-check{display:flex;flex-direction:row;align-items:center;gap:8px;font-weight:400}
+.extraction-docs .extraction-check{padding:9px 12px;border-bottom:1px solid var(--border)}
+.extraction-docs .extraction-check:last-child{border-bottom:0}
+.extraction-check small{display:block;font-weight:400;color:var(--muted)}
+.extraction-fields{display:grid;gap:10px;margin-bottom:10px}
+.extraction-field{display:grid;grid-template-columns:minmax(115px,1fr) minmax(100px,.7fr) minmax(180px,2fr) auto auto;gap:10px;align-items:end;padding:12px;border:1px solid var(--border);border-radius:6px}
+.extraction-field .extraction-check,.extraction-field .iconbtn{align-self:end;min-height:34px}
+.extraction-record{border:1px solid var(--border);border-radius:6px;padding:12px;min-width:0}
+.extraction-record summary{cursor:pointer;overflow-wrap:anywhere}
+.extraction-record summary .badge{margin-left:8px}
+.extraction-record td small{white-space:normal;overflow-wrap:anywhere;max-width:320px}
+.extraction-published{display:grid;gap:8px;background:#f6f8fa;border:1px solid var(--border);border-radius:6px;padding:14px;min-width:0}
+.extraction-published h3{display:flex;gap:6px;align-items:center}
+.extraction-published small{overflow-wrap:anywhere}
+.extraction-published button{justify-self:start}
+@media(max-width:850px){.extraction-field{grid-template-columns:1fr 1fr auto}.extraction-field .field-description{grid-column:1/-1;grid-row:2}.extraction-field .extraction-check{grid-column:1/3}}

@@ -47,7 +47,7 @@ export function AssetDetail({asset,choose,inspect,full=false}:{asset:Row;choose?
    {full?<><Tabs tabs={tabs} value={tab} onChange={setTab} label="Asset details"/>{tab==='overview'?overview:tab==='columns'?<Columns key={asset.id} asset={asset}/>:<Relations asset={asset} choose={choose}/>}</>:<>{overview}{asset.columns&&<details><summary>Columns ({asset.columns.length})</summary><Columns asset={asset}/></details>}{!!asset.relationships?.length&&<details><summary>Relationships ({asset.relationships.length})</summary><Relations asset={asset} choose={choose}/></details>}</>}
  </div>
 }
-export function Ontology({docs,inspect}:{docs:Row[];inspect:(id:string)=>void}){
+export function Ontology({docs,inspect,snapshotId}:{docs:Row[];inspect:(id:string)=>void;snapshotId?:string}){
  const [kind,setKind]=useState(''),[query,setQuery]=useState(''),[offset,setOffset]=useState(0),[report,setReport]=useState<Row|null>(null),[asset,setAsset]=useState<Row|null>(null)
  const [loading,setLoading]=useState(true),[detailLoading,setDetailLoading]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0)
  const [editor,setEditor]=useState<{entry?:Row;initialAsset?:Row|null}|null>(null),[records,setRecords]=useState<Row[]>([]),[confirmDelete,setConfirmDelete]=useState<Row|null>(null),[deleting,setDeleting]=useState(false)
@@ -65,8 +65,8 @@ export function Ontology({docs,inspect}:{docs:Row[];inspect:(id:string)=>void}){
      api('/ontology?'+params).then(d=>{if(active){setReport(d);setError('');if(!selected.current&&d.results.length)void choose(d.results[0].id)}}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)})
    },180)
    return()=>{active=false;clearTimeout(timer)}
- },[query,kind,offset,readyIds,revision])
- useEffect(()=>{let active=true;api('/ontology/knowledge').then(rows=>{if(active)setRecords(rows)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[readyIds,revision])
+ },[query,kind,offset,readyIds,revision,snapshotId])
+ useEffect(()=>{let active=true;api('/ontology/knowledge').then(rows=>{if(active)setRecords(rows)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[readyIds,revision,snapshotId])
  async function remove(entry:Row){
    setDeleting(true);setError('')
    try{await api('/ontology/knowledge/'+entry.id+'?revision='+entry.revision,undefined,'DELETE');setConfirmDelete(null);if(asset?.id==='knowledge:'+entry.id){selected.current='';setAsset(null)}setRevision(v=>v+1)}

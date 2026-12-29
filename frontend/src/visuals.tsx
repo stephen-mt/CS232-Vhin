@@ -18,6 +18,7 @@ export function Evidence({id}:{id:string}){
  {e.table_markdown&&<section><h3>Table structure</h3><div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{e.table_markdown}</ReactMarkdown></div></section>}
  {e.table_html&&<details><summary>HTML representation</summary><pre className="json">{e.table_html}</pre></details>}
  {e.summary&&<section><h3>Visual description</h3><p className="pre">{e.summary}</p></section>}
+ {e.chart_data&&<section><h3>Chart data</h3><p className="muted">Model transcription · check against the original image</p>{e.chart_data.title&&<strong>{e.chart_data.title}</strong>}<p className="muted">{[e.chart_data.kind,e.chart_data.x_label,e.chart_data.y_label,e.chart_data.unit].filter(Boolean).join(' · ')}</p><div className="table-wrap"><table><thead><tr><th>Series</th><th>Category</th><th>Value</th></tr></thead><tbody>{e.chart_data.series.flatMap((s:Row,i:number)=>s.points.map((p:Row,j:number)=><tr key={i+':'+j}><td>{s.name}</td><td>{p.category}</td><td>{p.value??'Unreadable'}</td></tr>))}</tbody></table></div></section>}
  {e.raw_text&&<details open={!e.table_markdown&&!e.summary}><summary>Extracted text</summary><p className="pre">{e.raw_text}</p></details>}
  <details><summary>Provenance</summary><p className="mono break">{e.id}</p>{box&&<p>Normalized bounds: {box.map((n:number)=>n.toFixed(3)).join(', ')}</p>}</details></div>
 }

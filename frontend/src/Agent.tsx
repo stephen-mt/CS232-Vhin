@@ -63,7 +63,7 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
  const [allowIngest,setAllowIngest]=useState(false),[allowVisionIngest,setAllowVisionIngest]=useState(false),lastProcessingRequest=useRef(0)
  const [document,setDocument]=useState(''),[strategy,setStrategy]=useState('structure'),[ranker,setRanker]=useState('bm25'),[pageAware,setPageAware]=useState(false)
  const [question,setQuestion]=useState(''),[live,setLive]=useState<Row|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('chat')
- const [sql,setSql]=useState(''),[manifest,setManifest]=useState<Row|null>(null),[metrics,setMetrics]=useState<Row[]>([]),[metric,setMetric]=useState(''),[dimension,setDimension]=useState('')
+ const [sql,setSql]=useState(''),[catalogManifest,setManifest]=useState<Row|null>(null),[metrics,setMetrics]=useState<Row[]>([]),[metric,setMetric]=useState(''),[dimension,setDimension]=useState('')
  const [results,setResults]=useState<Row[]>([]),[resultId,setResultId]=useState(''),[manualResult,setManualResult]=useState<Row|null>(null)
  const chatRef=useRef<HTMLDivElement>(null),composer=useRef<HTMLTextAreaElement>(null),request=useRef(0),running=useRef(false),controller=useRef<AbortController|null>(null),follow=useRef(true)
  const readyDocs=docs.filter(d=>d.status==='ready')
@@ -74,7 +74,7 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
    if(health.services?.warehouse){Promise.all([api('/manifest'),api('/metrics')]).then(([m,ms])=>{if(active){setManifest(m);setMetrics(ms)}}).catch(()=>{if(active){setManifest(null);setMetrics([])}})}
    else{setManifest(null);setMetrics([])}
    return()=>{active=false}
- },[health.services?.warehouse])
+ },[health.services?.warehouse,health.snapshot_id])
  useEffect(()=>{if(!session?.id||!serverRunning||busy)return;const id=session.id,seq=request.current;let active=true,polling=false;const timer=setInterval(async()=>{if(polling)return;polling=true;try{const s=await api('/sessions/'+id);if(!active||seq!==request.current)return;if(!s.turns?.some((t:Row)=>t.status==='running')){const [ss,rs]=await Promise.all([api('/sessions'),api('/sessions/'+id+'/results')]);if(!active||seq!==request.current)return;setSessions(ss);setResults(rs)}setSession(s)}catch{}finally{polling=false}},2500);return()=>{active=false;clearInterval(timer)}},[session?.id,serverRunning,busy])
  useEffect(()=>{if(follow.current&&chatRef.current)chatRef.current.scrollTop=chatRef.current.scrollHeight},[session?.turns?.length,live,tab])
  useEffect(()=>{
@@ -85,6 +85,7 @@ export function Agent({docs,inspect,health,navigate,processingRequest}:{docs:Row
    setQuestion('Inspect pending files in the volume inbox, choose appropriate extraction methods and queue processing. Explain each choice; use local methods unless I explicitly authorize Gemini visual enrichment.')
  },[processingRequest,busy,serverRunning])
  const cfg=session?.settings||{...selection(strategy,ranker,pageAware,document),allow_ingest:allowIngest&&!document,allow_vision_ingest:allowIngest&&!document&&allowVisionIngest}
+ const manifest=catalogManifest&&{...catalogManifest,tables:Object.fromEntries(Object.entries(catalogManifest.tables||{}).filter(([,meta]:any)=>!cfg.document_ids||!(meta.source_document_ids||[]).some((id:string)=>!cfg.document_ids.includes(id))))}
  const metricDefinition=metrics.find(m=>m.id===metric)
  const unavailable=cfg.ranker==='maxsim'?!health.native_visual?.enabled:cfg.ranker!=='bm25'&&!health.providers?.embedding
  async function getSession(){if(session)return session.id;const s=await api('/sessions',{...selection(strategy,ranker,pageAware,document),allow_ingest:allowIngest&&!document,allow_vision_ingest:allowIngest&&!document&&allowVisionIngest});setSession({...s,turns:[]});return s.id}

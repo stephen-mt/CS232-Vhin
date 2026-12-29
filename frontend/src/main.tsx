@@ -44,7 +44,7 @@ function App(){
  const title=routes.find(r=>r.id===page)?.label
  const pages:Record<string,ReactNode>={
    documents:<Documents docs={docs} refresh={refresh} inspect={setEvidence} health={health} navigate={navigate} askAgent={()=>{setProcessingRequest(v=>v+1);navigate("agent")}}/>,
-   ontology:<Ontology docs={docs} inspect={setEvidence}/>,
+   ontology:<Ontology docs={docs} inspect={setEvidence} snapshotId={health.snapshot_id}/>,
    search:<Retrieval docs={docs} inspect={setEvidence} health={health} navigate={navigate}/>,
    agent:<Agent docs={docs} inspect={setEvidence} health={health} navigate={navigate} processingRequest={processingRequest}/>,
    evaluation:<Evaluation/>
