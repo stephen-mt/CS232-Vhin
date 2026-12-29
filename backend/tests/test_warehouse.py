@@ -20,3 +20,11 @@ def test_metric(snapshot):
     sql,params=compile_metric(definitions()["net_revenue"],MetricQuery(metric_id="net_revenue",dimensions=["region"],start="2025-01-01",end="2026-01-01"),["sales"])
     assert execute(snapshot,sql,["sales"],params)["rows"]==[["South",2453500]]
     with pytest.raises(ValueError): compile_metric(definitions()["net_revenue"],MetricQuery(metric_id="net_revenue",dimensions=["status"]),["sales"])
+
+
+
+def test_large_integers_survive_javascript_json_roundtrip():
+    from vhin.warehouse import scalar
+    assert scalar(2**53-1)==2**53-1
+    assert scalar(2**53+1)==str(2**53+1)
+    assert scalar(-(2**53+1))==str(-(2**53+1))

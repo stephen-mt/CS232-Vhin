@@ -402,7 +402,14 @@ class CatalogSearch(BaseModel):
 class DocumentSearch(BaseModel):
     query:str=Field(min_length=1,max_length=2000)
     document_id:str|None=None
+    document_ids:list[str]|None=Field(default=None,max_length=500)
     top_k:int=Field(default=5,ge=1,le=20)
+
+    @model_validator(mode="after")
+    def scope(self):
+        if self.document_id is not None and self.document_ids is not None:
+            raise ValueError("Use document_id or document_ids, not both")
+        return self
 
 
 class ResultRead(BaseModel):
@@ -490,6 +497,24 @@ async def message(s:str,q:Message):
             "markdown":bundle_status(VOLUME,d) if d["status"]=="ready" else {"status":"not_exported"},
             "quality":report.get("quality")}
 
+    def remember_job(ident, **receipt):
+        jobs[ident]=jobs.get(ident,{})|job_status(ident)|receipt
+        state.checkpoint(turn,{"processing_jobs":list(jobs.values())})
+        return jobs[ident]
+
+    async def mutation(fn, on_success):
+        # Worker threads cannot be cancelled. Keep a durable receipt even when
+        # the surrounding model turn times out or the client disconnects.
+        task=asyncio.create_task(asyncio.to_thread(fn))
+        try:
+            result=await asyncio.shield(task)
+        except asyncio.CancelledError:
+            try: on_success(await task)
+            except Exception: pass  # no successful mutation to acknowledge
+            raise
+        on_success(result)
+        return result
+
     async def dispatch(name,args):
         nonlocal queued_count
         if name in ("list_volume_files","inspect_volume_source","queue_document_processing","document_processing_status","export_document_markdown","inspect_volume_page"):
@@ -502,8 +527,9 @@ async def message(s:str,q:Message):
                     for method in info["methods"]:
                         if method["value"]=="vision":
                             method.update(available=False,unavailable_reason="Not authorized for this conversation")
-                observed_sources[info["name"]]=info["sha256"]
-                return compact(info)
+                out=compact(info)
+                if "error" not in out:observed_sources[info["name"]]=info["sha256"]
+                return out
             if name=="inspect_volume_page":
                 if not settings.allow_vision_ingest:raise ValueError("Sending preview pixels to Gemini is not authorized")
                 src=VolumePage(**args)
@@ -522,20 +548,16 @@ async def message(s:str,q:Message):
                     raise ValueError("Gemini visual enrichment is not authorized in this conversation")
                 if not request.reason.strip():raise ValueError("Explain why this processing method fits the file and task")
                 if queued_count>=5:raise ValueError("At most five queue requests per turn; continue in a later turn")
-                result=await asyncio.to_thread(volume_process,request)
                 queued_count+=1
-                jobs[result["id"]]=job_status(result["id"])|{"reason":request.reason,"duplicate":result["duplicate"]}
+                result=await mutation(lambda:volume_process(request),
+                    lambda r:remember_job(r["id"],reason=request.reason,duplicate=r["duplicate"]))
                 return jobs[result["id"]]
             ident=args.get("document_id")
             if name=="document_processing_status":
-                status=job_status(ident)
-                jobs[ident]=jobs.get(ident,{})|status
-                return jobs[ident]
+                return remember_job(ident)
             if ident not in jobs and "document:"+str(ident) not in observed_assets:
                 raise ValueError("Inspect the registered document or processing job first")
-            result=await asyncio.to_thread(create_markdown,ident)
-            jobs[ident]=jobs.get(ident,{})|job_status(ident)
-            return result
+            return await mutation(lambda:create_markdown(ident),lambda _:remember_job(ident))
         if name=="ontology_search":
             request=CatalogSearch(**args)
             return compact(catalog.lookup(request.query,request.kind,10,request.offset))
@@ -560,9 +582,10 @@ async def message(s:str,q:Message):
         if name=="search_documents":
             request=DocumentSearch(**args)
             scope=[n["document_id"] for n in catalog.nodes.values() if n["kind"]=="document"]
-            if request.document_id:
-                if "document:"+request.document_id not in catalog.nodes:raise ValueError("Document outside current conversation or not ready")
-                scope=[request.document_id]
+            chosen=[request.document_id] if request.document_id is not None else request.document_ids
+            if chosen is not None:
+                if not set(chosen).issubset(scope):raise ValueError("Document outside current conversation or not ready")
+                scope=chosen
             if len(scope)>500:raise ValueError("Choose a narrower document scope (maximum 500 ready documents)")
             out=await asyncio.to_thread(perform_search,Search(**(settings.model_dump(exclude={"allow_ingest","allow_vision_ingest"})|{"document_ids":scope}),query=request.query,top_k=request.top_k))
             hits=[]
@@ -578,6 +601,7 @@ async def message(s:str,q:Message):
             ev=seen_evidence[request.evidence_id];field={"text":"raw_text","table":"table_markdown","vision":"summary"}[request.representation]
             value=ev.get(field) or ""
             if not value:raise ValueError("Requested representation is unavailable; inspect the original image when appropriate")
+            if request.offset>=len(value):raise ValueError("Offset is outside the selected representation")
             end=request.offset+5000
             return {"evidence_id":request.evidence_id,"representation":request.representation,"content":value[request.offset:end],
                     "offset":request.offset,"next_offset":end if end<len(value) else None}
@@ -632,10 +656,10 @@ async def message(s:str,q:Message):
             data=await asyncio.wait_for(run_agent(profile,history,q.question,dispatch,emit,artifacts=state.results(s)[:6]),timeout=180)
             state.finish(turn,"done",data);await events.put(("final",{"turn_id":turn,**data}))
         except asyncio.CancelledError:
-            state.finish(turn,"failed",{"error":"Turn cancelled","trace":trace});raise
+            state.finish(turn,"failed",{"error":"Turn cancelled","trace":trace,"processing_jobs":list(jobs.values())});raise
         except Exception as exc:
             err=str(exc)[:500] if isinstance(exc,(ValueError,RuntimeError)) else "Agent request failed. Check model and quota."
-            state.finish(turn,"failed",{"error":err,"trace":trace});await events.put(("error",{"turn_id":turn,"error":err}))
+            state.finish(turn,"failed",{"error":err,"trace":trace,"processing_jobs":list(jobs.values())});await events.put(("error",{"turn_id":turn,"error":err,"processing_jobs":list(jobs.values())}))
         finally:
             if not asyncio.current_task().cancelling():await events.put(("end",{}))
 

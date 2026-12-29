@@ -190,3 +190,46 @@ def test_agent_selects_actual_method_and_queues(workspace,monkeypatch):
         assert job["status"]=="queued" and job["reason"]=="Embedded text is sufficient."
         assert job["markdown"]["status"]=="not_exported"
         assert len(store.list_documents())==1
+
+
+
+def test_failed_agent_turn_keeps_real_queued_job(workspace,monkeypatch):
+    store,volume,_,_=workspace
+    digest=stage(volume,"source.pdf",pdf_bytes())["sha256"]
+    monkeypatch.setattr(api_v2,"model_config",lambda:{"chat":True,"vision":False})
+    async def runner(profile,history,question,dispatch,emit,**kwargs):
+        await dispatch("inspect_volume_source",{"name":"source.pdf"})
+        await dispatch("queue_document_processing",{"name":"source.pdf","sha256":digest,
+            "strategy":"pdf_text","reason":"Embedded text"})
+        raise RuntimeError("Simulated provider failure after successful tool call")
+    monkeypatch.setattr(api_v2,"run_agent",runner)
+    with TestClient(api_v2.app) as c:
+        sid=c.post("/api/sessions",json={"allow_ingest":True}).json()["id"]
+        response=c.post(f"/api/sessions/{sid}/messages",json={"question":"Process the PDF."})
+        assert "event: error" in response.text
+        turn=api_v2.state.session(sid)["turns"][0]
+        assert turn["status"]=="failed"
+        assert turn["processing_jobs"][0]["id"]==store.list_documents()[0]["id"]
+
+
+def test_retrieval_scope_does_not_mix_same_pdf_extractions(workspace):
+    store,volume,_,_=workspace
+    data=pdf_bytes()
+    stage(volume,"source.pdf",data)
+    digest=hashlib.sha256(data).hexdigest()
+    with TestClient(api_v2.app) as c:
+        first=c.post("/api/volume/process",json={"name":"source.pdf","sha256":digest,"strategy":"pdf_text"}).json()["id"]
+        store.complete(first,ingest_v2.extract(store.claim()))
+        # A second real raster extraction, which has only visual evidence.
+        second=c.post("/api/volume/process",json={"name":"source.pdf","sha256":digest,"strategy":"raster"}).json()["id"]
+        store.complete(second,ingest_v2.extract(store.claim()))
+        assert c.post("/api/search",json={"query":"revenue"}).status_code==200
+        assert c.post("/api/search",json={"query":"revenue","document_ids":["missing"]}).status_code==400
+        # Native retrieval shares the original page pixels across both variants.
+        from vhin.retrieval import search
+        with pytest.raises(ValueError,match="Multiple processing versions"):
+            search(store,"revenue","native","maxsim",root=workspace[3])
+        # Explicit selection reports only the requested extraction.
+        hits=c.post("/api/search",json={"query":"revenue","document_ids":[first]}).json()["results"]
+        assert hits and all(e["document_id"]==first for e in hits)
+        assert c.post("/api/search",json={"query":"revenue","document_ids":[second]}).json()["results"]==[]

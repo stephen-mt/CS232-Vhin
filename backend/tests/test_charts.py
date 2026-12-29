@@ -8,3 +8,11 @@ def test_data_bound_chart_types():
 def test_invalid_fields_and_types():
     for kind,x,y in [("bar","unknown","orders"),("scatter","channel","orders"),("bar","orders","channel"),("kpi",None,"orders")]:
         with pytest.raises(ValueError):chart(DATA,ChartRequest(result_id="sample",kind=kind,x=x,y=y))
+
+
+
+def test_truncated_single_row_is_not_a_complete_kpi():
+    from vhin.charts import chart, ChartRequest
+    with pytest.raises(ValueError,match="complete result"):
+        chart({"id":"r","columns":["amount"],"rows":[[1]],"truncated":True},
+              ChartRequest(result_id="r",kind="kpi",y="amount"))

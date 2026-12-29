@@ -245,6 +245,10 @@ class DocumentStore:
         if document_ids is not None and len(document_ids)>500:
             raise ValueError('Select at most 500 documents')
         with self.connect() as db:
+            if document_ids is not None:
+                ready={r[0] for r in db.execute("SELECT id FROM documents WHERE status='ready'")}
+                if not set(document_ids).issubset(ready):
+                    raise ValueError("Document selection contains an unknown or not-ready document; refresh the library")
             rows = db.execute("""SELECT e.*,d.filename,d.sha256,d.strategy AS processing_strategy
                 FROM evidence e JOIN documents d ON d.id=e.document_id
                 WHERE d.status='ready' AND (? IS NULL OR d.id IN (SELECT value FROM json_each(?)))

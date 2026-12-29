@@ -12,4 +12,4 @@ export const methods=[
  {value:'native',label:'Native visual',description:'Page pixels ranked by multi-vector MaxSim.'}
 ]
 export const rankers=[{value:'bm25',label:'BM25'},{value:'dense',label:'Dense cosine'},{value:'rrf',label:'Hybrid (RRF)'}]
-export function selection(strategy:string,ranker:string,page:boolean,doc:string){return {strategy,ranker:strategy==='native'?'maxsim':ranker,page_aware:strategy==='native'?false:page,document_ids:doc?[doc]:null}}
+export function selection(strategy:string,ranker:string,page:boolean,doc:string|string[]){return {strategy,ranker:strategy==='native'?'maxsim':ranker,page_aware:strategy==='native'?false:page,document_ids:Array.isArray(doc)?(doc.length?doc:null):doc?[doc]:null}}

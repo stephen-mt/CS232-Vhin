@@ -65,7 +65,8 @@ def guard(sql: str, tables: list[str]) -> tuple[str,list[str]]:
     return tree.sql(dialect="duckdb"),sorted(used)
 
 def scalar(value):
-    if value is None or isinstance(value,(str,int,bool)): return value
+    if value is None or isinstance(value,(str,bool)): return value
+    if isinstance(value,int): return value if abs(value)<=2**53-1 else str(value)
     if isinstance(value,float): return value if math.isfinite(value) else None
     if isinstance(value,Decimal):
         # preserve precise monetary values if binary float would change value

@@ -98,3 +98,23 @@ async def test_plain_clarification_is_unverified():
         return args
     async def emit(*args):pass
     assert (await run_agent({"tools":[]},[],"What was it?",dispatch,emit,generate))["answer"]=="Which document?"
+
+
+
+def test_tool_context_pagination_never_skips_trimmed_items():
+    from vhin.agent import compact
+    items=[{"id":str(i),"description":"x"*240} for i in range(12)]
+    page=compact({"results":items[:10],"total":len(items),"offset":0,"next_offset":10},limit=850)
+    assert page["context_limited"] and 0<len(page["results"])<10
+    assert page["next_offset"]==len(page["results"])
+    assert compact({"results":items[10:],"total":12,"offset":10},limit=2000)["next_offset"] is None
+    assert "error" in compact({"results":items[:1],"total":12,"offset":0},limit=80)
+
+
+def test_restart_preserves_running_turn_receipts(tmp_path):
+    path=tmp_path/"session.db";w=Workspace(path)
+    s=w.new_session({})["id"];t=w.start(s,"Extract PDF")
+    w.checkpoint(t,{"processing_jobs":[{"id":"job1","status":"queued"}]})
+    current=Workspace(path).session(s)["turns"][0]
+    assert current["status"]=="failed"
+    assert current["processing_jobs"][0]["id"]=="job1"

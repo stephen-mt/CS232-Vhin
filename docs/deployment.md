@@ -60,3 +60,5 @@ docker compose cp api:/data/volume/processed ./data/exports
 ```
 
 The inbox is never removed by successful ingestion. Docker Compose down without `-v` preserves the inbox, output bundles and existing data.
+
+When comparing extraction methods, select one version of each source in Search; selecting a different version of the same source replaces the selection. Indexing may still cover every version. A missing or modified Markdown bundle can be repaired from Documents; the old directory is backed up in the volume.

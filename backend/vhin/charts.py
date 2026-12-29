@@ -21,7 +21,7 @@ def chart(data:dict,request:ChartRequest):
     def numeric(v):return isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v)
     if any(not numeric(row[yi]) for row in rows):raise ValueError("Y must contain only finite numeric values")
     if request.kind=="kpi":
-        if len(rows)!=1:raise ValueError("KPI requires exactly one row")
+        if len(rows)!=1 or data["truncated"]:raise ValueError("KPI requires a complete result with exactly one row")
         values=[{"label":request.y,"value":rows[0][yi]}]
     else:
         xi=index(request.x)

@@ -108,6 +108,14 @@ def search(store, query, strategy='structure', ranker='bm25', top_k=5, *,
     eligible={i:e for i,e in eligible.items() if (e['element_type']=='page_image')==(strategy=='native')}
     if strategy!='native':
         eligible={i:e for i,e in eligible.items() if representation(e,strategy)}
+    versions=defaultdict(dict)
+    for e in eligible.values():
+        versions[e["sha256"]][e["document_id"]]=(e["filename"],e["processing_strategy"])
+    for items in versions.values():
+        if len(items)>1:
+            name=next(iter(items.values()))[0]
+            methods=", ".join(sorted(v[1] for v in items.values()))
+            raise ValueError(f"Multiple processing versions of {name} ({methods}). Select one version per source for retrieval.")
     lexical=[]; dense=[]; coverage=0
     with store.connect() as db:
         if ranker in ('bm25','rrf'):

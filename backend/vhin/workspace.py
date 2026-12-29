@@ -15,7 +15,7 @@ class Workspace:
             CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES sessions(id),data TEXT NOT NULL,created_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS knowledge(id TEXT PRIMARY KEY,data TEXT NOT NULL,revision INTEGER NOT NULL,updated_at TEXT NOT NULL);
             CREATE UNIQUE INDEX IF NOT EXISTS one_running_turn ON turns(session_id) WHERE status='running';""")
-            db.execute("UPDATE turns SET status='failed',data=? WHERE status='running'",(dump({"error":"Interrupted by API restart"}),))
+            db.execute("UPDATE turns SET status='failed',data=json_set(data,'$.error',?) WHERE status='running'",("Interrupted by API restart",))
     @contextmanager
     def db(self,write=False):
         db=sqlite3.connect(self.path,timeout=15);db.row_factory=sqlite3.Row
@@ -45,6 +45,9 @@ class Workspace:
             except sqlite3.IntegrityError as e:raise ValueError("Session already has a running turn") from e
             db.execute("UPDATE sessions SET title=? WHERE id=? AND title='New conversation'",(q[:75],s))
         return t
+    def checkpoint(self,t,data):
+        with self.db(True) as db:
+            db.execute("UPDATE turns SET data=json_patch(data,?) WHERE id=? AND status='running'",(dump(data),t))
     def finish(self,t,status,data):
         with self.db(True) as db:db.execute("UPDATE turns SET status=?,data=? WHERE id=? AND status='running'",(status,dump(data),t))
     def save_result(self,s,result):
