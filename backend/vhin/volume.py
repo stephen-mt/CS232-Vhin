@@ -268,6 +268,7 @@ def _write_bundle(evidence_root,doc,rows,target):
             crop=copy_asset(e["crop_image_path"])
             if crop:lines += [f"![Source region]({crop})",""]
             if e["summary"]:lines += ["**Model-generated visual description**","",e["summary"],""]
+            if e.get("chart_data"):lines += ["**Model-transcribed chart data (not independently verified)**","","```json",json.dumps(e["chart_data"],ensure_ascii=False,indent=2),"```",""]
         if not any(e["element_type"]!="page_image" for e in rows):
             lines+=["Original page pixels only; no text or table extraction was requested.",""]
         (tmp/"document.md").write_text("\n".join(lines)+"\n",encoding="utf-8")

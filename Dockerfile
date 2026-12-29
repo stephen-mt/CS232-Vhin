@@ -14,7 +14,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 ENV PATH=/app/.venv/bin:$PATH
-RUN useradd --uid 10001 --create-home vhin && mkdir -p /data/documents /data/sessions /data/uploads /data/evidence /data/models /data/volume/inbox /data/volume/processed /opt/demo && chown -R vhin:vhin /data /opt/demo
+RUN useradd --uid 10001 --create-home vhin && mkdir -p /data/documents /data/sessions /data/uploads /data/evidence /data/models /data/volume/inbox /data/volume/processed /data/publications /opt/demo && chown -R vhin:vhin /data /opt/demo
 COPY backend/vhin backend/vhin
 COPY metrics metrics
 COPY ontology ontology

@@ -13,7 +13,8 @@ import os
 from pathlib import Path
 import time
 
-from pydantic import BaseModel, Field
+from typing import Literal
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 
 
 def bbox_union(a, b):
@@ -74,10 +75,41 @@ def embedded_image_boxes(page, existing):
     return result
 
 
+class ChartPoint(BaseModel):
+    category: str = Field(min_length=1,max_length=160)
+    value: float | None = None
+
+class ChartSeries(BaseModel):
+    name: str = Field(min_length=1,max_length=160)
+    points: list[ChartPoint] = Field(min_length=1,max_length=60)
+
+    @model_validator(mode="after")
+    def unique(self):
+        if len({p.category for p in self.points})!=len(self.points):
+            raise ValueError("Duplicate chart category")
+        if any(p.value is not None and not math.isfinite(p.value) for p in self.points):
+            raise ValueError("Invalid chart value")
+        return self
+
+class ChartData(BaseModel):
+    title: str = Field(default="",max_length=200)
+    kind: Literal["bar","line","pie","scatter","other"]
+    x_label: str = Field(default="",max_length=120)
+    y_label: str = Field(default="",max_length=120)
+    unit: str = Field(default="",max_length=80)
+    series: list[ChartSeries] = Field(min_length=1,max_length=8)
+
+    @model_validator(mode="after")
+    def valid(self):
+        if len({s.name for s in self.series})!=len(self.series) or not any(p.value is not None for s in self.series for p in s.points):
+            raise ValueError("No readable chart data or duplicate series")
+        return self
+
 class RegionDescription(BaseModel):
     region_id: str
     content: str = Field(description="Only visible data inside the supplied crop; preserve values, units, labels and structure.")
     page_context: str = Field(default="", description="Relevant nearby text or labels elsewhere on the supplied page, clearly separate from the crop.")
+    chart_data: ChartData | None = Field(default=None, description="Only for a chart in the crop. Transcribe readable values, units and labels; use null for unreadable values or if not a chart.")
 
 
 def vision_image(path: Path):
@@ -109,6 +141,7 @@ def vision_batch(page_path: Path, entries, evidence_root: Path):
         "The first image is the original page. The subsequent labeled images are exact regions of that page. "
         "Return one object for each supplied region_id, with visible content and optional adjacent page context. "
         "For charts preserve title, type, axis/legend labels, categories, units, numeric values and visible trends; "
+         "Return chart_data only for a chart with readable values; unknown values are null, not estimates. "
         "for tables preserve rows/columns and cell associations; for photos describe observable objects, counts, and relationships "
         "only when discernible. Do not guess unreadable values. Distinguish what appears inside the crop from nearby page context. "
         "Do not identify people by name from images. Keep each response concise and faithful.",
@@ -133,13 +166,17 @@ def vision_batch(page_path: Path, entries, evidence_root: Path):
         try:
             row = RegionDescription.model_validate(value)
         except ValueError:
-            continue
+            # A malformed optional chart must not erase a valid description.
+            if not isinstance(value,dict):continue
+            try:row=RegionDescription.model_validate(value|{"chart_data":None})
+            except ValueError:continue
         if row.region_id not in allowed or row.region_id in summaries:
             continue
         content = row.content.strip()
         if content:
             context = row.page_context.strip()
-            summaries[row.region_id] = content[:3000] + ("\nNearby page context: " + context[:960] if context else "")
+            summaries[row.region_id] = {"summary":content[:3000] + ("\nNearby page context: " + context[:960] if context else ""),
+                "chart_data":row.chart_data.model_dump() if row.chart_data else None}
     return summaries
 
 
@@ -197,7 +234,9 @@ def enrich_visuals(entries, evidence_root, *, batch_size=4, max_regions=0, time_
                     summaries = request(evidence_root/pending[0]["page_image_path"], pending, evidence_root)
                     for entry in pending:
                         if summary := summaries.get(entry["id"]):
-                            entry["summary"] = summary
+                            entry["summary"] = summary["summary"] if isinstance(summary,dict) else summary
+                            if isinstance(summary,dict) and summary.get("chart_data"):
+                                entry["chart_data"] = summary["chart_data"]
                             entry["vision_enriched"] = True
                             failure.pop(entry["id"], None)
                     pending = [e for e in pending if not e.get("vision_enriched")]
@@ -237,4 +276,5 @@ def enrich_visuals(entries, evidence_root, *, batch_size=4, max_regions=0, time_
         ident = entry["id"]
         reasons[failure.get(ident, "region_limit" if ident not in selected_ids else stop or "not_attempted")] += 1
     return {"vision_attempted": len(attempted), "vision_enriched": enriched, "vision_calls": calls,
-            "vision_retries": retries, "vision_missing": len(visuals)-enriched, "vision_unenriched_reasons": dict(reasons)}
+            "vision_retries": retries, "vision_missing": len(visuals)-enriched,
+            "structured_charts":sum(bool(e.get("chart_data")) for e in visuals), "vision_unenriched_reasons": dict(reasons)}

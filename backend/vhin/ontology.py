@@ -100,7 +100,7 @@ class CatalogConfig(Strict):
 
 def _matches_snapshot(entry, manifest):
     if entry.get("snapshot_id"):
-        return entry["snapshot_id"] == manifest.get("snapshot_id")
+        return entry["snapshot_id"] == manifest.get("base_snapshot_id",manifest.get("snapshot_id"))
     return bool(entry.get("demo_version") and entry["demo_version"] == manifest.get("demo_version"))
 
 
@@ -124,6 +124,7 @@ def _valid_metric(metric, tables):
 class Ontology:
     def __init__(self, manifest, documents, *, document_ids=None, root=None, metrics=None):
         self.snapshot_id = manifest.get("snapshot_id")
+        self.base_snapshot_id = manifest.get("base_snapshot_id",self.snapshot_id)
         self.tables = manifest.get("tables", {})
         self.nodes = {}
         self.relationships = []
@@ -139,10 +140,11 @@ class Ontology:
             except (OSError, ValueError, yaml.YAMLError, ValidationError) as exc:
                 self.warnings.append(f"{path.name}: {type(exc).__name__}")
         for name, table in self.tables.items():
-            self._put("dataset:"+name, "dataset", name, "Registered snapshot table.", {
+            self._put("dataset:"+name, "dataset", name, table.get("description","Registered snapshot table."), {
                 "table": name, "row_count": table["row_count"],
-                "columns": table["columns"], "grain": None, "key": [],
-                "source": "snapshot manifest",
+                "columns": table["columns"], "grain": table.get("grain"), "key": table.get("key",[]),
+                "source": "Document extraction" if table.get("publication_id") else "snapshot manifest",
+                **({k:table[k] for k in ("publication_id","source_document_ids","provenance_table")} if table.get("publication_id") else {}),
             })
         for path, config in configs:
             for name, extra in config.get("datasets", {}).items():
@@ -229,6 +231,15 @@ class Ontology:
                                 "note":link.get("note","Related source; read evidence before making claims."),"source":path})
                         else:self.warnings.append(f"{path}: missing linked asset {link['asset']}")
 
+        # Published tables are immutable derivatives, not inferred graph links.
+        for name, table in self.tables.items():
+            if table.get("publication_id"):
+                for ident in table["source_document_ids"]:
+                    if "document:"+ident in self.nodes:
+                        self._link("dataset:"+name,"document:"+ident,"derived_from")
+                provenance=table["provenance_table"]
+                if provenance!=name and provenance in self.tables:
+                    self._link("dataset:"+name,"dataset:"+provenance,"field_provenance")
         # Domains organize declared assets; they never expand retrieval candidates.
         for path, config in configs:
             for group in config.get("domains", []):
@@ -246,7 +257,7 @@ class Ontology:
     def attach_knowledge(self, records, evidence_lookup):
         """Expose only records whose exact references are available in this scope."""
         for record in records:
-            if record["bound_snapshot"] and record["bound_snapshot"] != self.snapshot_id:
+            if record["bound_snapshot"] and record["bound_snapshot"] not in (self.snapshot_id,self.base_snapshot_id):
                 continue
             if not set(record["asset_ids"]).issubset(self.nodes):
                 continue
@@ -356,4 +367,4 @@ def knowledge_record(request, catalog, evidence_lookup):
     if structured and not catalog.snapshot_id:
         raise ValueError("Structured context requires an active snapshot")
     return request.model_dump() | {"evidence_links":links,
-        "bound_snapshot":catalog.snapshot_id if structured else None}
+        "bound_snapshot":catalog.base_snapshot_id if structured else None}

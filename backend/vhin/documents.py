@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS evidence(
  page_num INTEGER, element_type TEXT NOT NULL, bbox TEXT,
  page_width INTEGER, page_height INTEGER, page_image_path TEXT, crop_image_path TEXT,
  raw_text TEXT NOT NULL, table_markdown TEXT, table_html TEXT, summary TEXT,
- vision_enriched INTEGER NOT NULL DEFAULT 0
+ vision_enriched INTEGER NOT NULL DEFAULT 0, chart_data TEXT
 );
 CREATE INDEX IF NOT EXISTS evidence_document ON evidence(document_id,page_num);
 CREATE TABLE IF NOT EXISTS embeddings(
@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS visual_embeddings(
  evidence_id TEXT NOT NULL REFERENCES evidence(id), model TEXT NOT NULL,
  asset_sha TEXT NOT NULL, tokens INTEGER NOT NULL, dim INTEGER NOT NULL,
  vectors BLOB NOT NULL, PRIMARY KEY(evidence_id,model)
+);
+CREATE TABLE IF NOT EXISTS extraction_runs(
+ id TEXT PRIMARY KEY, request TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL,
+ rows TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS ingestion_heartbeat(singleton INTEGER PRIMARY KEY CHECK(singleton=1), seen_at REAL NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS lexical USING fts5(
@@ -93,6 +97,9 @@ class DocumentStore:
                 raise ValueError('Use a new Vhin document database; legacy ontology data is unchanged.')
             db.execute('PRAGMA journal_mode=WAL')
             db.executescript(SCHEMA)
+        with self.connect(True) as db:
+            if "chart_data" not in {r[1] for r in db.execute("PRAGMA table_info(evidence)")}:
+                db.execute("ALTER TABLE evidence ADD COLUMN chart_data TEXT")
 
     @contextmanager
     def connect(self, write=False):
@@ -179,6 +186,7 @@ class DocumentStore:
         e = dict(row)
         e['bbox'] = json.loads(e['bbox']) if e['bbox'] else None
         e['vision_enriched'] = bool(e['vision_enriched'])
+        e['chart_data'] = json.loads(e['chart_data']) if e.get('chart_data') else None
         return e
 
     def list_documents(self):
@@ -236,9 +244,9 @@ class DocumentStore:
                         raise ValueError('Invalid native page anchor')
                 elif any(x is not None for x in (bbox,page,path,crop)):
                     raise ValueError('Parsed evidence cannot claim original image coordinates')
-                db.execute('INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                db.execute('INSERT INTO evidence(id,document_id,page_num,element_type,bbox,page_width,page_height,page_image_path,crop_image_path,raw_text,table_markdown,table_html,summary,vision_enriched,chart_data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     (eid,ident,page,e['element_type'],dump(bbox) if bbox is not None else None,e.get('page_width'),e.get('page_height'),
-                     path,crop,e.get('raw_text',''),e.get('table_markdown'),e.get('table_html'),e.get('summary'),int(bool(e.get('vision_enriched')))))
+                     path,crop,e.get('raw_text',''),e.get('table_markdown'),e.get('table_html'),e.get('summary'),int(bool(e.get('vision_enriched'))),dump(e['chart_data']) if e.get('chart_data') else None))
                 if e['element_type']=='page_image':
                     continue
                 for strategy in TEXT_STRATEGIES:

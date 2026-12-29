@@ -17,6 +17,7 @@ from sqlglot import exp
 from sqlglot.optimizer.scope import traverse_scope
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
+from .publication import combined_manifest, publication_root, quoted
 
 SAFE_FUNCTIONS = set("""ABS AVG COUNT SUM MIN MAX MEDIAN STDDEV STDDEV_POP STDDEV_SAMP VARIANCE VAR_POP VAR_SAMP
 AND OR NOT ROUND FLOOR CEIL CEILING SQRT POWER POW LN LOG LOG10 SIGN MOD COALESCE NULLIF IF CASE CAST TRY_CAST
@@ -75,9 +76,25 @@ def scalar(value):
     if isinstance(value,(date,datetime)): return value.isoformat()
     return str(value)[:4000]
 
-def _execute(path,sql,params,used,send):
+def _execute(path,sql,params,used,send,published=None):
     try:
-        conn=duckdb.connect(str(path),read_only=True,config={"enable_external_access":"false","autoload_known_extensions":"false","autoinstall_known_extensions":"false","allow_community_extensions":"false","threads":"2","memory_limit":"512MB","preserve_insertion_order":"false","temp_directory":"/tmp/vhin-duckdb","max_temp_directory_size":"512MB"})
+        config={"enable_external_access":"false","autoload_known_extensions":"false","autoinstall_known_extensions":"false","allow_community_extensions":"false","threads":"2","memory_limit":"512MB","preserve_insertion_order":"false","temp_directory":"/tmp/vhin-duckdb","max_temp_directory_size":"512MB"}
+        if published and set(used)&set(published):
+            # Attach trusted local immutable files before disabling filesystem
+            # access. Only the guarded, approved main views are exposed to SQL.
+            config["enable_external_access"]="true"
+            conn=duckdb.connect(":memory:",config=config)
+            aliases={}
+            for table in used:
+                source=published.get(table,str(path))
+                if source not in aliases:
+                    alias=f"source_{len(aliases)}"
+                    conn.execute("ATTACH '"+source.replace("'","''")+"' AS "+alias+" (READ_ONLY)")
+                    aliases[source]=alias
+                conn.execute(f"CREATE VIEW {quoted(table)} AS SELECT * FROM {aliases[source]}.main.{quoted(table)}")
+            conn.execute("SET enable_external_access=false")
+        else:
+            conn=duckdb.connect(str(path),read_only=True,config=config)
         conn.execute("SET lock_configuration=true")
         start=time.monotonic()
         cursor=conn.execute(f"SELECT * FROM ({sql}) AS vhin_result LIMIT {MAX_ROWS+1}",params)
@@ -105,10 +122,10 @@ def _execute(path,sql,params,used,send):
         send.send({"error":str(e)[:700],"error_type":"execution"})
     finally: send.close()
 
-def execute(path,sql,allowed,params=None,timeout=10):
+def execute(path,sql,allowed,params=None,timeout=10,published=None):
     sql,used=guard(sql,allowed)
     ctx=mp.get_context("spawn"); recv,send=ctx.Pipe(duplex=False)
-    proc=ctx.Process(target=_execute,args=(path,sql,params or [],used,send))
+    proc=ctx.Process(target=_execute,args=(path,sql,params or [],used,send,published))
     proc.start();send.close()
     try:
         if not recv.poll(timeout): return {"error":"Query exceeded wall-clock limit","error_type":"timeout"}
@@ -120,11 +137,15 @@ def execute(path,sql,allowed,params=None,timeout=10):
         if proc.is_alive(): proc.kill();proc.join()
         proc.close()
 
-def manifest():
+def snapshot():
     path=Path(os.getenv("VHIN_SNAPSHOT_DIR","/opt/demo"))
     data=json.loads((path/"manifest.json").read_text())
     if not (path/"snapshot.duckdb").is_file(): raise ValueError("Snapshot missing")
-    return path,data
+    merged, mapping=combined_manifest(publication_root(),data)
+    return path,merged,mapping
+
+def manifest():
+    path,data,_=snapshot();return path,data
 
 class Query(BaseModel):
     sql: str=Field(max_length=18000)
@@ -142,13 +163,13 @@ def get_manifest():
     return manifest()[1]
 @app.post("/execute")
 def run(q:Query):
-    path,m=manifest()
+    path,m,published=snapshot()
     if q.expected_snapshot_id is not None and q.expected_snapshot_id!=m["snapshot_id"]:
         raise HTTPException(409,"Snapshot changed; refresh the ontology before executing")
     if not set(q.allowed).issubset(m["tables"]): raise HTTPException(400,"Unregistered dataset")
     if not slots.acquire(blocking=False): raise HTTPException(429,"Query worker busy")
     try:
-        result=execute(path/"snapshot.duckdb",q.sql,q.allowed,q.params,timeout=float(os.getenv("VHIN_SQL_TIMEOUT","10")))
+        result=execute(path/"snapshot.duckdb",q.sql,q.allowed,q.params,timeout=float(os.getenv("VHIN_SQL_TIMEOUT","10")),published=published)
         return result | {"snapshot_id":m["snapshot_id"],"last_updated_at":m["last_updated_at"],"sql":q.sql}
     except ValueError as e: raise HTTPException(400,str(e)) from e
     finally: slots.release()

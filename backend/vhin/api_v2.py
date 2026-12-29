@@ -18,7 +18,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 
-from .documents import DocumentStore, uid
+from .documents import DocumentStore, uid, dump
+from .extraction import ExtractionRequest, new_run, get_run, list_runs
+from .publication import publication_root, read_publication, publish, quoted
 from .processing import methods, validate_method
 from .volume import VOLUME, MAX_BYTES, validate_source, stage, list_sources, inspect_source, read_source, preview_source, export_document, export_path, bundle_status
 from . import retrieval
@@ -133,10 +135,11 @@ def perform_search(q:Search):
 
 @app.get("/api/health")
 async def health():
-    try: wh=(await warehouse("GET","/health",timeout=3))["ready"]
-    except Exception:wh=False
+    try:
+        wh_info=await warehouse("GET","/health",timeout=3);wh=wh_info["ready"]
+    except Exception:wh=False;wh_info={}
     ingestion=store.ingestion_health()
-    return {"ready":True,"services":{"documents":True,"warehouse":wh,"ingest":ingestion["state"]=="online"},"ingestion":ingestion,"providers":model_config(),
+    return {"ready":True,"services":{"documents":True,"warehouse":wh,"ingest":ingestion["state"]=="online"},"ingestion":ingestion,"snapshot_id":wh_info.get("snapshot_id"),"providers":model_config(),
             "native_visual":{"enabled":enabled()},"index":dict(index_status)}
 
 
@@ -288,6 +291,33 @@ def build_index(q:IndexRequest):
     finally:index_lock.release()
 
 
+def extraction_status(run):
+    publication=read_publication(publication_root(),run["id"])
+    return run|{"publication":{k:v for k,v in publication.items() if k!="tables"} if publication else None}
+
+
+@app.get("/api/extractions")
+def extractions():return [extraction_status(r) for r in list_runs(store)]
+
+
+@app.post("/api/extractions")
+def start_extraction(q:ExtractionRequest):
+    if not model_config()["chat"]:
+        raise HTTPException(503,"Configure Gemini chat for information extraction")
+    model=os.getenv("GEMINI_MODEL")
+    if not model:raise ValueError("Configure a specific Gemini model")
+    return extraction_status(new_run(store,q,model))
+
+
+@app.get("/api/extractions/{ident}")
+def extraction(ident:str):return extraction_status(get_run(store,ident))
+
+
+@app.post("/api/extractions/{ident}/publish")
+def publish_extraction(ident:str):
+    return publish(publication_root(),get_run(store,ident),store)
+
+
 @app.get("/api/manifest")
 async def manifest():return await warehouse("GET","/manifest")
 
@@ -300,6 +330,10 @@ async def ontology_for(document_ids=None, *, require_warehouse=False):
         if require_warehouse:raise
         current={}
         unavailable=True
+    if document_ids is not None:
+        scope=set(document_ids)
+        current=current|{"tables":{name:meta for name,meta in current.get("tables",{}).items()
+                    if not meta.get("publication_id") or set(meta["source_document_ids"]).issubset(scope)}}
     catalog=Ontology(current,store.list_documents(),document_ids=document_ids)
     catalog.attach_knowledge(state.knowledge(),store.evidence)
     if unavailable:catalog.warnings.append("Warehouse unavailable; only document assets are shown.")
@@ -370,12 +404,13 @@ def session(s:str):return state.session(s)
 
 
 async def run_sql(s,sql,params=None,metric=None,catalog=None):
-    state.session(s)
+    sess=state.session(s)
     if catalog is None:
-        catalog=await ontology_for([],require_warehouse=True)
+        catalog=await ontology_for(sess["settings"].get("document_ids"),require_warehouse=True)
     if not catalog.snapshot_id or not catalog.tables:
         raise ValueError("Warehouse is unavailable or contains no datasets")
-    r=await warehouse("POST","/execute",{"sql":sql,"allowed":list(catalog.tables),
+    _,used=guard(sql,list(catalog.tables))
+    r=await warehouse("POST","/execute",{"sql":sql,"allowed":used,
         "params":params or [],"expected_snapshot_id":catalog.snapshot_id})
     if "error" in r:raise ValueError(r["error"])
     if r.get("snapshot_id")!=catalog.snapshot_id:
@@ -451,9 +486,15 @@ class LinkedEvidenceRead(BaseModel):
     evidence_id:str
 
 
+class ExtractionEvidenceRead(BaseModel):
+    asset_id:str
+    document_id:str
+    field_name:str
+
+
 class EvidenceRead(BaseModel):
     evidence_id:str
-    representation:Literal["text","table","vision"]
+    representation:Literal["text","table","vision","chart"]
     offset:int=Field(default=0,ge=0,le=40000)
 
 
@@ -480,6 +521,7 @@ async def message(s:str,q:Message):
              "tools":["ontology_search","ontology_get_asset","ontology_read_evidence","search_documents","inspect_document_evidence","inspect_visual_evidence","inspect_result"]}
     if catalog.tables:profile["tools"].append("execute_sql")
     if catalog.metrics:profile["tools"].append("execute_metric")
+    if any(t.get("publication_id") for t in catalog.tables.values()):profile["tools"].append("read_extracted_field_evidence")
     if settings.allow_ingest:
         profile["tools"].extend(["list_volume_files","inspect_volume_source","queue_document_processing","document_processing_status","export_document_markdown"])
         if settings.allow_vision_ingest:profile["tools"].append("inspect_volume_page")
@@ -522,7 +564,7 @@ async def message(s:str,q:Message):
     def evidence_preview(ev):
         return {k:ev.get(k) for k in ("id","document_id","filename","page_num","element_type","bbox","score")} | {
             k:(ev.get(k) or "")[:700] for k in ("raw_text","table_markdown","summary")} | {
-            "has_page":bool(ev.get("page_image_path")),"has_crop":bool(ev.get("crop_image_path"))}
+            "has_page":bool(ev.get("page_image_path")),"has_crop":bool(ev.get("crop_image_path")),"has_chart_data":bool(ev.get("chart_data"))}
 
     def job_status(ident):
         d=store.document(ident);report=d.get("processing") or {}
@@ -612,6 +654,23 @@ async def message(s:str,q:Message):
                 raise ValueError("Linked source evidence no longer matches")
             seen_evidence[ev["id"]]=ev
             return evidence_preview(ev)|{"reference":"Explicit user-authored knowledge link; not a retrieval rank"}
+        if name=="read_extracted_field_evidence":
+            request=ExtractionEvidenceRead(**args)
+            asset=observed_assets.get(request.asset_id,{})
+            table=asset.get("provenance_table")
+            if not table or table not in catalog.tables or asset.get("kind")!="dataset":
+                raise ValueError("Inspect a published extraction dataset first")
+            sql=f"SELECT evidence_id,representation,source_quote,source_literal,validation_status,source_sha256 FROM {quoted(table)} WHERE document_id=? AND field_name=?"
+            await emit("sql",{"sql":sql,"sql_params":[request.document_id,request.field_name]})
+            r=await warehouse("POST","/execute",{"sql":sql,"allowed":[table],"params":[request.document_id,request.field_name],"expected_snapshot_id":catalog.snapshot_id})
+            if r.get("error") or not r.get("rows") or r.get("snapshot_id")!=catalog.snapshot_id:
+                raise ValueError("No matching field provenance in the active snapshot")
+            ident,rep,quote,literal,validation,sha=r["rows"][0]
+            ev=store.evidence(ident)
+            if ev["document_id"]!=request.document_id or ev["sha256"]!=sha or "document:"+request.document_id not in catalog.nodes:
+                raise ValueError("Field provenance outside current document scope")
+            seen_evidence[ident]=ev
+            return evidence_preview(ev)|{"field":request.field_name,"representation":rep,"source_quote":quote,"source_literal":literal,"validation_status":validation}
         if name=="search_documents":
             request=DocumentSearch(**args)
             scope=[n["document_id"] for n in catalog.nodes.values() if n["kind"]=="document"]
@@ -631,8 +690,9 @@ async def message(s:str,q:Message):
         if name=="inspect_document_evidence":
             request=EvidenceRead(**args)
             if request.evidence_id not in seen_evidence:raise ValueError("Select evidence returned by search_documents or ontology_read_evidence")
-            ev=seen_evidence[request.evidence_id];field={"text":"raw_text","table":"table_markdown","vision":"summary"}[request.representation]
+            ev=seen_evidence[request.evidence_id];field={"text":"raw_text","table":"table_markdown","vision":"summary","chart":"chart_data"}[request.representation]
             value=ev.get(field) or ""
+            if request.representation=="chart" and value:value=dump(value)
             if not value:raise ValueError("Requested representation is unavailable; inspect the original image when appropriate")
             if request.offset>=len(value):raise ValueError("Offset is outside the selected representation")
             end=request.offset+5000
