@@ -39,7 +39,7 @@ def page_evidence(db, eligible, match, lexical, dense, normalizer, limit):
         JOIN documents d ON d.id=e.document_id
         WHERE ie.item_id IN (SELECT value FROM json_each(?))
           AND d.status='ready' AND d.mime IN ('application/pdf','image/png','image/jpeg')
-          AND e.page_width>0 AND e.page_height>0 AND e.page_num>=1
+          AND e.element_type<>'page_image' AND e.page_width>0 AND e.page_height>0 AND e.page_num>=1
           AND length(e.page_image_path)>0
         ORDER BY e.document_id,e.page_num,ie.item_id,e.id
     """,(json.dumps(snippet_ids),)):
@@ -113,7 +113,7 @@ def page_evidence(db, eligible, match, lexical, dense, normalizer, limit):
     return leaders,item_pages,details
 
 
-def diversify_physical_pages(ranked, scores, item_pages, direct, top_k):
+def diversify_physical_pages(ranked, scores, item_pages, direct, top_k, *, unique_first=False):
     """Discount repeated page context, preserving all non-document slots.
 
     This is source diversification, not a forced unique-page filter. Two strong
@@ -129,7 +129,7 @@ def diversify_physical_pages(ranked, scores, item_pages, direct, top_k):
     for pos in positions:
         if pos>=top_k:
             break
-        ident=min(available,key=lambda i:(-scores[i]/math.sqrt(1+seen[item_pages[i]]), original_position[i]))
+        ident=min(available,key=lambda i:(int(unique_first and seen[item_pages[i]]>0),-scores[i]/math.sqrt(1+seen[item_pages[i]]), original_position[i]))
         discount=math.sqrt(1+seen[item_pages[ident]])
         details[ident]={"same_page_preceding":seen[item_pages[ident]],"page_selection_score":scores[ident]/discount}
         result[pos]=ident;seen[item_pages[ident]]+=1;available.remove(ident)

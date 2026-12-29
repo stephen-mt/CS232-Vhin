@@ -1,0 +1,16 @@
+# Optional CPU-native visual retrieval. The normal stack is unchanged.
+services:
+  ontology-mcp:
+    build: {context: ., target: ontology-visual}
+    environment:
+      VHIN_NATIVE_VISUAL: "on"
+      VHIN_VISUAL_DEVICE: cpu
+      VHIN_VISUAL_MODEL: "${VHIN_VISUAL_MODEL:-ModernVBERT/colmodernvbert-hf}"
+      VHIN_VISUAL_THREADS: "${VHIN_VISUAL_THREADS:-4}"
+      VHIN_VISUAL_REVISION: "${VHIN_VISUAL_REVISION:-main}"
+      VHIN_EVIDENCE: /data/evidence
+    volumes:
+      - v2-evidence:/data/evidence:ro
+  ingest-worker:
+    environment:
+      VHIN_NATIVE_VISUAL: "on"

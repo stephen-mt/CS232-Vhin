@@ -22,6 +22,44 @@ warehouse=os.getenv("VHIN_WAREHOUSE_URL","http://duckdb-worker:8012")
 mcp=FastMCP("Vhin Ontology",stateless_http=True,json_response=True,streamable_http_path="/",
     transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True,allowed_hosts=["ontology-mcp:*","127.0.0.1:*","localhost:*"],allowed_origins=[]))
 index_lock=threading.Lock()
+visual_lock=threading.Lock()
+visual_state={"model":None,"status":"not_started","error":None}
+visual_encoder=None
+visual_root=Path(os.getenv("VHIN_EVIDENCE","/data/evidence"))
+
+def reindex_visual():
+    from .visual_retrieval import enabled,backfill_pages,pending,index_pages,encoder
+    global visual_encoder
+    if not enabled() or not visual_lock.acquire(False):
+        return 0
+    try:
+        backfill_pages(store,visual_root)
+        if not pending(store,limit=1):
+            visual_state.update(status="empty",error=None)
+            return 0
+        visual_state.update(status="loading" if visual_encoder is None else "indexing",error=None)
+        visual_encoder=encoder()
+        visual_state["model"]=visual_encoder.identity
+        n=index_pages(store,visual_root,visual_encoder,limit=2)
+        visual_state.update(status="indexing" if pending(store,visual_encoder.identity,limit=1) else "ready",error=None)
+        return n
+    except Exception as exc:
+        visual_state.update(status="failed",error=type(exc).__name__)
+        print("Native visual indexing failed:",type(exc).__name__,flush=True)
+        return 0
+    finally:
+        visual_lock.release()
+
+def visual_health():
+    from .visual_retrieval import enabled
+    if not enabled():
+        return {"enabled":False,"status":"disabled"}
+    with store.connect() as db:
+        count=db.execute("SELECT count(*) FROM visual_pages p JOIN snippet_sources s ON p.item_id=s.item_id WHERE s.active=1").fetchone()[0]
+        indexed=db.execute("""SELECT count(*) FROM visual_embeddings v JOIN snippet_sources s ON v.item_id=s.item_id
+             WHERE s.active=1 AND v.model=?""",(visual_state["model"],)).fetchone()[0]
+    return {"enabled":True,**visual_state,"indexed_pages":indexed,"candidate_pages":count}
+
 
 def manifest():
     with httpx.Client(timeout=10,trust_env=False) as c:
@@ -67,7 +105,22 @@ def ontology_search(query:str,scope:Scope,mode:Mode="multimodal_ontorank",top_k:
     if mode!="keyword_strict" and model_config()["embedding"]:
         try: vector=embed(query,query=True)
         except Exception: warning="Embedding provider unavailable; lexical fallback."
-    result=store.search(query,scope,mode,top_k,vector,model,include_drafts,include_deprecated,as_of)
+    visual_query=None; native_model=None
+    from .visual_retrieval import enabled
+    if enabled() and mode in MODAL and visual_encoder is not None:
+        # Do not load/send a native query when the profile has no indexed pages.
+        with store.connect() as db:
+            eligible=any(store.visible(store._item(r),scope,include_drafts,include_deprecated,as_of)
+                for r in db.execute("""SELECT k.* FROM knowledge_items k JOIN visual_embeddings v ON k.id=v.item_id
+                    WHERE v.model=? AND k.effective_status='learned'""",(visual_encoder.identity,)))
+        if eligible:
+            try:
+                visual_query=visual_encoder.query(query);native_model=visual_encoder.identity
+            except Exception:
+                warning=(warning+" " if warning else "")+"Native visual retrieval unavailable."
+    result=store.search(query,scope,mode,top_k,vector,model,include_drafts,include_deprecated,as_of,
+        visual_query=visual_query,visual_model=native_model)
+    if enabled(): result["native_visual_status"]=visual_health()["status"]
     if warning: result["warning"]=warning
     result["search_id"]=store.record_search(query,scope,result)
     return result|{"embedding_model":model}
@@ -158,6 +211,11 @@ async def lifespan(app):
                 try: await asyncio.to_thread(reindex,5)
                 except Exception: pass # Health and explicit reindex expose provider state.
             await asyncio.sleep(90)
+    async def visual_loop():
+        from .visual_retrieval import enabled
+        while enabled():
+            n=await asyncio.to_thread(reindex_visual)
+            await asyncio.sleep(2 if n else 60)
     async def learning_loop():
         while True:
             try:
@@ -170,7 +228,7 @@ async def lifespan(app):
             except Exception:
                 pass # Queued status is visible; service/manifest may not yet be ready.
             await asyncio.sleep(12)
-    tasks=[asyncio.create_task(index_loop()),asyncio.create_task(learning_loop())]
+    tasks=[asyncio.create_task(index_loop()),asyncio.create_task(learning_loop()),asyncio.create_task(visual_loop())]
     try:
         async with mcp.session_manager.run(): yield
     finally:
@@ -185,7 +243,7 @@ async def invalid(req,exc): return JSONResponse({"detail":str(exc)},status_code=
 async def missing(req,exc): return JSONResponse({"detail":"Unknown or inaccessible object"},status_code=404)
 
 @app.get("/health")
-def health(): return {"ready":True,"embedding_configured":model_config()["embedding"]}
+def health(): return {"ready":True,"embedding_configured":model_config()["embedding"],"native_visual":visual_health()}
 @app.get("/internal/domains")
 def domains(): return store.domains()
 class Domain(BaseModel):
@@ -333,7 +391,18 @@ def complete(job:str,q:dict):
             db.execute("""INSERT INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (e["id"],d["id"],e["page_num"],e["element_type"],dump(box),e["page_width"],e["page_height"],e["page_image_path"],e.get("crop_image_path"),e["raw_text"],e.get("table_html"),e.get("table_markdown"),e.get("summary"),int(e.get("vision_enriched",False))))
             body=e["raw_text"][:16000].strip()
-            if body or e.get("table_markdown") or e.get("summary"):
+            if e["element_type"]=="page_image":
+                expected=f"{d['id']}/pages/page_{e['page_num']}.png"
+                if box!=[0,0,1,1] or e["page_image_path"]!=expected or e.get("crop_image_path") or body:
+                    raise ValueError("Invalid original page evidence")
+                anchor=store._learned(db,KnowledgeDraft(domain_id=d["domain_id"],
+                    title=f"{d['filename'][:160]} · p.{e['page_num']} · original page",concept_key="evidence-"+e["id"],
+                    body="Original page image. Inspect the pixels before drawing factual conclusions.",kind="snippet",
+                    source_kind="extracted", source_ref=d["filename"],source_version=d["sha256"],evidence_ids=[e["id"]]),
+                    source_key,d["sha256"],active=not bool(newer) and not hold_previous)
+                db.execute("INSERT INTO visual_pages VALUES(?,?,?,?,?)",(anchor,d["id"],e["page_num"],expected,e["id"]))
+                continue
+            if body or e.get("table_markdown") or e.get("summary") or e.get("crop_image_path"):
                 # Keep enriched evidence separate: raw/text retrieval must not index vision summaries.
                 body=body or f'Extracted {e["element_type"]} on page {e["page_num"]}.'
                 store._learned(db,KnowledgeDraft(domain_id=d["domain_id"],title=f'{d["filename"]} · p.{e["page_num"]} · {e["element_type"]}'[:200],concept_key="evidence-"+e["id"],body=body,kind="snippet",source_kind="extracted",source_ref=d["filename"],source_version=d["sha256"],evidence_ids=[e["id"]]),source_key,d["sha256"],active=not bool(newer) and not hold_previous)

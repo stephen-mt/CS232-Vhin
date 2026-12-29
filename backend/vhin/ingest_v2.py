@@ -35,6 +35,18 @@ def call(path,data=None):
     with httpx.Client(timeout=60,trust_env=False) as c:
         r=c.post(ONT+path,json=data);r.raise_for_status();return r.json()
 
+def raster_only_evidence(raster,reason):
+    """Real full-page evidence when native visual retrieval is enabled but
+    layout analysis cannot produce reliable elements. No fabricated OCR text."""
+    entries=[{"id":uid(),"page_num":n,"element_type":"page_image","bbox":[0,0,1,1],
+        "page_width":w,"page_height":h,"page_image_path":name,"crop_image_path":None,
+        "raw_text":"","table_markdown":None,"table_html":None,"summary":None,"vision_enriched":False}
+        for n,(name,w,h) in sorted(raster.items())]
+    return {"pages":len(raster),"evidence":entries,"processing":{"quality":"partial",
+        "conversion_status":"raster_only","layout_failure":reason,"pages_with_evidence":len(entries),
+        "elements":len(entries),"visual_elements":len(entries),"vision_attempted":0,"vision_enriched":0,
+        "vision_enabled":False,"vision_missing":len(entries)}}
+
 def extract(job):
     # Local recognition must not send usage telemetry. Explicitly configured
     # vision is the only supported external document processing call.
@@ -77,8 +89,14 @@ def extract(job):
         if os.getenv("VHIN_DOCLING_MODELS"):opts.artifacts_path=Path(os.environ["VHIN_DOCLING_MODELS"])
         if os.getenv("VHIN_OCR","on")=="off":opts.do_ocr=False
         converter=DocumentConverter(format_options={InputFormat.PDF:PdfFormatOption(pipeline_options=opts),InputFormat.IMAGE:ImageFormatOption(pipeline_options=opts)})
-        result=converter.convert(local,max_num_pages=60,max_file_size=20*1024*1024,raises_on_error=False)
-        if result.status.value not in ("success","partial_success"):raise ValueError("Docling conversion: "+result.status.value)
+        native_enabled=os.getenv("VHIN_NATIVE_VISUAL","off")=="on"
+        try:
+            result=converter.convert(local,max_num_pages=60,max_file_size=20*1024*1024,raises_on_error=False)
+            if result.status.value not in ("success","partial_success"):
+                raise ValueError("Docling conversion: "+result.status.value)
+        except Exception as exc:
+            if not native_enabled:raise
+            return raster_only_evidence(raster,type(exc).__name__)
         doc=result.document;entries=[];skipped={};vision_enabled=model_config()["vision"]
         fallback_count=caption_count=0
         def skip(reason):skipped[reason]=skipped.get(reason,0)+1
@@ -133,7 +151,9 @@ def extract(job):
                             "page_image_path":name,"crop_image_path":crop,"raw_text":"","table_markdown":None,"table_html":None,
                             "summary":None,"vision_enriched":False})
                         fallback_count+=1
-        if not entries:raise ValueError("No evidence with reliable page coordinates")
+        if not entries:
+            if native_enabled:return raster_only_evidence(raster,"no_reliable_layout")
+            raise ValueError("No evidence with reliable page coordinates")
         visual_count=sum(bool(e["crop_image_path"]) for e in entries)
         report={"vision_attempted":0,"vision_enriched":0,"vision_calls":0,"vision_retries":0,"vision_missing":visual_count,
                 "vision_unenriched_reasons":{"vision_disabled":visual_count} if visual_count else {}}

@@ -37,3 +37,31 @@ def test_bbox():
     assert normalized_bbox((10,20,90,80),100,100,"TOPLEFT")==pytest.approx([.1,.2,.9,.8])
     assert crop_bounds([0,0,1,1],100,100)==(0,0,100,100)
     with pytest.raises(ValueError):normalized_bbox((10,20,10,80),100,100,"TOPLEFT")
+
+
+@pytest.mark.asyncio
+async def test_visual_tool_uses_real_function_response_part():
+    from vhin.agent import VisualToolResult
+    from PIL import Image
+    import io
+    buf=io.BytesIO();Image.new("RGB",(16,16),"green").save(buf,format="PNG");image=buf.getvalue()
+    def response(name,args):
+        return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(role="model",
+            parts=[types.Part(function_call=types.FunctionCall(name=name,args=args))]))])
+    count=0
+    async def generate(**kwargs):
+        nonlocal count
+        count+=1
+        if count==1:
+            assert "inspect_visual_evidence" in {t.name for t in kwargs["config"].tools[0].function_declarations}
+            return response("inspect_visual_evidence",{"evidence_id":"e","kind":"page"})
+        tool=kwargs["contents"][-1].parts[0].function_response
+        assert tool.parts[0].inline_data.data==image
+        assert tool.parts[0].inline_data.mime_type=="image/png"
+        assert tool.response=={"result":{"evidence_id":"e"}}
+        return response("finish_analysis",{"answer":"Observed"})
+    async def dispatch(name,args):
+        return VisualToolResult({"evidence_id":"e"},image,"image/png") if name=="inspect_visual_evidence" else {"answer":args["answer"]}
+    async def emit(*args): pass
+    p={"instructions":"","datasets":[],"tools":["ontology_search"]}
+    assert await run_agent(p,[],"Inspect",dispatch,emit,generate)=={"answer":"Observed"}

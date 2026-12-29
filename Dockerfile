@@ -4,7 +4,7 @@ WORKDIR /src/frontend
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
-COPY evaluation/tatqa_manifest.json evaluation/tatqa_lexical_result.json evaluation/tatqa_dense_result.json evaluation/tatqa_agent_pilot.json /src/evaluation/
+COPY evaluation/tatqa_manifest.json evaluation/tatqa_lexical_result.json evaluation/tatqa_dense_result.json evaluation/tatqa_agent_pilot.json evaluation/multimedia_manifest.json evaluation/multimedia_baseline.json /src/evaluation/
 RUN npm run build
 
 FROM python:3.12-slim-bookworm AS base
@@ -27,6 +27,16 @@ CMD ["uvicorn","vhin.warehouse:app","--host","0.0.0.0","--port","8012"]
 FROM base AS ontology
 COPY evaluation evaluation
 RUN uv sync --locked --no-dev --no-install-project --extra local-embedding
+USER vhin
+CMD ["uvicorn","vhin.ontology_service:app","--host","0.0.0.0","--port","8011"]
+
+# Optional native retriever uses the existing locked CPU Torch/Transformers
+# packages in the ingest extra. No Docling pipeline is executed by this service.
+FROM base AS ontology-visual
+COPY evaluation evaluation
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libglib2.0-0 libgl1 && rm -rf /var/lib/apt/lists/* \
+    && uv sync --locked --no-dev --no-install-project --extra local-embedding --extra ingest
+ENV HF_HOME=/data/ontology/visual-models HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
 USER vhin
 CMD ["uvicorn","vhin.ontology_service:app","--host","0.0.0.0","--port","8011"]
 
