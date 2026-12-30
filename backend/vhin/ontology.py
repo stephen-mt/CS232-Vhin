@@ -19,7 +19,7 @@ from .documents import normalize
 from .metrics import definitions, compile_metric, MetricQuery
 from .retrieval import bm25
 
-KINDS = ("domain", "dataset", "metric", "concept", "document", "knowledge")
+KINDS = ("domain", "dataset", "metric", "concept", "document", "knowledge", "page")
 MAX_ASSETS = 1000
 
 
@@ -41,6 +41,10 @@ class Concept(Strict):
     description: str = Field(max_length=2000)
     aliases: list[str] = Field(default_factory=list,max_length=30)
     assets: list[str] = Field(default_factory=list,max_length=30)
+
+
+class Domain(Concept):
+    parent: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,80}$")
 
 
 class KnowledgeInput(Strict):
@@ -92,7 +96,7 @@ class CatalogConfig(Strict):
     snapshot_id: str | None = None
     demo_version: str | None = None
     datasets: dict[str,DatasetMetadata] = Field(default_factory=dict,max_length=64)
-    domains: list[Concept] = Field(default_factory=list,max_length=30)
+    domains: list[Domain] = Field(default_factory=list,max_length=30)
     concepts: list[Concept] = Field(default_factory=list,max_length=100)
     relationships: list[Relation] = Field(default_factory=list,max_length=100)
     document_links: list[DocumentLink] = Field(default_factory=list,max_length=100)
@@ -241,19 +245,39 @@ class Ontology:
                 provenance=table["provenance_table"]
                 if provenance!=name and provenance in self.tables:
                     self._link("dataset:"+name,"dataset:"+provenance,"field_provenance")
-        # Domains organize declared assets; they never expand retrieval candidates.
+        # Resolve hierarchy after assets, then validate every parent; no cycles.
+        groups = {}
         for path, config in configs:
             for group in config.get("domains", []):
                 ident = "domain:"+group["id"]
                 refs = group["assets"]
-                if ident in self.nodes or not refs or any(ref not in self.nodes or
-                        self.nodes[ref]["kind"] in ("domain","knowledge") for ref in refs):
+                if ident in groups or not refs or any(ref not in self.nodes or
+                        self.nodes[ref]["kind"] in ("domain","knowledge","page") for ref in refs):
                     self.warnings.append(f"{path}: unresolved or duplicate domain {ident}")
                     continue
-                self._put(ident, "domain", group["title"], group["description"],
-                          {"aliases":group["aliases"],"source":path})
-                for ref in refs:
-                    self._link(ident,ref,"contains")
+                groups[ident] = (path, group)
+        for ident, (path, group) in groups.items():
+            seen = {ident}
+            parent = group.get("parent")
+            valid = True
+            while parent:
+                key = "domain:"+parent
+                if key in seen or key not in groups:
+                    valid = False
+                    break
+                seen.add(key)
+                parent = groups[key][1].get("parent")
+            if not valid:
+                self.warnings.append(f"{path}: invalid domain hierarchy {ident}")
+                continue
+            self._put(ident, "domain", group["title"], group["description"],
+                      {"aliases":group["aliases"],"source":path,
+                       "parent_id":"domain:"+group["parent"] if group.get("parent") else None})
+            for ref in group["assets"]:
+                self._link(ident,ref,"contains")
+        for ident, node in list(self.nodes.items()):
+            if node["kind"] == "domain" and node.get("parent_id") in self.nodes:
+                self._link(node["parent_id"],ident,"contains")
 
     def attach_classifications(self, annotations, evidence_lookup):
         """Add source-backed metadata to in-scope document assets, not ranking."""

@@ -28,6 +28,7 @@ from .workspace import Workspace
 from .metrics import compile_metric, compose_metrics, MetricInput, MetricQuery
 from .warehouse import guard
 from .ontology import Ontology, KINDS, KnowledgeInput, knowledge_record, same_evidence
+from .knowledge import KnowledgeStore, PageInput, page_record, available, attach_pages
 from .charts import ChartRequest, chart
 from .agent import AgentFailure, run_agent, VisualToolResult, compact
 from .provider import model_config, embedding_model, embed
@@ -421,6 +422,7 @@ async def ontology_for(document_ids=None, *, require_warehouse=False):
     catalog=Ontology(current,store.list_documents(),document_ids=document_ids)
     catalog.attach_classifications(classification.annotations(store),store.evidence)
     catalog.attach_knowledge(state.knowledge(),store.evidence)
+    attach_pages(catalog, KnowledgeStore(state).pages(effective=True), store.evidence)
     if unavailable:catalog.warnings.append("Warehouse unavailable; only document assets are shown.")
     return catalog
 
@@ -465,6 +467,50 @@ async def update_knowledge(ident:str,q:KnowledgeUpdate):
 def delete_knowledge(ident:str,revision:int):
     state.delete_knowledge(ident,revision)
     return {"deleted":True}
+
+
+class PageUpdate(PageInput):
+    revision: int = Field(ge=1)
+
+
+class PageTransition(BaseModel):
+    revision: int = Field(ge=1)
+    action: Literal["publish","certify","archive"]
+
+
+@app.get("/api/ontology/pages")
+async def ontology_pages():
+    catalog = await ontology_for()
+    return [p | {"available":available(p,catalog,store.evidence)} for p in KnowledgeStore(state).pages()]
+
+
+@app.post("/api/ontology/pages")
+async def create_page(q:PageInput):
+    return KnowledgeStore(state).create_page(page_record(q,await ontology_for(),store.evidence))
+
+
+@app.put("/api/ontology/pages/{ident}")
+async def edit_page(ident:str,q:PageUpdate):
+    data = PageInput.model_validate(q.model_dump(exclude={"revision"}))
+    return KnowledgeStore(state).edit_page(ident,q.revision,page_record(data,await ontology_for(),store.evidence))
+
+
+@app.post("/api/ontology/pages/{ident}/transition")
+async def transition_page(ident:str,q:PageTransition):
+    memory = KnowledgeStore(state)
+    history = memory.page_history(ident)
+    if not history or history[0]["revision"] != q.revision:
+        raise ValueError("Page revision changed; refresh")
+    if q.action != "archive" and not available(history[0],await ontology_for(),store.evidence):
+        raise ValueError("Page references are no longer available")
+    return memory.transition(ident,q.revision,q.action)
+
+
+@app.get("/api/ontology/pages/{ident}/history")
+def page_history(ident:str):
+    history = KnowledgeStore(state).page_history(ident)
+    if not history: raise KeyError(ident)
+    return history
 
 
 @app.get("/api/metrics")
