@@ -10,6 +10,9 @@ dependencies = [
 [project.optional-dependencies]
 ingest = ["docling>=2.75", "torch", "torchvision"]
 local-embedding = ["fastembed>=0.6", "socksio>=1.0"]
+mcp = [
+    "mcp>=1.29,<2",
+]
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.25", "reportlab>=4"]
 [tool.pytest.ini_options]
