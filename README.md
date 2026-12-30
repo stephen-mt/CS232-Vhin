@@ -1,6 +1,6 @@
 # Vhin
 
-Process multimodal documents, retrieve source evidence and turn extracted fields into queryable data.
+Process multimodal documents, retrieve source evidence and turn extracted fields into queryable data. The ontology branch adds versioned modeled Pages, learned snippets, authority-aware context retrieval and local MCP integration.
 
 ![Architecture](assets/architecture.svg)
 

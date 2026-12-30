@@ -65,3 +65,12 @@ cd frontend && npm ci && npm test && npm run build
 For a running stack, use `python3 scripts/smoke.py --document data/retail-policy.pdf --processing layout` with httpx installed. Add `--index` or `--chat` only with configured models. Unit/integration tests are not live-model benchmarks.
 
 Imported schema-v2 reports are checked for basic shape and valid metric ranges. The interface never runs an experiment by importing a file; archived results remain historical measurements.
+
+## Managed ontology validation
+
+```sh
+uv run --extra mcp pytest backend/tests/test_managed_ontology.py backend/tests/test_ontology_mcp.py -q
+PYTHONPATH=backend uv run python evaluation/ontology_rank.py
+```
+
+The lifecycle tests cover draft/published revision separation, source invalidation, deduplication, exact quotes, fixture model extraction, modeled precedence, hybrid vector coverage, scoped feedback, Manager API and MCP stdio. The four-case offline fixture reports pairwise precedence of certified Pages over deliberately competing observations for BM25 and authority modes, not a general accuracy or latency claim. Live Gemini learning quality, cross-session business-answer accuracy and dense-model retrieval remain separate evaluation tasks.

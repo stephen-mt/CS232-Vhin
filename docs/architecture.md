@@ -51,8 +51,18 @@ Before reuse or publication, source hashes, quotes, typed values and schema are 
 
 ## Ontology and Data Agent
 
-Ontology connects real datasets, columns, grain, keys, business metrics, documents and user-authored knowledge and source-linked document types. Definitions are bound to an applicable snapshot or evidence source. There is no automatic knowledge learning or graph ranking.
+Ontology connects real datasets, columns, grain, keys, business metrics, documents and user-authored knowledge and source-linked document types. Definitions are bound to an applicable snapshot or evidence source. The original document retrieval remains independent; the managed context extension below adds opt-in learning and authority ranking without graph propagation.
 
 The Gemini agent chooses tools for document search, visual inspection, ontology lookup, metric execution and guarded SQL. When enabled, it can inspect staged sources and queue processing. Tool calls, SQL, results and model timings stream to the workspace; final answers retain source citations. These are execution receipts and reference checks, not semantic answer verification. Private model reasoning is not displayed.
 
 Vhin is a local analytical workspace, not a multi-tenant security boundary. Source citations and field validation support verification but do not guarantee answer accuracy.
+
+## Managed ontology branch
+
+The `ontology` branch retains the three-service document workflow. It adds a local, versioned knowledge layer in the API's existing SQLite workspace database. Pages have immutable revisions and an effective published/certified revision; a draft edit does not replace the effective revision. Domains can be declared in YAML or added in the Manager. Modeled Pages are presented alongside existing concepts, metrics and legacy workspace notes.
+
+Learned snippets retain a source digest, literal quote and document evidence ID or saved SQL receipt. Exact repeated observations are deduplicated; rejected snippets stay rejected. Unavailable document generations, missing receipts and incompatible snapshots are filtered before context retrieval. Learning is opt-in (`VHIN_ONTOLOGY_AUTO_LEARN=on`) or explicitly authorized per source. It sends bounded text/table or SQL excerpts plus relevant catalog labels to the configured Gemini model, never query result rows; a valid quote does not establish the semantic correctness of the extracted claim. Automatic learning runs at most five new attempts per 60-second cycle and records failures for explicit retry.
+
+Context search remains independent of document evidence search. BM25 is the baseline; authority mode adds interpretable relevance, certification, freshness and bounded feedback. Hybrid mode uses the configured embedding model and a separately built version-keyed context index. Modeled precedence applies to matching concept/domain keys, not unrelated knowledge. The conflict list denotes possible overlap, not proven logical contradictions. The ranking is Vhin's own baseline, not Databricks' proprietary OntoRank. Graph propagation is deliberately deferred.
+
+Agents can inspect Pages/snippets, record useful context, and optionally create draft Pages. The Manager allows review, publish/certify/archive, history, source learning, search comparison and recent usage. External local agents can connect using the official MCP SDK over stdio; writes are disabled unless the operator opts in. This is still a single-user local workspace: no enterprise governance, source-tool ACL inheritance or managed connector ecosystem.

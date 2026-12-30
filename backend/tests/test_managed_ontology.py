@@ -120,3 +120,32 @@ def test_feedback_scoped_and_separate_from_citation(memory):
     memory.submit_feedback(another,"concept:revenue","helpful",actor="session:a")
     assert memory.feedback_counts(c)["concept:revenue"]["helpful"]==1
     assert memory.usage()["assets"]["concept:revenue"]["cited"]==1
+
+
+def test_manager_end_to_end_api(tmp_path,monkeypatch):
+    from fastapi.testclient import TestClient
+    from vhin import api_v2
+    from vhin.documents import DocumentStore
+    monkeypatch.setattr(api_v2,"state",Workspace(tmp_path/"sessions.db"))
+    monkeypatch.setattr(api_v2,"store",DocumentStore(tmp_path/"documents.db"))
+    async def warehouse(method,path,data=None,timeout=25):
+        return {"snapshot_id":"custom","tables":{}}
+    monkeypatch.setattr(api_v2,"warehouse",warehouse)
+    with TestClient(api_v2.app) as client:
+        domain=client.post("/api/ontology/domains",json={"title":"Finance"}).json()
+        child=client.post("/api/ontology/domains",json={"title":"Revenue","parent_id":domain["id"]}).json()
+        assert child["parent_id"]==domain["id"]
+        draft=client.post("/api/ontology/pages",json={"title":"Net revenue","description":"Only completed orders count",
+            "domain_id":child["id"],"concept_key":"revenue","asset_ids":[child["id"]]}).json()
+        assert draft["state"]=="draft"
+        ident=draft["id"]
+        path="/api/ontology/pages/"+ident+"/transition"
+        assert client.post(path,json={"revision":1,"action":"publish"}).json()["state"]=="published"
+        assert client.post(path,json={"revision":2,"action":"certify"}).json()["state"]=="certified"
+        context=client.post("/api/ontology/context-search",json={"query":"Net revenue","kind":"page"}).json()
+        assert context["results"][0]["id"]=="page:"+ident
+        assert client.post("/api/ontology/feedback",json={"search_id":context["search_id"],"asset_id":"page:"+ident,"rating":"helpful"}).status_code==200
+        manager=client.get("/api/ontology/manager").json()
+        assert manager["counts"]["pages"]==1 and manager["usage"]["searches"]==1
+        assert len(client.get("/api/ontology/pages/"+ident+"/history").json())==3
+        assert client.post("/api/ontology/learn",json={"source_kind":"sql","source_id":"unknown"}).status_code==400

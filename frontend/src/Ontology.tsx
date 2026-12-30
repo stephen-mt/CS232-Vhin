@@ -3,10 +3,11 @@ import {ArrowRight,BookOpen,Database,FileText,Sigma,Network,RefreshCw,ChevronLef
 import {api} from './api'
 import {Select} from './Select'
 import {KnowledgeEditor} from './Knowledge'
+import {OntologyManager} from './OntologyManager'
 import {Empty,ErrorMessage,Heading,Spinner,FilterInput,Tabs,fmt,type Row} from './ui'
 
-const icons={domain:FolderTree,dataset:Database,metric:Sigma,concept:BookOpen,document:FileText,knowledge:NotebookPen}
-const kinds=[{value:'domain',label:'Domains'},{value:'dataset',label:'Datasets'},{value:'metric',label:'Metrics'},{value:'concept',label:'Concepts'},{value:'document',label:'Documents'},{value:'knowledge',label:'Knowledge'}]
+const icons={domain:FolderTree,dataset:Database,metric:Sigma,concept:BookOpen,document:FileText,knowledge:NotebookPen,page:BookOpen,snippet:FileText}
+const kinds=[{value:'domain',label:'Domains'},{value:'dataset',label:'Datasets'},{value:'metric',label:'Metrics'},{value:'concept',label:'Concepts'},{value:'document',label:'Documents'},{value:'knowledge',label:'Knowledge'},{value:'page',label:'Pages'},{value:'snippet',label:'Snippets'}]
 function AssetIcon({kind,size=17}:{kind:string;size?:number}){const Icon=icons[kind as keyof typeof icons]||BookOpen;return <Icon size={size}/>}
 
 function Columns({asset}:{asset:Row}){
@@ -40,7 +41,7 @@ export function AssetDetail({asset,choose,inspect,full=false}:{asset:Row;choose?
    {m&&<section><h3>Metric definition</h3><p>Base table: <strong>{m.base_table}</strong></p><pre className="sql">{m.sql_expression}</pre><dl className="meta-grid"><div><dt>Fixed filters</dt><dd>{Object.entries(m.default_filters||{}).map(([k,v])=>k+' = '+v).join(', ')||'None'}</dd></div><div><dt>Date field</dt><dd>{m.time_column}</dd></div><div><dt>Group by</dt><dd>{m.allowed_dimensions?.join(', ')||'Total'}</dd></div></dl></section>}
    {asset.kind==='document'&&asset.classification&&<section><h3>Document classification</h3><p><strong>{asset.classification.label.replaceAll('_',' ')}</strong> · {asset.classification.taxonomy_name}</p><small>Model prediction · {asset.classification.model}</small><p className="break">{asset.classification.source.quote}</p>{inspect&&<button onClick={()=>inspect(asset.classification.source.evidence_id)}>Inspect source · Page {asset.classification.source.page} <ArrowRight size={14}/></button>}</section>}
    {asset.kind==='document'&&<section><h3>Source document</h3><dl className="meta-grid"><div><dt>Pages</dt><dd>{asset.pages}</dd></div><div><dt>Evidence</dt><dd>{asset.evidence_count??'—'}</dd></div><div><dt>Processing</dt><dd>{asset.processing_strategy} · v{asset.generation||1}{asset.active_version?' · active':' · historical'}</dd></div></dl>{inspect&&<div className="actions"><button onClick={openSource}>Inspect evidence <ArrowRight size={15}/></button><a className="subtle-link" href={'/api/documents/'+asset.document_id+'/source'}>Download original</a></div>}<details><summary>Source hash</summary><p className="mono break">{asset.sha256}</p></details><ErrorMessage message={error}/></section>}
-   {asset.kind==='knowledge'&&<section><h3>Source evidence</h3>{asset.evidence_links?.length?asset.evidence_links.map((e:Row)=><div className="knowledge-link" key={e.id}><FileText size={16}/><span>{e.filename} · p. {e.page_num} · {e.element_type.replaceAll('_',' ')}</span>{inspect&&<button onClick={()=>inspect(e.id)}>Inspect <ArrowRight size={14}/></button>}</div>):<p className="muted">User-authored context without document evidence.</p>}{!!asset.aliases?.length&&<small>Aliases: {asset.aliases.join(', ')}</small>}</section>}
+   {['knowledge','page','snippet'].includes(asset.kind)&&<section><h3>Source evidence</h3>{asset.state&&<p>{asset.state} · {asset.concept_key}</p>}{asset.quote&&<blockquote>{asset.quote}</blockquote>}{asset.evidence_links?.length?asset.evidence_links.map((e:Row)=><div className="knowledge-link" key={e.id}><FileText size={16}/><span>{e.filename} · p. {e.page_num} · {e.element_type.replaceAll('_',' ')}</span>{inspect&&<button onClick={()=>inspect(e.id)}>Inspect <ArrowRight size={14}/></button>}</div>):<p className="muted">User-authored context without document evidence.</p>}{!!asset.aliases?.length&&<small>Aliases: {asset.aliases.join(', ')}</small>}</section>}
    {!!asset.related_assets?.length&&<section><h3>Related assets</h3><div className="actions wrap">{asset.related_assets.map((r:Row)=>choose?<button key={r.id} onClick={()=>choose(r.id)}><AssetIcon kind={r.kind} size={14}/>{r.title}</button>:<span className="badge" key={r.id}>{r.title}</span>)}</div></section>}
  </div>
  return <div className="asset-detail">
@@ -49,6 +50,7 @@ export function AssetDetail({asset,choose,inspect,full=false}:{asset:Row;choose?
  </div>
 }
 export function Ontology({docs,inspect,snapshotId}:{docs:Row[];inspect:(id:string)=>void;snapshotId?:string}){
+ const [manager,setManager]=useState(false)
  const [kind,setKind]=useState(''),[query,setQuery]=useState(''),[offset,setOffset]=useState(0),[report,setReport]=useState<Row|null>(null),[asset,setAsset]=useState<Row|null>(null)
  const [loading,setLoading]=useState(true),[detailLoading,setDetailLoading]=useState(false),[error,setError]=useState(''),[revision,setRevision]=useState(0)
  const [editor,setEditor]=useState<{entry?:Row;initialAsset?:Row|null}|null>(null),[records,setRecords]=useState<Row[]>([]),[confirmDelete,setConfirmDelete]=useState<Row|null>(null),[deleting,setDeleting]=useState(false)
@@ -76,8 +78,9 @@ export function Ontology({docs,inspect,snapshotId}:{docs:Row[];inspect:(id:strin
  }
  const record=asset?.kind==='knowledge'?records.find(r=>'knowledge:'+r.id===asset.id):null
  const inactive=records.filter(r=>!r.active)
+ if(manager)return <OntologyManager docs={docs} inspect={inspect} onClose={()=>{setManager(false);setRevision(v=>v+1)}}/>
  return <>
-   <Heading title="Ontology" description="Explore datasets, business definitions and linked source evidence." action={<><button onClick={()=>{setRevision(v=>v+1);if(selected.current)void choose(selected.current)}}><RefreshCw size={15}/> Refresh</button><button className="primary" onClick={()=>{setConfirmDelete(null);setEditor({initialAsset:asset})}}><Plus size={15}/> Add knowledge</button></>}/>
+   <Heading title="Ontology" description="Explore datasets, business definitions and linked source evidence." action={<><button onClick={()=>setManager(true)}>Manage ontology</button><button onClick={()=>{setRevision(v=>v+1);if(selected.current)void choose(selected.current)}}><RefreshCw size={15}/> Refresh</button><button className="primary" onClick={()=>{setConfirmDelete(null);setEditor({initialAsset:asset})}}><Plus size={15}/> Add knowledge</button></>}/>
    <ErrorMessage message={error}/>
    {report?.warnings?.map((w:string)=><p className="notice" key={w}>{w}</p>)}
    <section className="panel catalog-grid">

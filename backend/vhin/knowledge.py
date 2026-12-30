@@ -20,8 +20,10 @@ class PageInput(KnowledgeInput):
 
 
 def page_record(request, catalog, evidence_lookup):
-    if request.domain_id not in catalog.nodes:
+    if request.domain_id not in catalog.nodes or catalog.nodes[request.domain_id]["kind"]!="domain":
         raise ValueError("Choose an existing domain")
+    if any(catalog.nodes.get(ref,{}).get("kind") in ("page","snippet","knowledge") for ref in request.asset_ids):
+        raise ValueError("Link underlying assets rather than other knowledge records")
     return knowledge_record(request, catalog, evidence_lookup)
 
 
@@ -56,6 +58,24 @@ class KnowledgeStore:
                 id TEXT PRIMARY KEY, source_key TEXT NOT NULL, data TEXT NOT NULL,
                 state TEXT NOT NULL, created_at TEXT NOT NULL)""")
             db.execute("CREATE INDEX IF NOT EXISTS ontology_snippet_sources ON ontology_snippets(source_key)")
+
+    def create_domain(self, title, description, parent_id, asset_ids, catalog):
+        if parent_id and catalog.nodes.get(parent_id,{}).get("kind")!="domain":
+            raise ValueError("Unknown parent domain")
+        if any(catalog.nodes.get(a,{}).get("kind") not in ("dataset","metric","concept","document") for a in asset_ids):
+            raise ValueError("Link existing datasets, metrics, concepts or documents")
+        ident="domain:"+uid()
+        data={"id":ident,"title":title,"description":description,"parent_id":parent_id,
+              "asset_ids":list(dict.fromkeys(asset_ids))}
+        with self.workspace.db(True) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS ontology_domains(id TEXT PRIMARY KEY,data TEXT NOT NULL)")
+            db.execute("INSERT INTO ontology_domains VALUES(?,?)",(ident,dump(data)))
+        return data
+
+    def domains(self):
+        with self.workspace.db() as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='ontology_domains'").fetchone():return []
+            return [json.loads(r[0]) for r in db.execute("SELECT data FROM ontology_domains ORDER BY rowid")]
 
     def _usage_schema(self,db):
         db.execute("""CREATE TABLE IF NOT EXISTS ontology_searches(
@@ -318,7 +338,10 @@ def snippet_record(claim, source, catalog):
     if claim.domain_id and (claim.domain_id not in catalog.nodes or catalog.nodes[claim.domain_id]["kind"] != "domain"):
         raise ValueError("Unknown snippet domain")
     assets = sorted(set(claim.asset_ids+source.get("source_assets",[])))
-    return claim.model_dump() | {k:v for k,v in source.items() if k not in ("text","source_assets")} | {"asset_ids":assets}
+    bound=source["bound_snapshot"]
+    if not bound and any(catalog.nodes.get(a,{}).get("kind") in ("dataset","metric","concept") for a in assets):
+        bound=catalog.snapshot_id
+    return claim.model_dump() | {k:v for k,v in source.items() if k not in ("text","source_assets")} | {"asset_ids":assets,"bound_snapshot":bound}
 
 
 def snippet_available(record, catalog, evidence_lookup, result_lookup, active_ids):
@@ -353,3 +376,15 @@ def attach_snippets(catalog, records, evidence_lookup, result_lookup, active_ids
             catalog._link(ident,ref,"derived_from")
         if record.get("domain_id"):
             catalog._link(record["domain_id"],ident,"contains")
+
+
+def attach_domains(catalog, records):
+    # Persisted domains created only under already existing domains; insertion
+    # order preserves hierarchy. Out-of-scope links are omitted.
+    for r in records:
+        if r["parent_id"] and r["parent_id"] not in catalog.nodes: continue
+        catalog._put(r["id"],"domain",r["title"],r["description"],{
+            "source":"Workspace domain","parent_id":r["parent_id"]})
+        if r["parent_id"]:catalog._link(r["parent_id"],r["id"],"contains")
+        for ref in r["asset_ids"]:
+            if ref in catalog.nodes:catalog._link(r["id"],ref,"contains")

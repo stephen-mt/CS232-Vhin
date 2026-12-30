@@ -79,6 +79,7 @@ export function Agent({docs,inspect,health,navigate,agentRequest}:{docs:Row[];in
  useEffect(()=>{
    try{localStorage.setItem('vhin.agent.developerDetails',developerDetails?'on':'off')}catch{/* browser storage is optional */}
  },[developerDetails])
+ const [allowOntologyWrite,setAllowOntologyWrite]=useState(false)
  const [allowIngest,setAllowIngest]=useState(false),[allowVisionIngest,setAllowVisionIngest]=useState(false),lastProcessingRequest=useRef(0)
  const [document,setDocument]=useState<string[]>([]),[strategy,setStrategy]=useState('structure'),[ranker,setRanker]=useState('bm25'),[pageAware,setPageAware]=useState(false)
  const [question,setQuestion]=useState(''),[live,setLive]=useState<Row|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('chat')
@@ -105,20 +106,20 @@ export function Agent({docs,inspect,health,navigate,agentRequest}:{docs:Row[];in
    setDocument([]);setStrategy('structure');setRanker('bm25');setPageAware(false);setAllowIngest(true);setAllowVisionIngest(false);setSettings(true)
    setQuestion('Inspect pending files in the volume inbox, choose appropriate extraction methods and queue processing. Explain each choice; use local methods unless I explicitly authorize Gemini visual enrichment.')
  },[agentRequest,busy,serverRunning])
- const cfg=session?.settings||{...selection(strategy,ranker,pageAware,document),allow_ingest:allowIngest&&!document.length,allow_vision_ingest:allowIngest&&!document.length&&allowVisionIngest}
+ const cfg=session?.settings||{...selection(strategy,ranker,pageAware,document),allow_ontology_write:allowOntologyWrite,allow_ingest:allowIngest&&!document.length,allow_vision_ingest:allowIngest&&!document.length&&allowVisionIngest}
  const manifest=catalogManifest&&{...catalogManifest,tables:Object.fromEntries(Object.entries(catalogManifest.tables||{}).filter(([,meta]:any)=>!cfg.document_ids||!(meta.source_document_ids||[]).some((id:string)=>!cfg.document_ids.includes(id))))}
  const metricDefinition=metrics.find(m=>m.id===metric)
  const unavailable=cfg.ranker==='maxsim'?!health.native_visual?.enabled:cfg.ranker!=='bm25'&&!health.providers?.embedding
  const indexConfig={strategy:cfg.strategy,ranker:cfg.ranker,page_aware:cfg.page_aware,document_ids:cfg.document_ids}
  async function updateIndex(){setIndexBusy(true);setError('');try{await api('/index',indexConfig);setIndexRevision(v=>v+1)}catch(e:any){setError(e.message)}finally{setIndexBusy(false)}}
- async function getSession(){if(session)return session.id;const s=await api('/sessions',{...selection(strategy,ranker,pageAware,document),allow_ingest:allowIngest&&!document.length,allow_vision_ingest:allowIngest&&!document.length&&allowVisionIngest});setSession({...s,turns:[]});return s.id}
+ async function getSession(){if(session)return session.id;const s=await api('/sessions',{...selection(strategy,ranker,pageAware,document),allow_ontology_write:allowOntologyWrite,allow_ingest:allowIngest&&!document.length,allow_vision_ingest:allowIngest&&!document.length&&allowVisionIngest});setSession({...s,turns:[]});return s.id}
  async function reload(id:string){
    const [s,ss,rs]=await Promise.all([api('/sessions/'+id),api('/sessions'),api('/sessions/'+id+'/results')]);setSession(s);setSessions(ss);setResults(rs);return s
  }
  async function load(id:string){
    if(running.current)return
    const seq=++request.current;setError('');setLive(null);setQuestion('');follow.current=true;setResultId('');setManualResult(null);setResults([])
-   if(!id){setLoading(false);setSession(null);setTab('chat');setSql('');setMetric('');setDimension('');setDocument([]);setStrategy('structure');setRanker('bm25');setPageAware(false);setAllowIngest(false);setAllowVisionIngest(false);setSettings(false);composer.current?.focus();return}
+   if(!id){setLoading(false);setSession(null);setTab('chat');setSql('');setMetric('');setDimension('');setDocument([]);setStrategy('structure');setRanker('bm25');setPageAware(false);setAllowIngest(false);setAllowVisionIngest(false);setAllowOntologyWrite(false);setSettings(false);composer.current?.focus();return}
    setLoading(true);setSession(null)
    try{const [s,rs]=await Promise.all([api('/sessions/'+id),api('/sessions/'+id+'/results')]);if(seq===request.current){setSession(s);setResults(rs);setTab('chat')}}
    catch(e:any){if(seq===request.current)setError(e.message)}finally{if(seq===request.current)setLoading(false)}
@@ -206,6 +207,7 @@ export function Agent({docs,inspect,health,navigate,agentRequest}:{docs:Row[];in
          <div className="fields"><label>Document scope<Select aria-label="Document scope" disabled={!!session||busy} searchable value="" options={[{value:'',label:session?scopedName:document.length?'Add document':'Active documents'},...readyDocs.filter(d=>!document.includes(d.id)).map(d=>({value:d.id,label:d.filename,description:d.strategy+' · v'+(d.generation||1)+(d.active?' · active':'')}))]} onChange={e=>{if(e.target.value){setDocument(old=>addDocumentVersion(old,e.target.value,readyDocs as {id:string;sha256:string}[]));setAllowIngest(false);setAllowVisionIngest(false)}}}/></label></div><details><summary>Advanced retrieval settings</summary><div className="fields"><label>Representation<Select aria-label="Retrieval method" disabled={!!session||busy} options={methods} value={cfg.strategy} onChange={e=>setStrategy(e.target.value)}/></label><label>Ranking<Select aria-label="Ranking" disabled={!!session||busy} options={cfg.strategy==='native'?[{value:'maxsim',label:'MaxSim'}]:rankers} value={cfg.ranker} onChange={e=>setRanker(e.target.value)}/></label></div>{cfg.strategy!=='native'&&<label className="checkbox"><input type="checkbox" checked={cfg.page_aware} disabled={!!session||busy} onChange={e=>setPageAware(e.target.checked)}/> Fuse region and page ranks</label>}<IndexCoverage config={indexConfig} docs={docs} revision={indexRevision} enabled={!unavailable}/>{cfg.ranker!=='bm25'&&<button type="button" disabled={indexBusy||busy||serverRunning||unavailable} onClick={updateIndex}>{indexBusy?'Indexing…':'Update missing index'}</button>}</details>
          {!!cfg.document_ids?.length&&<div className="actions wrap">{cfg.document_ids.map((id:string)=><button type="button" key={id} disabled={!!session||busy} onClick={()=>setDocument(old=>old.filter(x=>x!==id))}>{readyDocs.find(d=>d.id===id)?.filename||id} · {readyDocs.find(d=>d.id===id)?.strategy}{!session?' ×':''}</button>)}{!session&&<button type="button" onClick={()=>setDocument([])} disabled={busy}>Clear selection</button>}</div>}
          {!cfg.document_ids&&<small>Search uses the active processing version of each source at the start of each turn.</small>}
+         <label className="checkbox"><input type="checkbox" checked={!!cfg.allow_ontology_write} disabled={!!session||busy} onChange={e=>setAllowOntologyWrite(e.target.checked)}/> Allow agent to draft ontology Pages (human review required)</label>
          <label className="checkbox"><input type="checkbox" checked={!!cfg.allow_ingest} disabled={!!session||busy||!!document.length} onChange={e=>{setAllowIngest(e.target.checked);if(!e.target.checked)setAllowVisionIngest(false)}}/> Enable volume processing tools</label>{cfg.allow_ingest&&<small>Allows source inspection, queuing and Markdown export when requested. Source excerpts may be passed to the configured chat model.</small>}{cfg.allow_ingest&&<label className="checkbox"><input type="checkbox" checked={!!cfg.allow_vision_ingest} disabled={!!session||busy||!health.providers?.vision} onChange={e=>setAllowVisionIngest(e.target.checked)}/> Allow Gemini page previews and crop enrichment (external API)</label>}
          {session&&<small>Start a new conversation to change retrieval settings.</small>}
        </div>}

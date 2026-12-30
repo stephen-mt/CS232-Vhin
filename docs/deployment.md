@@ -120,3 +120,19 @@ cd frontend && npm ci && npm run dev
 ```
 
 Local state defaults to `/tmp/vhin-v3`. Keep the API and worker database, upload, evidence, volume and publication paths consistent. Run the warehouse and API with the same publication directory. Do not run multiple ingestion workers on one database.
+
+## Ontology branch
+
+Check out `ontology` and rebuild the standard three services. In Ontology, open **Manage ontology**. Create a domain if needed, then a Page draft linked to at least one asset/evidence item. Publish and certify only after human review. Edit creates a new draft while the earlier published revision remains effective.
+
+In **Learning sources**, choose an active evidence region or saved SQL receipt and explicitly authorize Gemini. To learn automatically from active documents and recent saved SQL, set `VHIN_ONTOLOGY_AUTO_LEARN=on` in `.env` and restart the API. This is an explicit data-transfer opt-in: source excerpts, SQL text and catalog labels are sent to the configured provider. SQL result rows and parameter values are not separately sent, but SQL/source text itself may contain sensitive literals. Keep automatic learning off if this is not authorized. Failed runs can be retried from the source panel.
+
+Under **Context search**, compare BM25 and authority-aware ranking. To try hybrid, configure an embedding model and build the context index; rebuild after Page or snippet changes. Document retrieval indexes are separate. Under **Data Agent → Conversation settings**, opt in to draft Page authoring before starting a conversation; agents cannot publish or certify.
+
+For a local MCP client, with Vhin running on loopback:
+
+```sh
+uv run --extra mcp python scripts/ontology_mcp.py
+```
+
+Configure the client's stdio command as `uv` with arguments `run --extra mcp python scripts/ontology_mcp.py` and working directory the Vhin checkout. By default it exposes read-only search, asset info and domains. Set `VHIN_MCP_ALLOW_WRITE=on` in the MCP client's environment to expose draft creation and feedback. This adapter trusts the local workspace operator; do not expose the API to untrusted networks.

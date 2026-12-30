@@ -1,6 +1,7 @@
 """Document-first local API. SQL remains isolated in the read-only warehouse."""
 from __future__ import annotations
 import asyncio
+from contextlib import asynccontextmanager
 import csv
 import hashlib
 import io
@@ -28,7 +29,7 @@ from .workspace import Workspace
 from .metrics import compile_metric, compose_metrics, MetricInput, MetricQuery
 from .warehouse import guard
 from .ontology import Ontology, KINDS, KnowledgeInput, knowledge_record, same_evidence
-from .knowledge import KnowledgeStore, PageInput, page_record, available, attach_pages, attach_snippets, snippet_available, document_source, sql_source
+from .knowledge import KnowledgeStore, PageInput, page_record, available, attach_pages, attach_snippets, snippet_available, document_source, sql_source, attach_domains
 from .learning import learn
 from .context_rank import rank_context, build_context_index, dense_context
 from .charts import ChartRequest, chart
@@ -42,7 +43,17 @@ state=Workspace(os.getenv("VHIN_SESSIONS_DB","/tmp/vhin-v3/sessions.db"))
 uploads=Path(os.getenv("VHIN_UPLOADS","/tmp/vhin-v3/uploads"))
 evidence_root=Path(os.getenv("VHIN_EVIDENCE","/tmp/vhin-v3/evidence"))
 uploads.mkdir(parents=True,exist_ok=True)
-app=FastAPI(title="Vhin document retrieval")
+@asynccontextmanager
+async def lifespan(_app):
+    task = asyncio.create_task(learning_loop()) if os.getenv("VHIN_ONTOLOGY_AUTO_LEARN","off")=="on" else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            await asyncio.gather(task,return_exceptions=True)
+
+app=FastAPI(title="Vhin document retrieval",lifespan=lifespan)
 index_lock=threading.Lock()
 index_status={"state":"idle"}
 
@@ -424,8 +435,9 @@ async def ontology_for(document_ids=None, *, require_warehouse=False):
                     if not meta.get("publication_id") or set(meta["source_document_ids"]).issubset(scope)}}
     catalog=Ontology(current,store.list_documents(),document_ids=document_ids)
     catalog.attach_classifications(classification.annotations(store),store.evidence)
-    catalog.attach_knowledge(state.knowledge(),store.evidence)
     memory = KnowledgeStore(state)
+    attach_domains(catalog,memory.domains())
+    catalog.attach_knowledge(state.knowledge(),store.evidence)
     attach_pages(catalog, memory.pages(effective=True), store.evidence)
     attach_snippets(catalog, memory.snippets(), store.evidence, state.result, set(store.active_ids()) if document_ids is None else set(document_ids))
     if unavailable:catalog.warnings.append("Warehouse unavailable; only document assets are shown.")
@@ -559,6 +571,8 @@ async def learn_source(q:LearnRequest):
         raise ValueError("Configure Gemini chat before learning")
     source = learning_source(q)
     catalog = await ontology_for()
+    if source.get("bound_snapshot") and source["bound_snapshot"]!=catalog.snapshot_id:
+        raise ValueError("SQL receipt belongs to an older snapshot")
     return await asyncio.to_thread(learn,KnowledgeStore(state),catalog,source,retry=True)
 
 
@@ -591,7 +605,6 @@ async def learning_cycle():
             attempted += 1
 
 
-_learning_task = None
 async def learning_loop():
     while True:
         try:
@@ -601,22 +614,6 @@ async def learning_loop():
             import logging
             logging.getLogger(__name__).exception("Ontology learning cycle failed")
         await asyncio.sleep(60)
-
-
-@app.on_event("startup")
-async def start_ontology_learning():
-    global _learning_task
-    if os.getenv("VHIN_ONTOLOGY_AUTO_LEARN","off") == "on":
-        _learning_task = asyncio.create_task(learning_loop())
-
-
-@app.on_event("shutdown")
-async def stop_ontology_learning():
-    global _learning_task
-    if _learning_task:
-        _learning_task.cancel()
-        await asyncio.gather(_learning_task,return_exceptions=True)
-        _learning_task = None
 
 
 @app.get("/api/metrics")
@@ -743,6 +740,41 @@ def ontology_feedback(q:ContextFeedback):
 async def ontology_domains():
     catalog=await ontology_for()
     return [catalog.get(n["id"]) for n in catalog.nodes.values() if n["kind"]=="domain"]
+
+
+class DomainCreate(BaseModel):
+    title: str = Field(min_length=1,max_length=200)
+    description: str = Field(default="",max_length=2000)
+    parent_id: str | None = None
+    asset_ids: list[str] = Field(default_factory=list,max_length=50)
+
+
+@app.post("/api/ontology/domains")
+async def create_ontology_domain(q:DomainCreate):
+    return KnowledgeStore(state).create_domain(q.title,q.description,q.parent_id,q.asset_ids,await ontology_for())
+
+
+@app.get("/api/ontology/manager")
+async def ontology_manager():
+    catalog=await ontology_for()
+    memory=KnowledgeStore(state)
+    pages=memory.pages()
+    snippets=memory.snippets()
+    usage=memory.usage()
+    groups={}
+    for ident,node in catalog.nodes.items():
+        if node.get("concept_key"):
+            key=(node.get("domain_id"),node["concept_key"])
+            groups.setdefault(key,[]).append({"id":ident,"title":node["title"],"kind":node["kind"],"state":node.get("state")})
+    return {"counts":{"domains":sum(n["kind"]=="domain" for n in catalog.nodes.values()),
+             "pages":len(pages),"drafts":sum(p["state"]=="draft" for p in pages),
+             "active_snippets":sum("snippet:"+r["id"] in catalog.nodes for r in snippets),
+             "inactive_snippets":sum("snippet:"+r["id"] not in catalog.nodes for r in snippets)},
+            "auto_learn":os.getenv("VHIN_ONTOLOGY_AUTO_LEARN","off")=="on",
+            "usage":usage,"possible_conflicts":[{"domain_id":k[0],"concept_key":k[1],"assets":v}
+                for k,v in groups.items() if len(v)>1],
+            "learned_only":[{"domain_id":k[0],"concept_key":k[1],"assets":v} for k,v in groups.items() if all(a["kind"]=="snippet" for a in v)],
+            "learning_runs":memory.learning_runs()[:50]}
 
 
 @app.post("/api/ontology/context-index")
@@ -1097,7 +1129,10 @@ async def message(s:str,q:Message):
             state.finish(turn,status,data)
             for search_id, ids in context_searches.items():
                 for ident in ids.intersection(data.get("ontology_ids",[])):
-                    memory.submit_feedback(search_id,ident,"cited",actor=context_actor)
+                    try: memory.submit_feedback(search_id,ident,"cited",actor=context_actor)
+                    except Exception:
+                        import logging
+                        logging.getLogger(__name__).exception("Context citation telemetry failed")
             await events.put(("final",{"turn_id":turn,"status":status,**data}))
         except asyncio.CancelledError:
             incomplete("cancelled", "The analysis was stopped.")

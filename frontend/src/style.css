@@ -186,3 +186,15 @@ summary{cursor:pointer;font-weight:600}.sql,.json,.mono,pre{font-family:'DM Mono
 .review-editor{display:grid;gap:12px}
 .review-field{display:grid;gap:8px;padding:12px;border:1px solid var(--border,#ddd);border-radius:6px}
 .review-source{white-space:pre-wrap;overflow:auto;max-height:180px;background:var(--surface,#f6f7f8);padding:10px;font-size:12px;overflow-wrap:anywhere}
+
+/* Managed knowledge extends the existing catalog without a new workspace. */
+.ontology-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.ontology-kpis>.panel{padding:14px}.ontology-kpis h2{margin:6px 0 0}
+.ontology-manager{padding:18px;display:flex;flex-direction:column;gap:14px;margin-top:12px}
+.ontology-manager label{display:flex;flex-direction:column;gap:6px;max-width:640px}
+.ontology-manager .actions input{flex:1;min-width:160px;max-width:480px}
+.ontology-entry{border-top:1px solid var(--border,#d8dde4);padding:12px 0;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.ontology-entry p,.ontology-entry blockquote{margin:0}
+.ontology-entry blockquote{padding:10px 12px;border-left:3px solid #8b9ba9}
+.ontology-domain-list{display:grid;gap:8px;margin:10px 0}
+@media(max-width:720px){.ontology-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ontology-manager{padding:12px}}
