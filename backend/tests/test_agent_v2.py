@@ -4,6 +4,133 @@ from vhin.agent import run_agent
 from vhin.workspace import Workspace
 from vhin.ingest_v2 import normalized_bbox,crop_bounds
 
+
+def model_calls(*calls):
+    return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(
+        role="model", parts=[types.Part(function_call=types.FunctionCall(id=str(i),name=name,args=args))
+                             for i,(name,args) in enumerate(calls)]))])
+
+
+@pytest.mark.asyncio
+async def test_independent_asset_reads_overlap_and_reuse_successful_lookups():
+    import asyncio
+
+    together = asyncio.Event()
+    dispatched = []
+    responses = iter([
+        model_calls(("ontology_get_asset",{"asset_id":"dataset:events"}),
+                    ("ontology_get_asset",{"asset_id":"dataset:accounts"}),
+                    ("ontology_get_asset",{"asset_id":"dataset:events"})),
+        model_calls(("ontology_get_asset",{"asset_id":"dataset:accounts"})),
+        model_calls(("finish_analysis",{"answer":"Compared the datasets."})),
+    ])
+    receipts = []
+
+    async def dispatch(name,args):
+        if name == "finish_analysis":
+            return args
+        dispatched.append(args["asset_id"])
+        if len(dispatched) == 2:
+            together.set()
+        await asyncio.wait_for(together.wait(), timeout=1)
+        return {"id":args["asset_id"]}
+
+    async def generate(**kwargs):
+        parts = kwargs["contents"][-1].parts
+        if len(parts) == 3:
+            assert [p.function_response.id for p in parts] == ["0","1","2"]
+            assert parts[2].function_response.response["result"]["cached"]
+        return next(responses)
+
+    async def emit(kind,data):
+        if kind == "tool_result":
+            receipts.append(data)
+
+    await run_agent({"tools":["ontology_get_asset"]},[], "Compare metadata",dispatch,emit,generate)
+    assert sorted(dispatched) == ["dataset:accounts","dataset:events"]
+    assert sum(bool(r.get("outcome",{}).get("cached")) for r in receipts) == 2
+
+
+@pytest.mark.asyncio
+async def test_last_work_round_leaves_finalization_and_reference_repair():
+    responses = iter([
+        model_calls(("execute_sql",{"sql":"SELECT COUNT(*) FROM accounts"})),
+        model_calls(("finish_analysis",{"answer":"Draft","evidence_ids":["query-1"]})),
+        model_calls(("finish_analysis",{"answer":"Done","result_id":"query-1"})),
+    ])
+    configs = []
+    async def generate(**kwargs):
+        configs.append(kwargs["config"])
+        return next(responses)
+    async def dispatch(name,args):
+        if name == "execute_sql":
+            return {"id":"query-1","rows":[[7]]}
+        if args.get("evidence_ids"):
+            raise ValueError("Use result_id for a query result")
+        return args
+    async def emit(*args):pass
+
+    output = await run_agent({"tools":["execute_sql"]},[],"Count accounts",dispatch,emit,generate,max_steps=1)
+    assert output == {"answer":"Done","result_id":"query-1"}
+    assert configs[0].tool_config is None
+    assert all(c.tool_config.function_calling_config.allowed_function_names == ["finish_analysis"] for c in configs[1:])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code,expected",[(429,"rate_limit"),(403,"provider_error"),(503,"provider_error")])
+async def test_provider_errors_keep_safe_status_and_hide_payload(code, expected):
+    from google.genai.errors import APIError
+    from vhin.agent import AgentFailure
+
+    async def generate(**kwargs):
+        raise APIError(code,{"error":{"message":"private provider payload"}})
+    async def unused(*args):pass
+    with pytest.raises(AgentFailure) as exc:
+        await run_agent({"tools":[]},[],"Question",unused,unused,generate)
+    assert exc.value.kind == expected and exc.value.provider_status == code
+    assert "private provider payload" not in str(exc.value)
+
+
+@pytest.mark.asyncio
+async def test_transient_finalization_retry_does_not_reexecute_tools():
+    from google.genai.errors import APIError
+
+    calls = []
+    requested = []
+    async def generate(**kwargs):
+        requested.append(kwargs["config"])
+        if len(requested) == 1:
+            return model_calls(("execute_metric",{"metric_id":"active_accounts"}))
+        if len(requested) == 2:
+            raise APIError(503,{"error":{"message":"provider unavailable"}})
+        return model_calls(("finish_analysis",{"answer":"Determined the total.","result_id":"r1"}))
+    async def dispatch(name,args):
+        calls.append(name)
+        return {"id":"r1"} if name=="execute_metric" else args
+    async def emit(*args):pass
+    result = await run_agent({"tools":["execute_metric"]},[],"Active accounts",dispatch,emit,generate,max_steps=1)
+    assert calls == ["execute_metric","finish_analysis"]
+    assert result["result_id"] == "r1"
+    assert requested[1] is requested[2]
+
+
+@pytest.mark.asyncio
+async def test_reserved_rounds_never_execute_a_new_query():
+    from vhin.agent import AgentFailure
+
+    calls = []
+    async def generate(**kwargs):
+        return model_calls(("execute_sql",{"sql":"SELECT COUNT(*) FROM accounts"}))
+    async def dispatch(name,args):
+        calls.append(name)
+        return {"id":"r1"}
+    async def emit(*args):pass
+
+    with pytest.raises(AgentFailure) as exc:
+        await run_agent({"tools":["execute_sql"]},[],"Count accounts",dispatch,emit,generate,max_steps=1)
+    assert exc.value.kind == "iteration_budget"
+    assert calls == ["execute_sql"]
+
 @pytest.mark.asyncio
 async def test_function_loop():
     # SDK-shaped test double, not a model/API integration claim.
@@ -30,6 +157,36 @@ def test_session_scope(tmp_path):
     with pytest.raises(ValueError):w.start(a["id"],"y")
     w.finish(t,"done",{"answer":"ok"})
     assert w.session(a["id"])["turns"][0]["answer"]=="ok"
+
+def test_delete_session_only_removes_its_turns_and_results(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from vhin import api_v2
+
+    workspace = Workspace(tmp_path / "sessions.db")
+    monkeypatch.setattr(api_v2, "state", workspace)
+    old = workspace.new_session({})["id"]
+    other = workspace.new_session({})["id"]
+    old_result = workspace.save_result(old, {"rows": [[1]]})
+    other_result = workspace.save_result(other, {"rows": [[2]]})
+    turn = workspace.start(old, "Count events")
+
+    with TestClient(api_v2.app) as client:
+        assert client.delete(f"/api/sessions/{old}").status_code == 409
+        assert workspace.result(old, old_result["id"]) == old_result
+        workspace.finish(turn, "done", {"result_id": old_result["id"]})
+        assert client.delete(f"/api/sessions/{old}").json() == {"deleted": True}
+        assert client.get(f"/api/sessions/{old}").status_code == 404
+        assert client.get(f"/api/sessions/{old}/results/{old_result['id']}").status_code == 404
+        assert client.delete(f"/api/sessions/{old}").status_code == 404
+        assert [s["id"] for s in client.get("/api/sessions").json()] == [other]
+        assert workspace.result(other, other_result["id"]) == other_result
+    with workspace.db() as db:
+        assert db.execute("SELECT 1 FROM turns WHERE id=?", (turn,)).fetchone() is None
+    with pytest.raises(KeyError):
+        workspace.save_result(old, {"rows": [[3]]})
+    with pytest.raises(KeyError):
+        workspace.start(old, "Late turn")
+
 
 def test_bbox():
     assert normalized_bbox((10,80,90,20),100,100,"BOTTOMLEFT")==pytest.approx([.1,.2,.9,.8])
@@ -150,3 +307,9 @@ async def test_public_execution_events_are_real_and_do_not_expose_thought_or_dra
     assert receipts[1]["outcome"]["row_count"]==1
     assert len([k for k,_ in events if k=="model_request"])==3
     assert all(v["elapsed_ms"]>=0 for k,v in events if k=="model_response")
+    assert public_outcome("inspect_document_evidence", {
+        "filename":"Guide.pdf", "page_num":4, "content":"Document text",
+    }) == {"filename":"Guide.pdf", "page_num":4}
+    assert public_outcome("inspect_volume_page", {
+        "name":"Guide.pdf", "page":4, "sha256":"internal digest",
+    }) == {"filename":"Guide.pdf", "page":4}

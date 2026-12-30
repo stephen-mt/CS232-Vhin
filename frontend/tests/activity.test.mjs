@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {buildActivity,stepLabel} from '../src/activity.ts'
+import {activitySummary,buildActivity,stepLabel} from '../src/activity.ts'
 import {stream} from '../src/api.ts'
 test('a running query appears before the model finalizes; saved result and error stay attached to the correct call',()=>{
  const trace=[{type:'model_request',step:1},{type:'model_response',step:1,elapsed_ms:500},
@@ -27,6 +27,29 @@ test('legacy traces and interrupted tools remain honest',()=>{
  assert.equal(buildActivity(events,false,true).steps[1].state,'done')
  assert.equal(buildActivity(events,false,false).steps[1].state,'interrupted')
  assert.equal(buildActivity(events,true).steps[1].state,'running')
+})
+test('activity summaries use observed titles and pages across live and saved traces',()=>{
+ const events=[
+   {type:'tool',name:'ontology_get_asset',call_id:'1',arguments:{asset_id:'dataset:internal_orders'}},
+   {type:'tool_result',name:'ontology_get_asset',call_id:'1',ok:true,outcome:{title:'Sales orders'}},
+   {type:'tool',name:'search_documents',call_id:'2',arguments:{query:'internal search terms'}},
+   {type:'tool_result',name:'search_documents',call_id:'2',ok:true,outcome:{items:[{id:'e1',filename:'Shipping guide.pdf',page_num:4}]}},
+   {type:'tool',name:'inspect_document_evidence',call_id:'3',arguments:{evidence_id:'e1',offset:0}},
+ ]
+ const live=buildActivity(events,true).steps
+ assert.equal(live[2].state,'running')
+ assert.deepEqual(live.map(activitySummary),['Sales orders','Shipping guide.pdf · page 4','Shipping guide.pdf · page 4'])
+ events.push(
+   {type:'tool_result',name:'inspect_document_evidence',call_id:'3',ok:true},
+   {type:'tool',name:'inspect_document_evidence',call_id:'4',arguments:{evidence_id:'e2'}},
+   {type:'tool_result',name:'inspect_document_evidence',call_id:'4',ok:true,outcome:{filename:'Warehouse guide.pdf',page_num:2}},
+   {type:'tool',name:'execute_sql',call_id:'5',arguments:{sql:'SELECT bad_column'}},
+   {type:'tool_result',name:'execute_sql',call_id:'5',ok:false,outcome:{error:'bad_column was not found'}},
+ )
+ const saved=buildActivity(events,false,true).steps
+ assert.deepEqual(saved.map(activitySummary),['Sales orders','Shipping guide.pdf · page 4','Shipping guide.pdf · page 4','Warehouse guide.pdf · page 2',''])
+ assert.equal(saved[4].state,'failed')
+ assert.equal(saved[4].outcome.error,'bad_column was not found')
 })
 test('SSE parser preserves real event order across arbitrary UTF-8/CRLF chunks',async()=>{
  const previous=globalThis.fetch

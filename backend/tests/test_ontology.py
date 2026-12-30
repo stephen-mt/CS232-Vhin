@@ -14,7 +14,7 @@ from google.genai import types
 from vhin.ontology import Ontology
 from vhin.documents import DocumentStore
 from vhin.workspace import Workspace
-from vhin.metrics import MetricQuery, compile_metric
+from vhin.metrics import MetricInput, MetricQuery, compile_metric, compose_metrics
 from vhin import warehouse, api_v2
 
 
@@ -73,6 +73,56 @@ def test_document_scope_and_explicit_link(snapshot):
 def response(*calls):
     return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(
         role="model", parts=[types.Part(function_call=types.FunctionCall(name=name,args=args)) for name,args in calls]))])
+
+
+def test_compiled_metric_inputs_preserve_distinct_grain_and_reporting_window():
+    metric = {"id":"completion_rate","base_table":"work_events","time_column":"reported_on",
+              "allowed_dimensions":["team"],"default_filters":{"record_status":"active"},
+              "sql_expression":"100.0 * COUNT(DISTINCT CASE WHEN finished THEN work_id END) / "
+                               "NULLIF(COUNT(DISTINCT work_id), 0)"}
+    request = MetricInput(name="monthly", metric_id=metric["id"], time_grain="month",
+                          dimensions=["team"], filters={"team":"A"}, start="2025-01-01", end="2025-03-01")
+    outer = """SELECT m.period_start, m.completion_rate, t.target
+               FROM monthly m LEFT JOIN targets t ON m.team=t.team AND m.period_start=t.period_start
+               ORDER BY m.period_start"""
+    sql, params, inputs = compose_metrics(outer, [request], {metric["id"]:metric}, ["work_events","targets"])
+    assert inputs[0]["query"]["time_grain"] == "month"
+    assert params == ["A","active","2025-01-01","2025-03-01"]
+    normalized, tables = warehouse.guard(sql, ["work_events","targets"])
+    assert tables == ["targets","work_events"]
+    with duckdb.connect() as conn:
+        conn.execute("""CREATE TABLE work_events(work_id INTEGER, team VARCHAR, reported_on DATE,
+                     record_status VARCHAR, finished BOOLEAN)""")
+        conn.executemany("INSERT INTO work_events VALUES (?,?,?,?,?)", [
+            (0,"A","2024-12-31","active",True),
+            (1,"A","2025-01-01","active",True),
+            (1,"A","2025-01-02","active",True),
+            (2,"A","2025-01-02","active",False),
+            (3,"A","2025-01-03","withdrawn",True),
+            (1,"A","2025-02-01","active",False),
+            (4,"A","2025-02-02","active",False),
+            (5,"A","2025-02-28","active",True),
+            (6,"A","2025-03-01","active",True),
+            (7,"B","2025-02-05","active",True),
+        ])
+        conn.execute("CREATE TABLE targets AS SELECT 'A' team, DATE '2025-01-01' period_start, 75 target")
+        rows = conn.execute(normalized, params).fetchall()
+        assert [(str(period),target) for period,_,target in rows] == [("2025-01-01",75),("2025-02-01",None)]
+        assert [row[1] for row in rows] == pytest.approx([50,100/3])
+        # The same work ID spans months. Recompute the total at its own grain.
+        total, bound = compile_metric(metric, request.model_copy(update={"time_grain":None,"dimensions":[]}),
+                                      ["work_events"])
+        assert conn.execute(total,bound).fetchone() == (50.0,)
+    with pytest.raises(ValueError, match="fixed filter"):
+        compile_metric(metric, request.model_copy(update={"filters":{"record_status":"withdrawn"}}), ["work_events"])
+    with pytest.raises(ValueError, match="End must follow start"):
+        compile_metric(metric, request.model_copy(update={"end":"2025-01-01"}), ["work_events"])
+    with pytest.raises(ValueError, match="shadow"):
+        compose_metrics(outer, [request.model_copy(update={"name":"targets"})], {metric["id"]:metric}, ["work_events","targets"])
+    with pytest.raises(ValueError, match="Reference each"):
+        compose_metrics("SELECT * FROM targets", [request], {metric["id"]:metric}, ["work_events","targets"])
+    with pytest.raises(ValueError, match="Use literals"):
+        compose_metrics("SELECT ? FROM monthly", [request], {metric["id"]:metric}, ["work_events","targets"])
 
 
 def test_real_api_agent_dispatch_and_warehouse(snapshot, tmp_path, monkeypatch):
@@ -238,6 +288,52 @@ def test_real_api_agent_dispatch_and_warehouse(snapshot, tmp_path, monkeypatch):
         monkeypatch.setattr(api_v2,"run_agent",paged_runner)
         page_response=client.post(f"/api/sessions/{s}/messages",json={"question":"Inspect saved rows"})
         assert "event: final" in page_response.text and len(seen)==4, page_response.text
+
+        metric_id = "metric:order_count"
+        metric_sql = {"sql":"SELECT period_start, order_count FROM monthly ORDER BY period_start",
+                      "metric_inputs":[{"name":"monthly","metric_id":"order_count","time_grain":"month",
+                                        "start":"2025-01-01","end":"2025-03-01"}]}
+        composition_steps = iter([
+            response(("execute_sql",metric_sql)),
+            response(("ontology_get_asset",{"asset_id":metric_id}),
+                     ("ontology_get_asset",{"asset_id":"dataset:sales"})),
+            response(("execute_sql",metric_sql)),
+        ])
+        seen_metric = []
+        async def compose_generate(**kwargs):
+            step = len(seen_metric)
+            seen_metric.append(step)
+            parts = next((c.parts for c in reversed(kwargs["contents"])
+                          if c.parts and c.parts[0].function_response), [])
+            if step == 1:
+                assert "Inspect metric definitions" in parts[0].function_response.response["result"]["error"]
+            if step < 3:
+                return next(composition_steps)
+            if step == 3:
+                saved = parts[0].function_response.response["result"]
+                assert saved["metric"] is None
+                assert saved["analysis_kind"] == "custom_sql"
+                assert saved["metric_inputs"][0]["ontology_id"] == metric_id
+                assert len(saved["rows"]) == 2
+                return response(("finish_analysis",{"answer":"Draft","evidence_ids":[saved["id"]]}))
+            assert "Use result_id" in parts[0].function_response.response["result"]["error"]
+            # An actual provider failure after successful SQL leaves its receipt.
+            from google.genai.errors import APIError
+            raise APIError(429,{"error":{"message":"must not appear in trace"}})
+        async def composed_runner(*args,**kwargs):
+            return await original(*args,**kwargs,generate=compose_generate,max_steps=3)
+        monkeypatch.setattr(api_v2,"run_agent",composed_runner)
+        composed = client.post("/api/sessions",json={}).json()["id"]
+        response_body = client.post(f"/api/sessions/{composed}/messages",json={"question":"Monthly completed orders"})
+        assert "event: error" in response_body.text
+        partial = client.get(f"/api/sessions/{composed}").json()["turns"][0]
+        assert partial["status"] == "partial" and partial["error_kind"] == "rate_limit"
+        assert partial["provider_status"] == 429
+        assert "answer" not in partial and "must not appear" not in response_body.text
+        [partial_id] = partial["partial_result_ids"]
+        persisted = client.get(f"/api/sessions/{composed}/results/{partial_id}").json()
+        assert persisted["metric_inputs"][0]["query"]["end"] == "2025-03-01"
+
         other=client.post("/api/sessions",json={}).json()["id"]
         assert client.get(f"/api/sessions/{other}/results/{final['result_id']}").status_code == 404
     with TestClient(warehouse.app) as client:

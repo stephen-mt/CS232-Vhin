@@ -25,11 +25,11 @@ from .processing import methods, validate_method
 from .volume import VOLUME, MAX_BYTES, validate_source, stage, list_sources, inspect_source, read_source, preview_source, export_document, export_path, bundle_status
 from . import retrieval, classification
 from .workspace import Workspace
-from .metrics import compile_metric, MetricQuery
+from .metrics import compile_metric, compose_metrics, MetricInput, MetricQuery
 from .warehouse import guard
 from .ontology import Ontology, KINDS, KnowledgeInput, knowledge_record, same_evidence
 from .charts import ChartRequest, chart
-from .agent import run_agent, VisualToolResult, compact
+from .agent import AgentFailure, run_agent, VisualToolResult, compact
 from .provider import model_config, embedding_model, embed
 from .visual_retrieval import enabled, encoder, asset_path, MODEL, FORMAT
 
@@ -486,7 +486,14 @@ def create_session(q:SessionSettings):
 def session(s:str):return state.session(s)
 
 
-async def run_sql(s,sql,params=None,metric=None,catalog=None):
+@app.delete("/api/sessions/{s}")
+def delete_session(s: str):
+    if not state.delete_session(s):
+        raise HTTPException(409, "Wait for the running response to finish or stop it before deleting this conversation.")
+    return {"deleted": True}
+
+
+async def run_sql(s,sql,params=None,metric=None,catalog=None,metric_inputs=None):
     sess=state.session(s)
     if catalog is None:
         catalog=await ontology_for(sess["settings"].get("document_ids"),require_warehouse=True)
@@ -498,7 +505,9 @@ async def run_sql(s,sql,params=None,metric=None,catalog=None):
     if "error" in r:raise ValueError(r["error"])
     if r.get("snapshot_id")!=catalog.snapshot_id:
         raise ValueError("Snapshot changed during execution; start a new query")
-    return state.save_result(s,r|{"sql_params":params or [],"metric":metric})
+    return state.save_result(s,r|{"sql_params":params or [],"metric":metric,
+        "analysis_kind":"standard_metric" if metric else "custom_sql",
+        **({"metric_inputs":metric_inputs} if metric_inputs else {})})
 
 
 async def run_metric(s,q,catalog=None,on_sql=None):
@@ -512,6 +521,11 @@ async def run_metric(s,q,catalog=None,on_sql=None):
 
 class SQLQuery(BaseModel):
     sql:str=Field(min_length=1,max_length=18000)
+
+
+class AgentSQLQuery(SQLQuery):
+    model_config=ConfigDict(extra="forbid")
+    metric_inputs:list[MetricInput]=Field(default_factory=list,max_length=4)
 
 
 @app.post("/api/sessions/{s}/sql")
@@ -587,6 +601,7 @@ class Finish(BaseModel):
     evidence_ids:list[str]=Field(default_factory=list,max_length=25)
     ontology_ids:list[str]=Field(default_factory=list,max_length=15)
     result_id:str|None=None
+    completion:Literal["complete","partial"]="complete"
     chart_kind:Literal["table","bar","line","pie","donut","scatter","kpi"]|None=None
     x:str|None=None
     y:str|None=None
@@ -602,7 +617,12 @@ async def message(s:str,q:Message):
     active_document_ids=set(store.active_ids())
     profile={"snapshot_id":catalog.snapshot_id,
              "asset_counts":{k:sum(n["kind"]==k for n in catalog.nodes.values()) for k in KINDS},
+             "known_assets":[{"id":n["id"],"title":n["title"]} for n in catalog.nodes.values()
+                             if n["kind"] in {"metric","dataset"}][:24],
              "tools":["ontology_search","ontology_get_asset","ontology_read_evidence","search_documents","inspect_document_evidence","inspect_visual_evidence","inspect_result"]}
+    previous = sess["turns"][-1] if sess["turns"] else None
+    if previous and previous["status"] in {"failed", "partial"}:
+        profile["unfinished_question"] = previous["question"]
     if catalog.tables:profile["tools"].append("execute_sql")
     if catalog.metrics:profile["tools"].append("execute_metric")
     if any(t.get("publication_id") for t in catalog.tables.values()):profile["tools"].append("read_extracted_field_evidence")
@@ -612,6 +632,7 @@ async def message(s:str,q:Message):
     history=[t for t in sess["turns"] if t["status"]=="done" and t.get("answer")]
     turn=state.start(s,q.question);events=asyncio.Queue(maxsize=60)
     retrieved={};seen_evidence={};results={};inspected=set();image_calls=[];observed_assets={};trace=[];observed_sources={};jobs={};queued_count=0
+    executed_ids = []
 
     async def emit(kind,data):
         trace.append({"type":kind,**data})
@@ -624,7 +645,7 @@ async def message(s:str,q:Message):
         # Preserve only actual rows, bounded to provider context.
         if offset and offset>=len(r["rows"]):raise ValueError("Result offset is outside the stored rows")
         payload={k:r[k] for k in ("id","columns","row_count","truncated","snapshot_id","sql","sql_params",
-                   "metric","sanity_warnings","tables") if k in r}|{"rows":r["rows"][offset:offset+15], "offset":offset,
+                   "metric","metric_inputs","analysis_kind","sanity_warnings","tables") if k in r}|{"rows":r["rows"][offset:offset+15], "offset":offset,
                    "stored_rows":len(r["rows"]), "preview_only":offset>0 or len(r["rows"])>15 or r["truncated"]}
         out=compact(payload)
         if "error" not in out:
@@ -782,7 +803,8 @@ async def message(s:str,q:Message):
             if not value:raise ValueError("Requested representation is unavailable; inspect the original image when appropriate")
             if request.offset>=len(value):raise ValueError("Offset is outside the selected representation")
             end=request.offset+5000
-            return {"evidence_id":request.evidence_id,"representation":request.representation,"content":value[request.offset:end],
+            return {"evidence_id":request.evidence_id,"filename":ev["filename"],"page_num":ev["page_num"],
+                    "representation":request.representation,"content":value[request.offset:end],
                     "offset":request.offset,"next_offset":end if end<len(value) else None}
         if name=="inspect_visual_evidence":
             ident=args.get("evidence_id");kind=args.get("kind")
@@ -796,11 +818,18 @@ async def message(s:str,q:Message):
             return VisualToolResult({"evidence_id":ident,"filename":ev["filename"],"page":ev["page_num"],"view":kind},part.inline_data.data,part.inline_data.mime_type)
         offset=0
         if name=="execute_sql":
-            sql=SQLQuery(**args).sql
-            _,used=guard(sql,list(catalog.tables))
+            request = AgentSQLQuery(**args)
+            sql = request.sql
+            params, inputs = [], []
+            if request.metric_inputs:
+                sql, params, inputs = compose_metrics(sql, request.metric_inputs, catalog.metrics, list(catalog.tables))
+                missing_metrics = [m["ontology_id"] for m in inputs if m["ontology_id"] not in observed_assets]
+                if missing_metrics:
+                    raise ValueError("Inspect metric definitions with ontology_get_asset first: " + ", ".join(dict.fromkeys(missing_metrics)))
+            _, used = guard(sql, list(catalog.tables))
             missing=[f"dataset:{table}" for table in used if f"dataset:{table}" not in observed_assets]
             if missing:raise ValueError("Inspect dataset assets with ontology_get_asset first: "+", ".join(missing))
-            r=await run_sql(s,sql,catalog=catalog)
+            r = await run_sql(s, sql, params, catalog=catalog, metric_inputs=inputs)
         elif name=="execute_metric":
             r=await run_metric(s,MetricQuery(**args),catalog=catalog,on_sql=emit)
         elif name=="inspect_result":
@@ -812,6 +841,8 @@ async def message(s:str,q:Message):
             answer=final.answer.strip();ids=list(dict.fromkeys(final.evidence_ids))
             ontology_ids=list(dict.fromkeys(final.ontology_ids));rid=final.result_id
             if not answer:raise ValueError("Missing valid answer")
+            if set(ids).intersection(results):
+                raise ValueError("Use result_id for a query result; evidence_ids accepts only document evidence")
             if not set(ids).issubset(seen_evidence):raise ValueError("Cite only evidence actually returned by tools")
             if any(seen_evidence[i]["element_type"] in ("page_image","picture","figure","chart") and i not in inspected for i in ids):
                 raise ValueError("Inspect original page or crop pixels before citing visual evidence")
@@ -821,26 +852,46 @@ async def message(s:str,q:Message):
             spec=chart(results[rid],ChartRequest(result_id=rid,kind=final.chart_kind,x=final.x,y=final.y)) if rid and final.chart_kind else None
             warning="Result belongs to an older snapshot." if rid and results[rid].get("snapshot_id")!=catalog.snapshot_id else None
             job_reports=[old|job_status(ident) for ident,old in jobs.items()]
-            return {"answer":answer,"evidence_ids":ids,"ontology_ids":ontology_ids,
+            return {"answer":answer,"completion":final.completion,"evidence_ids":ids,"ontology_ids":ontology_ids,
                     "processing_jobs":job_reports,
                     "ontology_citations":[observed_assets[i] for i in ontology_ids],"result_id":rid,"chart":spec,
                     "retrieved_ids":list(retrieved),"seen_evidence_ids":list(seen_evidence),"warning":warning,
-                    "grounding_status":"executed_result" if rid else "cited_sources" if ids else "ontology_context" if ontology_ids else "processing_job" if job_reports else "unverified","trace":trace}
+                    "grounding_status":"executed_result" if rid else "cited_sources" if ids else "ontology_context" if ontology_ids else "processing_job" if job_reports else "unverified","trace":trace,
+                    **({"partial_result_ids":[ident for ident in executed_ids[-5:] if ident != rid]}
+                       if final.completion == "partial" else {})}
         else:raise ValueError("Unsupported tool")
+        if name in {"execute_sql", "execute_metric"}:
+            executed_ids.append(r["id"])
+            state.checkpoint(turn, {"partial_result_ids": executed_ids[-5:]})
         await emit("result",{"result_id":r["id"],"row_count":r["row_count"],
             "sql":r.get("sql"),"sql_params":r.get("sql_params",[]),"truncated":r.get("truncated",False),
             "metric":(r.get("metric") or {}).get("definition",{}).get("name")})
         return preview(r,offset)
 
+    def incomplete(kind, message, provider_status=None):
+        status = "partial" if executed_ids else "failed"
+        data = {"error":message,"error_kind":kind,"trace":trace,"processing_jobs":list(jobs.values()),
+                "partial_result_ids":executed_ids[-5:]}
+        if provider_status is not None:
+            data["provider_status"] = provider_status
+        state.finish(turn, status, data)
+        return {"turn_id":turn,"status":status,**data}
+
     async def work():
         try:
             data=await asyncio.wait_for(run_agent(profile,history,q.question,dispatch,emit,artifacts=state.results(s)[:6]),timeout=180)
-            state.finish(turn,"done",data);await events.put(("final",{"turn_id":turn,**data}))
+            status = "partial" if data.get("completion") == "partial" else "done"
+            state.finish(turn,status,data)
+            await events.put(("final",{"turn_id":turn,"status":status,**data}))
         except asyncio.CancelledError:
-            state.finish(turn,"failed",{"error":"Turn cancelled","trace":trace,"processing_jobs":list(jobs.values())});raise
-        except Exception as exc:
-            err=str(exc)[:500] if isinstance(exc,(ValueError,RuntimeError)) else "Agent request failed. Check model and quota."
-            state.finish(turn,"failed",{"error":err,"trace":trace,"processing_jobs":list(jobs.values())});await events.put(("error",{"turn_id":turn,"error":err,"processing_jobs":list(jobs.values())}))
+            incomplete("cancelled", "The analysis was stopped.")
+            raise
+        except AgentFailure as exc:
+            await events.put(("error", incomplete(exc.kind, str(exc), exc.provider_status)))
+        except TimeoutError:
+            await events.put(("error", incomplete("timeout", "The analysis took too long to complete.")))
+        except Exception:
+            await events.put(("error", incomplete("internal_error", "The workspace could not complete this analysis.")))
         finally:
             if not asyncio.current_task().cancelling():await events.put(("end",{}))
 

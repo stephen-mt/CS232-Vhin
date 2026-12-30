@@ -74,6 +74,13 @@ summary{cursor:pointer;font-weight:600}.sql,.json,.mono,pre{font-family:'DM Mono
 .history{border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0;padding:12px;gap:10px;background:#fcfcfb}
 .history-title{display:flex;justify-content:space-between;align-items:center;font-weight:650;font-size:13px}.history-list{display:flex;flex-direction:column;overflow:auto;gap:3px}
 .history-list button{border:0;background:transparent;justify-content:flex-start;white-space:nowrap;overflow:hidden;text-align:left;font-weight:500;min-height:36px;padding:7px 8px}.history-list button span{overflow:hidden;text-overflow:ellipsis;flex:1}.history-list button.active{background:#e6eff5;color:var(--accent)}
+.history-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px}
+.history-list .history-delete{justify-content:center;color:var(--muted)}
+.history-list .history-delete:hover:not(:disabled){color:#a12b28;background:#fbecec}
+.conversation-delete-dialog{width:min(420px,calc(100% - 32px));border:1px solid var(--border);border-radius:10px;padding:20px;color:inherit;background:#fff}
+.conversation-delete-dialog::backdrop{background:#162e3d55}
+.conversation-delete-dialog .actions{justify-content:flex-end;margin-top:16px}
+.conversation-delete-dialog .danger{background:#a12b28;border-color:#a12b28;color:#fff}
 .agent-main{min-width:0;display:flex;flex-direction:column;min-height:0}.agent-top{padding:4px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}.agent-top .tabs{border:0}
 .agent-settings{padding:14px 18px;border-bottom:1px solid var(--border);background:#fafbfc;display:grid;gap:10px}
 .chat{display:flex;flex-direction:column;flex:1;min-height:0}.conversation{padding:18px 24px;overflow:auto;flex:1;min-height:0}
@@ -120,7 +127,6 @@ summary{cursor:pointer;font-weight:600}.sql,.json,.mono,pre{font-family:'DM Mono
 .activity-step-content{min-width:0;display:grid;gap:3px}
 .activity-step-title{display:flex;align-items:center;justify-content:space-between;gap:9px}
 .activity-step-toggle{border:0;background:transparent;padding:2px 0;min-height:0;justify-content:flex-start;text-align:left;font-weight:550;white-space:normal;min-width:0}
-.activity-step-toggle:disabled{opacity:1;cursor:default;color:inherit}
 .activity-step-toggle>span{overflow-wrap:anywhere}
 .activity-duration{color:var(--muted);font-size:11px;white-space:nowrap}
 .activity-detail-label{font-size:12px;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
@@ -134,7 +140,6 @@ summary{cursor:pointer;font-weight:600}.sql,.json,.mono,pre{font-family:'DM Mono
 .activity-items{display:grid;gap:5px;padding:6px;border-left:2px solid var(--border);font-size:12px}
 .activity-items>div{display:flex;align-items:flex-start;gap:6px;overflow-wrap:anywhere}
 .activity-items svg{flex:none;color:var(--muted)}
-.activity-wait{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;padding:9px 0}
 .activity-model-time{display:block;padding-top:6px}
 .activity-spin{animation:activity-spin 1s linear infinite}
 .rotate{transform:rotate(90deg)}

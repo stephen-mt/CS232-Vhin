@@ -38,9 +38,24 @@ class Workspace:
             r=db.execute("SELECT * FROM sessions WHERE id=?",(s,)).fetchone()
             if not r:raise KeyError(s)
             return dict(r)|{"settings":json.loads(r["settings"]),"turns":[{k:t[k] for k in ("id","question","status","created_at")}|json.loads(t["data"]) for t in db.execute("SELECT * FROM turns WHERE session_id=? ORDER BY created_at",(s,))]}
+
+    def delete_session(self, session_id: str) -> bool:
+        """Delete one session and its saved artifacts, unless a turn is running."""
+        with self.db(True) as db:
+            if not db.execute("SELECT 1 FROM sessions WHERE id=?", (session_id,)).fetchone():
+                raise KeyError(session_id)
+            if db.execute("SELECT 1 FROM turns WHERE session_id=? AND status='running'", (session_id,)).fetchone():
+                return False
+            db.execute("DELETE FROM results WHERE session_id=?", (session_id,))
+            db.execute("DELETE FROM turns WHERE session_id=?", (session_id,))
+            db.execute("DELETE FROM sessions WHERE id=?", (session_id,))
+        return True
+
     def start(self,s,q):
         t=uid()
         with self.db(True) as db:
+            if not db.execute("SELECT 1 FROM sessions WHERE id=?", (s,)).fetchone():
+                raise KeyError(s)
             try:db.execute("INSERT INTO turns VALUES(?,?,?,'running','{}',?)",(t,s,q,now()))
             except sqlite3.IntegrityError as e:raise ValueError("Session already has a running turn") from e
             db.execute("UPDATE sessions SET title=? WHERE id=? AND title='New conversation'",(q[:75],s))
@@ -56,7 +71,10 @@ class Workspace:
         with self.db(True) as db:db.execute("UPDATE turns SET status=?,data=? WHERE id=? AND status='running'",(status,dump(data),t))
     def save_result(self,s,result):
         r={**result,"id":uid()}
-        with self.db(True) as db:db.execute("INSERT INTO results VALUES(?,?,?,?)",(r["id"],s,dump(r),now()))
+        with self.db(True) as db:
+            if not db.execute("SELECT 1 FROM sessions WHERE id=?", (s,)).fetchone():
+                raise KeyError(s)
+            db.execute("INSERT INTO results VALUES(?,?,?,?)",(r["id"],s,dump(r),now()))
         return r
     def result(self,s,r):
         with self.db() as db:
