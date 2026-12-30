@@ -8,7 +8,7 @@ export type ActivityStep = {
 export const toolNames:Record<string,string>={
  list_volume_files:'List inbox files',inspect_volume_source:'Inspect source',inspect_volume_page:'Inspect source pixels',
  queue_document_processing:'Queue extraction',document_processing_status:'Check processing',export_document_markdown:'Export Markdown',
- ontology_search:'Find semantic assets',ontology_get_asset:'Inspect asset',ontology_read_evidence:'Read linked source',
+ ontology_search:'Find semantic assets',ontology_get_asset:'Inspect asset',ontology_read_evidence:'Read linked source',ontology_read_sql_source:'Read SQL source',ontology_list_domains:'List domains',ontology_create_page:'Draft ontology Page',ontology_submit_feedback:'Record context feedback',
  search_documents:'Search documents',inspect_document_evidence:'Read evidence',inspect_visual_evidence:'Inspect image',
  execute_sql:'Run SQL query',execute_metric:'Run metric',inspect_result:'Read query result',read_extracted_field_evidence:'Read extracted field source',finish_analysis:'Check answer references'
 }

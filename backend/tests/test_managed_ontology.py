@@ -55,6 +55,10 @@ def test_snippet_dedup_and_source_invalidation(memory):
     first = memory.put_snippet(data)
     assert memory.put_snippet(data)["id"] == first["id"]
     assert len(memory.snippets()) == 1
+    assert first["state"]=="pending"
+    attach_snippets(c,memory.snippets(),lambda _:ev,lambda *_:None,{"d"})
+    assert "snippet:"+first["id"] not in c.nodes
+    memory.review_snippet(first["id"],"active")
     attach_snippets(c,memory.snippets(),lambda _:ev,lambda *_:None,{"d"})
     assert c.get("snippet:"+first["id"])["quote"] == claim.quote
     other = catalog()
@@ -118,6 +122,9 @@ def test_feedback_scoped_and_separate_from_citation(memory):
     memory.submit_feedback(search,"concept:revenue","cited",actor="session:a")
     another=memory.record_search("session:a","revenue",result,c)
     memory.submit_feedback(another,"concept:revenue","helpful",actor="session:a")
+    assert not memory.feedback_counts(c)  # agent self-votes do not affect rank
+    human=memory.record_search("local","revenue",result,c)
+    memory.submit_feedback(human,"concept:revenue","helpful",actor="local")
     assert memory.feedback_counts(c)["concept:revenue"]["helpful"]==1
     assert memory.usage()["assets"]["concept:revenue"]["cited"]==1
 

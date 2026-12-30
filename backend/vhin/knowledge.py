@@ -27,7 +27,7 @@ def page_record(request, catalog, evidence_lookup):
     return knowledge_record(request, catalog, evidence_lookup)
 
 
-def available(record, catalog, evidence_lookup):
+def available(record, catalog, evidence_lookup, active_ids=None):
     """Scope and exact source binding are gates, not ranking signals."""
     bound = record.get("bound_snapshot")
     if bound and bound not in (catalog.snapshot_id, catalog.base_snapshot_id):
@@ -36,8 +36,11 @@ def available(record, catalog, evidence_lookup):
         return False
     if not set(record.get("asset_ids", [])).issubset(catalog.nodes):
         return False
+    if active_ids is not None and any(ref.startswith("document:") and ref[9:] not in active_ids for ref in record.get("asset_ids", [])):
+        return False
     try:
         return all("document:"+e["document_id"] in catalog.nodes
+                   and (active_ids is None or e["document_id"] in active_ids)
                    and same_evidence(evidence_lookup(e["id"]), e)
                    for e in record.get("evidence_links", []))
     except KeyError:
@@ -58,6 +61,34 @@ class KnowledgeStore:
                 id TEXT PRIMARY KEY, source_key TEXT NOT NULL, data TEXT NOT NULL,
                 state TEXT NOT NULL, created_at TEXT NOT NULL)""")
             db.execute("CREATE INDEX IF NOT EXISTS ontology_snippet_sources ON ontology_snippets(source_key)")
+            db.execute("CREATE TABLE IF NOT EXISTS ontology_schema(key TEXT PRIMARY KEY)")
+            # Older active rows were activated without review. Preserve them,
+            # but quarantine them once; explicit approvals survive restarts.
+            if db.execute("INSERT OR IGNORE INTO ontology_schema VALUES('review-required-v2')").rowcount:
+                db.execute("UPDATE ontology_snippets SET state='pending' WHERE state='active'")
+            db.execute("CREATE TABLE IF NOT EXISTS ontology_ranking(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS ontology_vectors(model TEXT,key TEXT,data TEXT,PRIMARY KEY(model,key))")
+            db.execute("CREATE TABLE IF NOT EXISTS ontology_sql_origins(source_digest TEXT NOT NULL, session_id TEXT NOT NULL, receipt_id TEXT NOT NULL, PRIMARY KEY(source_digest,session_id,receipt_id))")
+            # Keep IDs for earlier citations; duplicate legacy SQL rows are
+            # quarantined and collapsed on listing/attachment via migration.
+            if db.execute("INSERT OR IGNORE INTO ontology_schema VALUES('canonical-snippets-v2')").rowcount:
+                rows=list(db.execute("SELECT * FROM ontology_snippets ORDER BY created_at,id"))
+                seen={}
+                for row in rows:
+                    data=json.loads(row["data"])
+                    key=snippet_identity(data)
+                    if data["source_kind"]=="sql":
+                        db.execute("INSERT OR IGNORE INTO ontology_sql_origins VALUES(?,?,?)",(data["source_digest"],data["session_id"],data["source_id"]))
+                    if key in seen:
+                        # A rejection in any old duplicate remains a rejection.
+                        if row["state"]=="rejected":
+                            db.execute("UPDATE ontology_snippets SET state='rejected' WHERE id=?",(seen[key],))
+                        db.execute("UPDATE ontology_snippets SET state='superseded',source_key=? WHERE id=?",("legacy:"+row["id"],row["id"]))
+                    else:
+                        seen[key]=row["id"]
+                        db.execute("UPDATE ontology_snippets SET source_key=? WHERE id=?",(key,row["id"]))
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS ontology_snippet_identity ON ontology_snippets(source_key)")
+            db.execute("CREATE INDEX IF NOT EXISTS ontology_snippet_state ON ontology_snippets(state)")
 
     def create_domain(self, title, description, parent_id, asset_ids, catalog):
         if parent_id and catalog.nodes.get(parent_id,{}).get("kind")!="domain":
@@ -85,6 +116,8 @@ class KnowledgeStore:
             search_id TEXT, asset_id TEXT, version TEXT, actor TEXT,
             rating TEXT NOT NULL, cited INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(search_id,asset_id))""")
+        if "updated_at" not in {r[1] for r in db.execute("PRAGMA table_info(ontology_feedback)")}:
+            db.execute("ALTER TABLE ontology_feedback ADD COLUMN updated_at TEXT")
 
     @staticmethod
     def version(node):
@@ -110,18 +143,19 @@ class KnowledgeStore:
                 raise ValueError("Unknown search or incorrect feedback scope")
             match=next((r for r in json.loads(search["data"]) if r["id"]==asset_id),None)
             if not match: raise ValueError("Feedback must reference a returned asset")
-            db.execute("""INSERT INTO ontology_feedback VALUES(?,?,?,?,?,?)
+            db.execute("""INSERT INTO ontology_feedback(search_id,asset_id,version,actor,rating,cited,updated_at) VALUES(?,?,?,?,?,?,?)
                 ON CONFLICT(search_id,asset_id) DO UPDATE SET
                 rating=CASE WHEN excluded.rating='cited' THEN rating ELSE excluded.rating END,
-                cited=MAX(cited,excluded.cited)""",
-                (search_id,asset_id,match["version"],search["actor"],rating,int(rating=="cited")))
+                cited=MAX(cited,excluded.cited),
+                updated_at=CASE WHEN excluded.rating='cited' THEN updated_at ELSE excluded.updated_at END""",
+                (search_id,asset_id,match["version"],search["actor"],rating,int(rating=="cited"),now()))
         return {"search_id":search_id,"asset_id":asset_id,"rating":rating}
 
     def feedback_counts(self,catalog):
         with self.workspace.db(True) as db:
             self._usage_schema(db)
             rows=list(db.execute("""SELECT asset_id,version,actor,rating,rowid FROM ontology_feedback
-                WHERE rating IN ('helpful','unhelpful') ORDER BY rowid"""))
+                WHERE rating IN ('helpful','unhelpful') AND actor='local' ORDER BY updated_at,rowid"""))
         # One vote per actor and version, not per retrieval/retry.
         votes={}
         for row in rows:
@@ -156,16 +190,54 @@ class KnowledgeStore:
         return {"searches":len(rows),"empty_searches":len(misses),"recent_misses":misses[:10],
                 "assets":by_id,"window":"last 1000 searches"}
 
-    def context_vector(self, model,key):
+    def ranking_profile(self):
+        from .context_rank import RankingProfile
+        with self.workspace.db() as db:
+            row=db.execute("SELECT data FROM ontology_ranking WHERE id=1").fetchone()
+        return RankingProfile.model_validate_json(row[0]) if row else RankingProfile()
+
+    def save_ranking_profile(self, profile):
         with self.workspace.db(True) as db:
-            db.execute("CREATE TABLE IF NOT EXISTS ontology_vectors(model TEXT,key TEXT,data TEXT,PRIMARY KEY(model,key))")
+            db.execute("INSERT INTO ontology_ranking VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+                       (profile.model_dump_json(),))
+        return profile
+
+    def context_vector(self, model,key):
+        with self.workspace.db() as db:
             row=db.execute("SELECT data FROM ontology_vectors WHERE model=? AND key=?",(model,key)).fetchone()
             return json.loads(row[0]) if row else None
 
+    def context_vectors(self, model, keys):
+        keys=list(dict.fromkeys(keys))
+        vectors={}
+        with self.workspace.db() as db:
+            for start in range(0,len(keys),500):
+                batch=keys[start:start+500]
+                placeholders=",".join("?" for _ in batch)
+                rows=db.execute(f"SELECT key,data FROM ontology_vectors WHERE model=? AND key IN ({placeholders})",(model,*batch))
+                vectors.update((r[0],json.loads(r[1])) for r in rows)
+        return vectors
+
     def save_context_vector(self, model,key,vector):
         with self.workspace.db(True) as db:
-            db.execute("CREATE TABLE IF NOT EXISTS ontology_vectors(model TEXT,key TEXT,data TEXT,PRIMARY KEY(model,key))")
             db.execute("INSERT OR IGNORE INTO ontology_vectors VALUES(?,?,?)",(model,key,dump(vector)))
+
+    def register_sql_origin(self, source):
+        if source["source_kind"]!="sql": return
+        with self.workspace.db(True) as db:
+            db.execute("INSERT OR IGNORE INTO ontology_sql_origins VALUES(?,?,?)",
+                       (source["source_digest"],source["session_id"],source["source_id"]))
+
+    def sql_origins(self):
+        with self.workspace.db() as db:
+            out={}
+            for row in db.execute("SELECT * FROM ontology_sql_origins"):
+                out.setdefault(row["source_digest"],[]).append({"session_id":row["session_id"],"source_id":row["receipt_id"]})
+            return out
+
+    def pending_count(self):
+        with self.workspace.db() as db:
+            return db.execute("SELECT count(*) FROM ontology_snippets WHERE state='pending'").fetchone()[0]
 
     def claim_learning(self, ident, source, model, *, retry=False):
         cutoff = (datetime.now(timezone.utc)-timedelta(minutes=10)).isoformat()
@@ -198,30 +270,29 @@ class KnowledgeStore:
             return [dict(r) for r in db.execute("SELECT * FROM ontology_learning_runs ORDER BY updated_at DESC")]
 
     def put_snippet(self, data):
-        # Identical observations do not become independent votes.
-        key = data["source_kind"] + ":" + data["source_id"]
-        identity = digest([key,data["source_digest"],data["concept_key"],
-                           normalize_claim(data["description"]),data["quote"]])
+        identity = snippet_identity(data)
+        self.register_sql_origin(data)
         with self.workspace.db(True) as db:
-            db.execute("INSERT OR IGNORE INTO ontology_snippets VALUES(?,?,?,'active',?)",
-                       (identity,key,dump(data),now()))
-            row = db.execute("SELECT * FROM ontology_snippets WHERE id=?", (identity,)).fetchone()
+            db.execute("INSERT OR IGNORE INTO ontology_snippets VALUES(?,?,?,'pending',?)",
+                       (identity,identity,dump(data),now()))
+            row=db.execute("SELECT * FROM ontology_snippets WHERE source_key=?",(identity,)).fetchone()
             return self.snippet_row(row)
 
     @staticmethod
     def snippet_row(row):
         return json.loads(row["data"]) | {k:row[k] for k in ("id","state","created_at")}
 
-    def snippets(self):
+    def snippets(self, *, active_only=False):
         with self.workspace.db() as db:
+            where=" WHERE state='active'" if active_only else ""
             return [self.snippet_row(r) for r in db.execute(
-                "SELECT * FROM ontology_snippets ORDER BY created_at DESC,id")]
+                "SELECT * FROM ontology_snippets"+where+" ORDER BY created_at DESC,id")]
 
     def review_snippet(self, ident, status):
-        if status not in ("active","rejected"):
+        if status not in ("active","rejected","pending"):
             raise ValueError("Invalid snippet state")
         with self.workspace.db(True) as db:
-            if not db.execute("UPDATE ontology_snippets SET state=? WHERE id=?",(status,ident)).rowcount:
+            if not db.execute("UPDATE ontology_snippets SET state=? WHERE id=? AND state!='superseded'",(status,ident)).rowcount:
                 raise KeyError(ident)
             return self.snippet_row(db.execute("SELECT * FROM ontology_snippets WHERE id=?",(ident,)).fetchone())
 
@@ -279,14 +350,14 @@ class KnowledgeStore:
                 "SELECT * FROM ontology_page_versions WHERE id=? ORDER BY revision DESC", (ident,))]
 
 
-def attach_pages(catalog, records, evidence_lookup):
+def attach_pages(catalog, records, evidence_lookup, active_ids=None):
     for page in records:
-        if not available(page, catalog, evidence_lookup):
+        if not available(page, catalog, evidence_lookup, active_ids):
             continue
         ident = "page:"+page["id"]
         catalog._put(ident, "page", page["title"], page["description"], {
             "aliases":page["aliases"], "source":"Modeled Page", "domain_id":page["domain_id"],
-            "concept_key":page["concept_key"], "state":page["state"], "revision":page["revision"],
+            "concept_key":page["concept_key"], "state":page["state"], "revision":page["revision"], "created_at":page["created_at"],
             "evidence_links":page["evidence_links"], "bound_snapshot":page["bound_snapshot"],
         })
         catalog._link(page["domain_id"], ident, "contains")
@@ -301,6 +372,14 @@ def digest(value):
 
 def normalize_claim(value):
     return " ".join(value.casefold().split())
+
+
+def snippet_identity(data):
+    # SQL identity uses statement + params + snapshot digest, not transient
+    # receipt IDs. Document observations remain bound to exact evidence units.
+    source=data["source_digest"] if data["source_kind"]=="sql" else [data["source_id"],data["source_digest"]]
+    return digest([data["source_kind"],source,data.get("domain_id"),data["concept_key"],
+                   normalize_claim(data["description"]),data["quote"],sorted(data.get("asset_ids",[]))])
 
 
 class SnippetClaim(BaseModel):
@@ -344,38 +423,49 @@ def snippet_record(claim, source, catalog):
     return claim.model_dump() | {k:v for k,v in source.items() if k not in ("text","source_assets")} | {"asset_ids":assets,"bound_snapshot":bound}
 
 
-def snippet_available(record, catalog, evidence_lookup, result_lookup, active_ids):
-    if record["state"] != "active" or not available(record,catalog,evidence_lookup):
-        return False
+def snippet_source(record, catalog, evidence_lookup, result_lookup, active_ids, origins=None):
+    """Return a live, scoped source; exact quote is rechecked at read time."""
+    if not available(record,catalog,evidence_lookup,active_ids): return None
     try:
-        if record["source_kind"] == "document":
-            ev = evidence_lookup(record["source_id"])
-            return ev["document_id"] in active_ids and document_source(ev)["source_digest"] == record["source_digest"]
-        if record["source_kind"] == "sql":
-            receipt = result_lookup(record["session_id"],record["source_id"])
-            return sql_source(record["session_id"],receipt)["source_digest"] == record["source_digest"]
-    except (KeyError,ValueError):
-        pass
-    return False
+        if record["source_kind"]=="document":
+            ev=evidence_lookup(record["source_id"])
+            source=document_source(ev)
+            if ev["document_id"] in active_ids and source["source_digest"]==record["source_digest"] and record["quote"] in source["text"]:
+                return source
+        elif record["source_kind"]=="sql":
+            refs=(origins or {}).get(record["source_digest"],[]) or [record]
+            for ref in refs:
+                try:
+                    receipt=result_lookup(ref["session_id"],ref["source_id"])
+                    source=sql_source(ref["session_id"],receipt)
+                    if source["source_digest"]==record["source_digest"] and record["quote"] in source["text"]:
+                        return source
+                except (KeyError,ValueError): continue
+    except (KeyError,ValueError): pass
+    return None
 
 
-def attach_snippets(catalog, records, evidence_lookup, result_lookup, active_ids):
+def snippet_available(record,catalog,evidence_lookup,result_lookup,active_ids,origins=None):
+    return record["state"]=="active" and snippet_source(record,catalog,evidence_lookup,result_lookup,active_ids,origins) is not None
+
+
+def attach_snippets(catalog, records, evidence_lookup, result_lookup, active_ids, origins=None):
     for record in records:
-        if not snippet_available(record,catalog,evidence_lookup,result_lookup,active_ids):
-            continue
-        ident = "snippet:"+record["id"]
+        if record["state"]!="active": continue
+        source=snippet_source(record,catalog,evidence_lookup,result_lookup,active_ids,origins)
+        if source is None: continue
+        ident="snippet:"+record["id"]
         catalog._put(ident,"snippet",record["title"],record["description"],{
-            "source":"Learned observation (not certified)", "source_kind":record["source_kind"],
-            "source_id":record["source_id"], "source_digest":record["source_digest"],
+            "source":"Human-reviewed observation (not certified)", "source_kind":record["source_kind"],
+            "source_id":source["source_id"], "source_digest":record["source_digest"],
             "quote":record["quote"], "concept_key":record["concept_key"], "domain_id":record.get("domain_id"),
             "state":record["state"], "created_at":record["created_at"], "evidence_links":record["evidence_links"],
             "bound_snapshot":record["bound_snapshot"],
+            **({"session_id":source["session_id"]} if source["source_kind"]=="sql" else {}),
         })
-        refs = set(record["asset_ids"]) | {"document:"+e["document_id"] for e in record["evidence_links"]}
-        for ref in sorted(refs):
-            catalog._link(ident,ref,"derived_from")
-        if record.get("domain_id"):
-            catalog._link(record["domain_id"],ident,"contains")
+        refs=set(record["asset_ids"])|{"document:"+e["document_id"] for e in record["evidence_links"]}
+        for ref in sorted(refs): catalog._link(ident,ref,"derived_from")
+        if record.get("domain_id"): catalog._link(record["domain_id"],ident,"contains")
 
 
 def attach_domains(catalog, records):

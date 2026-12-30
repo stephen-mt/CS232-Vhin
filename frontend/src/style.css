@@ -198,3 +198,8 @@ summary{cursor:pointer;font-weight:600}.sql,.json,.mono,pre{font-family:'DM Mono
 .ontology-entry blockquote{padding:10px 12px;border-left:3px solid #8b9ba9}
 .ontology-domain-list{display:grid;gap:8px;margin:10px 0}
 @media(max-width:720px){.ontology-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ontology-manager{padding:12px}}
+.ontology-rank-config { display: grid; gap: 12px; padding-block: 12px; }
+.ontology-weights { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 12px; }
+.weight-input { display: flex; align-items: center; gap: 8px; }
+.weight-input input { min-width: 0; width: 100%; }
+.weight-input small { min-width: 48px; text-align: right; }

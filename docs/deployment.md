@@ -125,9 +125,19 @@ Local state defaults to `/tmp/vhin-v3`. Keep the API and worker database, upload
 
 Check out `ontology` and rebuild the standard three services. In Ontology, open **Manage ontology**. Create a domain if needed, then a Page draft linked to at least one asset/evidence item. Publish and certify only after human review. Edit creates a new draft while the earlier published revision remains effective.
 
-In **Learning sources**, choose an active evidence region or saved SQL receipt and explicitly authorize Gemini. To learn automatically from active documents and recent saved SQL, set `VHIN_ONTOLOGY_AUTO_LEARN=on` in `.env` and restart the API. This is an explicit data-transfer opt-in: source excerpts, SQL text and catalog labels are sent to the configured provider. SQL result rows and parameter values are not separately sent, but SQL/source text itself may contain sensitive literals. Keep automatic learning off if this is not authorized. Failed runs can be retried from the source panel.
+In **Learning sources**, choose an active evidence region or saved SQL receipt and explicitly authorize Gemini. To learn automatically from active documents and recent saved SQL, set `VHIN_ONTOLOGY_AUTO_LEARN=on` in `.env` and restart the API. This is an explicit data-transfer opt-in: source excerpts, SQL text and catalog labels are sent to the configured provider. SQL result rows and parameter values are not separately sent, but SQL/source text itself may contain sensitive literals. Keep automatic learning off if this is not authorized. Failed runs can be retried from the source panel. In **Snippets**, inspect the full source and explicitly approve each reusable observation before it enters context. Existing auto-activated snippets are migrated to pending once; duplicate legacy records are retained as superseded. Automatic learning pauses when 500 proposals await review.
 
-Under **Context search**, compare BM25 and authority-aware ranking. To try hybrid, configure an embedding model and build the context index; rebuild after Page or snippet changes. Document retrieval indexes are separate. Under **Data Agent → Conversation settings**, opt in to draft Page authoring before starting a conversation; agents cannot publish or certify.
+Under **Context search**, compare BM25, authority-aware and hybrid ranking. Adjust each of the six weights and the two relevance thresholds; freshness half-life is also configurable. Unsaved profiles apply to the current search only. **Save workspace profile** persists the settings used by the Data Agent and MCP. In auto mode the agent uses hybrid when its context index is complete; missing embeddings trigger a visible lexical-authority fallback. For explicit hybrid, configure an embedding model and build the context index; rebuild after Page or snippet changes. The context v2 index must be rebuilt after upgrading from M7. The default cosine threshold is a starting point, not calibrated across models. Document retrieval indexes are separate. GET/PUT `/api/ontology/ranking` reads/saves the profile; POST `/api/ontology/context-search` accepts a per-query `profile` override. Example:
+```json
+{
+  "agent_ranker": "auto",
+  "weights": {"lexical": 36, "semantic": 30, "authority": 20, "freshness": 4, "feedback": 5, "graph": 5},
+  "min_cosine": 0.35,
+  "min_lexical_coverage": 0.15,
+  "freshness_half_life_days": 90
+}
+```
+Weights can be 0–100; active weights are normalized per ranker. At least one supported weight must be positive. BM25 is an unweighted baseline. Under **Data Agent → Conversation settings**, opt in to draft Page authoring before starting a conversation; agents cannot publish or certify.
 
 For a local MCP client, with Vhin running on loopback:
 
@@ -135,4 +145,4 @@ For a local MCP client, with Vhin running on loopback:
 uv run --extra mcp python scripts/ontology_mcp.py
 ```
 
-Configure the client's stdio command as `uv` with arguments `run --extra mcp python scripts/ontology_mcp.py` and working directory the Vhin checkout. By default it exposes read-only search, asset info and domains. Set `VHIN_MCP_ALLOW_WRITE=on` in the MCP client's environment to expose draft creation and feedback. This adapter trusts the local workspace operator; do not expose the API to untrusted networks.
+Configure the client's stdio command as `uv` with arguments `run --extra mcp python scripts/ontology_mcp.py` and working directory the Vhin checkout. By default it exposes read-only search, asset info, snippet source inspection and domains. Set `VHIN_MCP_ALLOW_WRITE=on` in the MCP client's environment to expose draft creation and feedback. This adapter trusts the local workspace operator; do not expose the API to untrusted networks.

@@ -62,3 +62,10 @@ test('SSE parser preserves real event order across arbitrary UTF-8/CRLF chunks',
    assert.deepEqual(events,[['tool',{name:'search_documents',query:'doanh thu tiếng Việt'}],['final',{answer:'Kết quả'}]])
  }finally{globalThis.fetch=previous}
 })
+
+test('ontology SQL provenance tool is shown using the actual tool event',()=>{
+ const events=[{type:'tool',call_id:'sqlsrc',name:'ontology_read_sql_source',arguments:{asset_id:'snippet:s'}},{type:'tool_result',call_id:'sqlsrc',name:'ontology_read_sql_source',ok:true,outcome:{}}]
+ const report=buildActivity(events,false,true)
+ assert.equal(report.steps[0].name,'ontology_read_sql_source')
+ assert.equal(report.steps[0].state,'done')
+})

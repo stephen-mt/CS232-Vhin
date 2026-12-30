@@ -33,7 +33,7 @@ async def test_mcp_stdio_search():
             async with ClientSession(reader,writer) as session:
                 await session.initialize()
                 tools=await session.list_tools()
-                assert {t.name for t in tools.tools}=={"ontology_search","ontology_get_asset_info","ontology_list_domains"}
+                assert {t.name for t in tools.tools}=={"ontology_search","ontology_get_asset_info","ontology_list_domains","ontology_read_snippet_source"}
                 result=await session.call_tool("ontology_search",{"query":"Revenue"})
                 assert not result.isError
                 assert "page:test" in json.dumps(result.model_dump())

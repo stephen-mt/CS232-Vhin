@@ -69,8 +69,8 @@ Imported schema-v2 reports are checked for basic shape and valid metric ranges. 
 ## Managed ontology validation
 
 ```sh
-uv run --extra mcp pytest backend/tests/test_managed_ontology.py backend/tests/test_ontology_mcp.py -q
+uv run --extra mcp pytest backend/tests/test_managed_ontology.py backend/tests/test_ontology_hardening.py backend/tests/test_ontology_mcp.py -q
 PYTHONPATH=backend uv run python evaluation/ontology_rank.py
 ```
 
-The lifecycle tests cover draft/published revision separation, source invalidation, deduplication, exact quotes, fixture model extraction, modeled precedence, hybrid vector coverage, scoped feedback, Manager API and MCP stdio. The four-case offline fixture reports pairwise precedence of certified Pages over deliberately competing observations for BM25 and authority modes, not a general accuracy or latency claim. Live Gemini learning quality, cross-session business-answer accuracy and dense-model retrieval remain separate evaluation tasks.
+The lifecycle tests cover draft/published revision separation, source invalidation, deduplication, exact quotes, fixture model extraction, modeled precedence, hybrid vector coverage, scoped feedback, Manager API and MCP stdio. The four-case offline fixture reports pairwise precedence of certified Pages over deliberately competing observations for BM25 and authority modes, not a general accuracy or latency claim. Hardening regressions include >1,000 catalog assets, pending review for contradictory claims, SQL receipt deduplication and alternate provenance, historical source invalidation, migration, weak-cosine abstention, graph support, independent weight changes, score decomposition, persisted ranking configuration, agent auto-hybrid/fallback and actual dispatch with fixture model output. Live Gemini learning quality, cross-session business-answer accuracy and dense-model retrieval remain separate evaluation tasks. The fixture is not an accuracy benchmark.

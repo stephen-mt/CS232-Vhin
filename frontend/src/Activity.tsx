@@ -51,7 +51,8 @@ function Step({step,showResult,developerDetails}:{step:ActivityStep;showResult:(
 export function Activity({events,running,complete,developerDetails,showResult}:{events:ActivityEvent[];running:boolean;complete:boolean;developerDetails:boolean;showResult:(id:string)=>ReactNode}){
  const {steps,awaitingModel,modelMs,modelCalls,providerFailures,failed}=buildActivity(events,running,complete)
  const [open,setOpen]=useState(running)
- if(!running&&!steps.length&&!(developerDetails&&modelCalls))return null
+ const context=events.filter(e=>e.type==='context_retrieval')
+ if(!running&&!steps.length&&!context.length&&!(developerDetails&&modelCalls))return null
  const active=steps.find(s=>s.state==='running')
  const status=active?toolNames[active.name]||'Using a tool':awaitingModel?'Preparing the next step…':'Preparing response…'
  return <section className="activity-panel" aria-label="Agent execution activity">
@@ -62,6 +63,7 @@ export function Activity({events,running,complete,developerDetails,showResult}:{
      <ChevronRight size={15} className={open?'rotate':''}/>
    </button>
    {open&&<div className="activity-body">
+     {context.map((e,i)=><div key={i} className="activity-step done"><span className="activity-icon"><CheckCircle2 size={15}/></span><div className="activity-step-content"><strong>Retrieve ontology context</strong><small>{String(e.ranker)} · {e.candidate_count} candidates</small>{e.warning&&<p className="notice">{e.warning}</p>}</div></div>)}
      {steps.map(s=><Step key={s.id} step={s} developerDetails={developerDetails} showResult={showResult}/>)}
      {developerDetails&&providerFailures.map((e,i)=><small key={i} className="activity-model-time">Model step {e.step}, attempt {e.attempt} · {String(e.error_kind).replaceAll('_',' ')}{e.provider_status!=null?' · HTTP '+e.provider_status:''}</small>)}
      {developerDetails&&!running&&modelCalls>0&&<small className="activity-model-time">{modelCalls} model {modelCalls===1?'request':'requests'} · {duration(modelMs)} measured model time</small>}

@@ -6,6 +6,7 @@ re-ranks document evidence, and relationships do not execute SQL automatically.
 from __future__ import annotations
 
 import os
+import json
 from contextlib import closing
 import sqlite3
 from pathlib import Path
@@ -20,7 +21,6 @@ from .metrics import definitions, compile_metric, MetricQuery
 from .retrieval import bm25
 
 KINDS = ("domain", "dataset", "metric", "concept", "document", "knowledge", "page", "snippet")
-MAX_ASSETS = 1000
 
 
 class Strict(BaseModel):
@@ -132,6 +132,7 @@ class Ontology:
         self.tables = manifest.get("tables", {})
         self.nodes = {}
         self.relationships = []
+        self._relationship_keys = set()
         self.metrics = {}
         self.warnings = []
         root = Path(root or os.getenv("VHIN_ONTOLOGY_DIR", "ontology"))
@@ -304,7 +305,7 @@ class Ontology:
             node["aliases"] = [record["label"], record["label"].replace("_"," "),record["taxonomy_name"],record.get("label_description") or ""]
             node["evidence_links"] = [evidence_reference(ev)]
 
-    def attach_knowledge(self, records, evidence_lookup):
+    def attach_knowledge(self, records, evidence_lookup, active_ids=None):
         """Expose only records whose exact references are available in this scope."""
         for record in records:
             if record["bound_snapshot"] and record["bound_snapshot"] not in (self.snapshot_id,self.base_snapshot_id):
@@ -312,6 +313,8 @@ class Ontology:
             if not set(record["asset_ids"]).issubset(self.nodes):
                 continue
             links = record["evidence_links"]
+            if active_ids is not None and (any(ref.startswith("document:") and ref[9:] not in active_ids for ref in record["asset_ids"]) or any(e["document_id"] not in active_ids for e in links)):
+                continue
             if any("document:"+e["document_id"] not in self.nodes for e in links):
                 continue
             try:
@@ -331,8 +334,6 @@ class Ontology:
                 self._link(ident,ref,"context_for")
 
     def _put(self, ident, kind, title, description, extra):
-        if len(self.nodes) >= MAX_ASSETS:
-            raise ValueError("Ontology exceeds 1,000 assets; narrow document scope")
         self.nodes[ident] = {
             "id":ident,"kind":kind,"title":title,"description":description,"aliases":[],
             **extra,
@@ -340,7 +341,9 @@ class Ontology:
 
     def _link(self, left, right, kind, detail=None):
         link = {"from":left,"to":right,"kind":kind,**(detail or {})}
-        if link not in self.relationships:
+        key = json.dumps(link, sort_keys=True, ensure_ascii=False)
+        if key not in self._relationship_keys:
+            self._relationship_keys.add(key)
             self.relationships.append(link)
 
     def _summary(self, node):
@@ -349,13 +352,13 @@ class Ontology:
     def lookup(self, query="", kind=None, limit=10, offset=0):
         if kind is not None and kind not in KINDS:
             raise ValueError("Unknown ontology asset type")
-        if len(query)>500 or not 1<=limit<=100 or not 0<=offset<=MAX_ASSETS:
+        if len(query)>500 or not 1<=limit<=100 or offset<0:
             raise ValueError("Invalid catalog search")
         nodes = {i:n for i,n in self.nodes.items() if kind is None or n["kind"] == kind}
         if query.strip():
             # This is independent metadata lookup. It never runs on document text
             # or changes the evidence retrieval corpus/ranking.
-            values = [(i,normalize(" ".join([n["title"],i,n["description"],*n["aliases"]]))) for i,n in nodes.items()]
+            values = [(i,normalize(" ".join([n["title"],i,n["description"],*n["aliases"],n.get("concept_key","")]))) for i,n in nodes.items()]
             with closing(sqlite3.connect(":memory:")) as db:
                 ranked = bm25(db, values, query)
             ids = [i for i,_ in ranked]
@@ -402,7 +405,7 @@ def same_evidence(ev, reference):
 
 def knowledge_record(request, catalog, evidence_lookup):
     for ref in request.asset_ids:
-        if ref not in catalog.nodes or catalog.nodes[ref]["kind"] == "knowledge":
+        if ref not in catalog.nodes or catalog.nodes[ref]["kind"] in ("knowledge","page","snippet"):
             raise ValueError("Link an existing dataset, metric, concept, domain or document")
     links=[]
     for ident in request.evidence_ids:
@@ -413,7 +416,7 @@ def knowledge_record(request, catalog, evidence_lookup):
         if "document:"+ev["document_id"] not in catalog.nodes:
             raise ValueError("Source document is not ready")
         links.append(evidence_reference(ev))
-    structured=any(catalog.nodes[ref]["kind"]!="document" for ref in request.asset_ids)
+    structured=any(catalog.nodes[ref]["kind"] in ("dataset","metric","concept") for ref in request.asset_ids)
     if structured and not catalog.snapshot_id:
         raise ValueError("Structured context requires an active snapshot")
     return request.model_dump() | {"evidence_links":links,

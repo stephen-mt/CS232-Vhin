@@ -25,15 +25,23 @@ def call(method, path, data=None):
 
 
 @mcp.tool()
-def ontology_search(query:str, kind:str|None=None, ranker:str="authority", limit:int=10, offset:int=0)->dict:
+def ontology_search(query:str, kind:str|None=None, ranker:str="auto", limit:int=10, offset:int=0, profile:dict|None=None)->dict:
     """Search modeled and learned context, with possible conflicts and source IDs."""
-    return call("POST","/context-search",{"query":query,"kind":kind,"ranker":ranker,"limit":limit,"offset":offset})
+    return call("POST","/context-search",{"query":query,"kind":kind,"ranker":ranker,"limit":limit,"offset":offset,"profile":profile,"actor":"mcp"})
 
 
 @mcp.tool()
 def ontology_get_asset_info(asset_id:str)->dict:
     """Read the complete definition, source links and relationships of an asset."""
     return call("GET","/assets/"+quote(asset_id,safe=""))
+
+
+@mcp.tool()
+def ontology_read_snippet_source(asset_id:str)->dict:
+    """Read the live source behind a known snippet: literal evidence or SQL, never query rows."""
+    if not asset_id.startswith("snippet:"):
+        raise ValueError("Provide a snippet asset ID")
+    return call("GET","/snippets/"+quote(asset_id.split(":",1)[1],safe="")+"/source")
 
 
 @mcp.tool()
@@ -55,7 +63,7 @@ if os.getenv("VHIN_MCP_ALLOW_WRITE","off")=="on":
     @mcp.tool()
     def ontology_submit_feedback(search_id:str,asset_id:str,rating:str)->dict:
         """Report helpful or unhelpful context from a returned search receipt."""
-        return call("POST","/feedback",{"search_id":search_id,"asset_id":asset_id,"rating":rating})
+        return call("POST","/feedback",{"search_id":search_id,"asset_id":asset_id,"rating":rating,"actor":"mcp"})
 
 
 if __name__=="__main__":
