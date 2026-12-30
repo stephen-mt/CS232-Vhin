@@ -19,7 +19,7 @@ from .documents import normalize
 from .metrics import definitions, compile_metric, MetricQuery
 from .retrieval import bm25
 
-KINDS = ("domain", "dataset", "metric", "concept", "document", "knowledge", "page")
+KINDS = ("domain", "dataset", "metric", "concept", "document", "knowledge", "page", "snippet")
 MAX_ASSETS = 1000
 
 

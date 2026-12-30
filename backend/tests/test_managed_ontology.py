@@ -40,3 +40,28 @@ def test_page_lifecycle_draft_does_not_replace_published(memory):
     memory.transition(draft["id"],4,"archive")
     assert not memory.pages(effective=True)
     assert len(memory.page_history(draft["id"])) == 5
+
+
+def test_snippet_dedup_and_source_invalidation(memory):
+    from vhin.knowledge import SnippetClaim, snippet_record, document_source, attach_snippets
+    c = catalog()
+    c._put("document:d","document","Policy","Policy",{"source":"fixture"})
+    ev = dict(id="e", document_id="d", sha256="sha", filename="policy.pdf",page_num=1,
+              element_type="text",bbox=[0,0,1,1],raw_text="Exclude cancelled orders.")
+    source = document_source(ev)
+    claim = SnippetClaim(title="Revenue",description="Exclude cancelled orders.",concept_key="revenue",
+                         quote="Exclude cancelled orders.",domain_id="domain:finance",asset_ids=["concept:revenue"])
+    data = snippet_record(claim,source,c)
+    first = memory.put_snippet(data)
+    assert memory.put_snippet(data)["id"] == first["id"]
+    assert len(memory.snippets()) == 1
+    attach_snippets(c,memory.snippets(),lambda _:ev,lambda *_:None,{"d"})
+    assert c.get("snippet:"+first["id"])["quote"] == claim.quote
+    other = catalog()
+    other._put("document:d","document","Policy","Policy",{"source":"fixture"})
+    attach_snippets(other,memory.snippets(),lambda _:ev,lambda *_:None,set())
+    assert "snippet:"+first["id"] not in other.nodes
+    memory.review_snippet(first["id"],"rejected")
+    assert memory.put_snippet(data)["state"] == "rejected"
+    with pytest.raises(ValueError,match="exact"):
+        snippet_record(claim.model_copy(update={"quote":"not there"}),source,c)

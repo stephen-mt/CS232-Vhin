@@ -194,7 +194,7 @@ def test_real_api_agent_dispatch_and_warehouse(snapshot, tmp_path, monkeypatch):
         return await original(*args, **kwargs, generate=generate)
     monkeypatch.setattr(api_v2,"run_agent",runner)
     with TestClient(api_v2.app) as client:
-        assert client.get("/api/ontology").json()["counts"] == {"domain":3,"dataset":7,"metric":6,"concept":7,"document":2,"knowledge":0}
+        assert client.get("/api/ontology").json()["counts"] == {"domain":3,"dataset":7,"metric":6,"concept":7,"document":2,"knowledge":0,"page":0,"snippet":0}
         assert len(client.get("/api/metrics").json()) == 6
         body={"title":"Returns policy context","description":"Check the policy for the return window.",
               "aliases":["returns"],"asset_ids":["concept:refund-grain"],"evidence_ids":["allowed-text"]}

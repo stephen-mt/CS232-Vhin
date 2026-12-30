@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import re
 from typing import Literal
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .documents import dump, now, uid
 from .ontology import KnowledgeInput, knowledge_record, same_evidence
@@ -49,6 +51,39 @@ class KnowledgeStore:
             db.execute("""CREATE TABLE IF NOT EXISTS ontology_page_versions(
                 id TEXT NOT NULL, revision INTEGER NOT NULL, state TEXT NOT NULL,
                 data TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(id,revision))""")
+
+            db.execute("""CREATE TABLE IF NOT EXISTS ontology_snippets(
+                id TEXT PRIMARY KEY, source_key TEXT NOT NULL, data TEXT NOT NULL,
+                state TEXT NOT NULL, created_at TEXT NOT NULL)""")
+            db.execute("CREATE INDEX IF NOT EXISTS ontology_snippet_sources ON ontology_snippets(source_key)")
+
+    def put_snippet(self, data):
+        # Identical observations do not become independent votes.
+        key = data["source_kind"] + ":" + data["source_id"]
+        identity = digest([key,data["source_digest"],data["concept_key"],
+                           normalize_claim(data["description"]),data["quote"]])
+        with self.workspace.db(True) as db:
+            db.execute("INSERT OR IGNORE INTO ontology_snippets VALUES(?,?,?,'active',?)",
+                       (identity,key,dump(data),now()))
+            row = db.execute("SELECT * FROM ontology_snippets WHERE id=?", (identity,)).fetchone()
+            return self.snippet_row(row)
+
+    @staticmethod
+    def snippet_row(row):
+        return json.loads(row["data"]) | {k:row[k] for k in ("id","state","created_at")}
+
+    def snippets(self):
+        with self.workspace.db() as db:
+            return [self.snippet_row(r) for r in db.execute(
+                "SELECT * FROM ontology_snippets ORDER BY created_at DESC,id")]
+
+    def review_snippet(self, ident, status):
+        if status not in ("active","rejected"):
+            raise ValueError("Invalid snippet state")
+        with self.workspace.db(True) as db:
+            if not db.execute("UPDATE ontology_snippets SET state=? WHERE id=?",(status,ident)).rowcount:
+                raise KeyError(ident)
+            return self.snippet_row(db.execute("SELECT * FROM ontology_snippets WHERE id=?",(ident,)).fetchone())
 
     @staticmethod
     def _row(row):
@@ -118,3 +153,83 @@ def attach_pages(catalog, records, evidence_lookup):
         refs = set(page["asset_ids"]) | {"document:"+e["document_id"] for e in page["evidence_links"]}
         for ref in sorted(refs):
             catalog._link(ident, ref, "context_for")
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+
+
+def normalize_claim(value):
+    return " ".join(value.casefold().split())
+
+
+class SnippetClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1,max_length=200)
+    description: str = Field(min_length=1,max_length=1500)
+    concept_key: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,119}$")
+    quote: str = Field(min_length=1,max_length=2000)
+    domain_id: str | None = None
+    asset_ids: list[str] = Field(default_factory=list,max_length=10)
+
+
+def document_source(ev):
+    from .ontology import evidence_reference
+    # Only literal extracted text/table, not model-generated visual summaries.
+    text = "\n".join(v for v in (ev.get("raw_text"),ev.get("table_markdown")) if v)
+    return {"source_kind":"document","source_id":ev["id"],"source_digest":digest(text),
+            "text":text,"evidence_links":[evidence_reference(ev)],"bound_snapshot":None}
+
+
+def sql_source(session_id, receipt):
+    if not receipt.get("snapshot_id") or not receipt.get("sql"):
+        raise ValueError("A saved executed SQL result is required")
+    return {"source_kind":"sql","source_id":receipt["id"],"session_id":session_id,
+            "source_digest":digest([receipt["sql"],receipt.get("sql_params",[]),receipt["snapshot_id"]]),
+            "text":receipt["sql"],"evidence_links":[],"bound_snapshot":receipt["snapshot_id"],
+            "source_assets":["dataset:"+name for name in receipt.get("tables",[])]}
+
+
+def snippet_record(claim, source, catalog):
+    if not claim.quote.strip() or claim.quote not in source["text"]:
+        raise ValueError("Snippet requires an exact source quote")
+    if any(x not in catalog.nodes or catalog.nodes[x]["kind"] in ("knowledge","page","snippet") for x in claim.asset_ids):
+        raise ValueError("Snippet contains an unknown or unsupported asset")
+    if claim.domain_id and (claim.domain_id not in catalog.nodes or catalog.nodes[claim.domain_id]["kind"] != "domain"):
+        raise ValueError("Unknown snippet domain")
+    assets = sorted(set(claim.asset_ids+source.get("source_assets",[])))
+    return claim.model_dump() | {k:v for k,v in source.items() if k not in ("text","source_assets")} | {"asset_ids":assets}
+
+
+def snippet_available(record, catalog, evidence_lookup, result_lookup, active_ids):
+    if record["state"] != "active" or not available(record,catalog,evidence_lookup):
+        return False
+    try:
+        if record["source_kind"] == "document":
+            ev = evidence_lookup(record["source_id"])
+            return ev["document_id"] in active_ids and document_source(ev)["source_digest"] == record["source_digest"]
+        if record["source_kind"] == "sql":
+            receipt = result_lookup(record["session_id"],record["source_id"])
+            return sql_source(record["session_id"],receipt)["source_digest"] == record["source_digest"]
+    except (KeyError,ValueError):
+        pass
+    return False
+
+
+def attach_snippets(catalog, records, evidence_lookup, result_lookup, active_ids):
+    for record in records:
+        if not snippet_available(record,catalog,evidence_lookup,result_lookup,active_ids):
+            continue
+        ident = "snippet:"+record["id"]
+        catalog._put(ident,"snippet",record["title"],record["description"],{
+            "source":"Learned observation (not certified)", "source_kind":record["source_kind"],
+            "source_id":record["source_id"], "source_digest":record["source_digest"],
+            "quote":record["quote"], "concept_key":record["concept_key"], "domain_id":record.get("domain_id"),
+            "state":record["state"], "created_at":record["created_at"], "evidence_links":record["evidence_links"],
+            "bound_snapshot":record["bound_snapshot"],
+        })
+        refs = set(record["asset_ids"]) | {"document:"+e["document_id"] for e in record["evidence_links"]}
+        for ref in sorted(refs):
+            catalog._link(ident,ref,"derived_from")
+        if record.get("domain_id"):
+            catalog._link(record["domain_id"],ident,"contains")

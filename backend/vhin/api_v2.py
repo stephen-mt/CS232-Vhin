@@ -28,7 +28,7 @@ from .workspace import Workspace
 from .metrics import compile_metric, compose_metrics, MetricInput, MetricQuery
 from .warehouse import guard
 from .ontology import Ontology, KINDS, KnowledgeInput, knowledge_record, same_evidence
-from .knowledge import KnowledgeStore, PageInput, page_record, available, attach_pages
+from .knowledge import KnowledgeStore, PageInput, page_record, available, attach_pages, attach_snippets, snippet_available
 from .charts import ChartRequest, chart
 from .agent import AgentFailure, run_agent, VisualToolResult, compact
 from .provider import model_config, embedding_model, embed
@@ -422,7 +422,9 @@ async def ontology_for(document_ids=None, *, require_warehouse=False):
     catalog=Ontology(current,store.list_documents(),document_ids=document_ids)
     catalog.attach_classifications(classification.annotations(store),store.evidence)
     catalog.attach_knowledge(state.knowledge(),store.evidence)
-    attach_pages(catalog, KnowledgeStore(state).pages(effective=True), store.evidence)
+    memory = KnowledgeStore(state)
+    attach_pages(catalog, memory.pages(effective=True), store.evidence)
+    attach_snippets(catalog, memory.snippets(), store.evidence, state.result, set(store.active_ids()) if document_ids is None else set(document_ids))
     if unavailable:catalog.warnings.append("Warehouse unavailable; only document assets are shown.")
     return catalog
 
@@ -511,6 +513,21 @@ def page_history(ident:str):
     history = KnowledgeStore(state).page_history(ident)
     if not history: raise KeyError(ident)
     return history
+
+
+class SnippetReview(BaseModel):
+    state: Literal["active","rejected"]
+
+
+@app.get("/api/ontology/snippets")
+async def ontology_snippets():
+    catalog = await ontology_for()
+    return [r | {"available":"snippet:"+r["id"] in catalog.nodes} for r in KnowledgeStore(state).snippets()]
+
+
+@app.post("/api/ontology/snippets/{ident}/review")
+def review_ontology_snippet(ident:str,q:SnippetReview):
+    return KnowledgeStore(state).review_snippet(ident,q.state)
 
 
 @app.get("/api/metrics")
