@@ -33,7 +33,8 @@ def learn(memory, catalog, source, *, generate=None, model=None, retry=False):
     source_identity = source["source_digest"] if source["source_kind"]=="sql" else source["source_id"]
     ident = digest([source["source_kind"],source_identity,source["source_digest"],model,PROMPT_VERSION])
     if not memory.claim_learning(ident,source,model,retry=retry):
-        return {"id":ident,"status":"reused","count":0}
+        run=memory.learning_run(ident)
+        return {"id":ident,"status":"reused" if run and run["state"]=="done" else (run or {}).get("state","unknown"),"count":0}
     try:
         # Avoid row data, credentials and parameter values. Only explicitly opted-in
         # sources are sent. Bounded excerpts are not whole-document understanding.

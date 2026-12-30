@@ -6,10 +6,11 @@ import hashlib
 from datetime import datetime, timezone, timedelta
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .documents import dump, now, uid
 from .ontology import KnowledgeInput, knowledge_record, same_evidence
+from .trust import ASSET_KINDS, fingerprint
 
 PAGE_STATES = ("draft", "published", "certified", "archived")
 
@@ -17,6 +18,21 @@ PAGE_STATES = ("draft", "published", "certified", "archived")
 class PageInput(KnowledgeInput):
     domain_id: str = Field(pattern=r"^domain:[a-zA-Z0-9_-]{1,80}$")
     concept_key: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,119}$")
+    body: str = Field(default="",max_length=12000)
+    source_asset_ids: list[str] = Field(default_factory=list,max_length=10)
+    related_page_ids: list[str] = Field(default_factory=list,max_length=10)
+
+    @field_validator("source_asset_ids","related_page_ids")
+    @classmethod
+    def validate_refs(cls, values):
+        if any(not v.strip() or len(v)>220 for v in values): raise ValueError("Invalid Page reference")
+        return list(dict.fromkeys(v.strip() for v in values))
+
+    @model_validator(mode="after")
+    def linked(self):
+        if not (self.asset_ids or self.evidence_ids or self.source_asset_ids or self.body.strip()):
+            raise ValueError("Enter Page content or link an asset/source")
+        return self
 
 
 def page_record(request, catalog, evidence_lookup):
@@ -24,7 +40,18 @@ def page_record(request, catalog, evidence_lookup):
         raise ValueError("Choose an existing domain")
     if any(catalog.nodes.get(ref,{}).get("kind") in ("page","snippet","knowledge") for ref in request.asset_ids):
         raise ValueError("Link underlying assets rather than other knowledge records")
-    return knowledge_record(request, catalog, evidence_lookup)
+    if any(catalog.nodes.get(ref,{}).get("kind") not in ASSET_KINDS for ref in request.source_asset_ids):
+        raise ValueError("Sources must be existing datasets, metrics, concepts or documents")
+    if any(catalog.nodes.get(ref,{}).get("kind")!="page" for ref in request.related_page_ids):
+        raise ValueError("Related Pages must be published in the current scope")
+    data=knowledge_record(request,catalog,evidence_lookup)
+    # Related asset IDs retain backwards-compatible scope checks. Additional
+    # source assets are separately version-bound. Related Pages are navigation,
+    # never a dependency or automatic source of facts.
+    data["source_versions"]={i:fingerprint(catalog,i) for i in request.source_asset_ids}
+    if any(catalog.nodes[i]["kind"] in ("dataset","metric","concept") for i in request.source_asset_ids):
+        data["bound_snapshot"]=catalog.base_snapshot_id
+    return data
 
 
 def available(record, catalog, evidence_lookup, active_ids=None):
@@ -34,9 +61,12 @@ def available(record, catalog, evidence_lookup, active_ids=None):
         return False
     if record.get("domain_id") and record["domain_id"] not in catalog.nodes:
         return False
-    if not set(record.get("asset_ids", [])).issubset(catalog.nodes):
+    refs=set(record.get("asset_ids",[])) | set(record.get("source_asset_ids",[])) | {"document:"+e["document_id"] for e in record.get("evidence_links",[])}
+    if not refs.issubset(catalog.nodes) or any(catalog.nodes[ref].get("context_excluded") for ref in refs):
         return False
-    if active_ids is not None and any(ref.startswith("document:") and ref[9:] not in active_ids for ref in record.get("asset_ids", [])):
+    if active_ids is not None and any(ref.startswith("document:") and ref[9:] not in active_ids for ref in refs):
+        return False
+    if any(fingerprint(catalog,ref)!=version for ref,version in record.get("source_versions",{}).items()):
         return False
     try:
         return all("document:"+e["document_id"] in catalog.nodes
@@ -89,6 +119,44 @@ class KnowledgeStore:
                         db.execute("UPDATE ontology_snippets SET source_key=? WHERE id=?",(key,row["id"]))
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS ontology_snippet_identity ON ontology_snippets(source_key)")
             db.execute("CREATE INDEX IF NOT EXISTS ontology_snippet_state ON ontology_snippets(state)")
+            db.execute("""CREATE TABLE IF NOT EXISTS ontology_asset_trust(
+                revision INTEGER PRIMARY KEY AUTOINCREMENT, asset_id TEXT NOT NULL,
+                version TEXT NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL)""")
+            db.execute("CREATE INDEX IF NOT EXISTS ontology_trust_asset ON ontology_asset_trust(asset_id,revision)")
+            db.execute("""CREATE TABLE IF NOT EXISTS ontology_domain_memberships(
+                domain_id TEXT NOT NULL, asset_id TEXT NOT NULL, assigned INTEGER NOT NULL,
+                updated_at TEXT NOT NULL, PRIMARY KEY(domain_id,asset_id))""")
+
+    def trust_records(self, asset_id=None):
+        with self.workspace.db() as db:
+            if asset_id:
+                return [dict(r) for r in db.execute("SELECT * FROM ontology_asset_trust WHERE asset_id=? ORDER BY revision DESC",(asset_id,))]
+            return [dict(r) for r in db.execute("""SELECT t.* FROM ontology_asset_trust t
+                JOIN (SELECT asset_id,max(revision) revision FROM ontology_asset_trust GROUP BY asset_id) latest
+                ON t.revision=latest.revision""")]
+
+    def set_trust(self,catalog,asset_id,state,reason,expected_version):
+        if state not in ("certified","deprecated","unreviewed"): raise ValueError("Invalid trust state")
+        version=fingerprint(catalog,asset_id)
+        if version!=expected_version: raise ValueError("Asset version changed; inspect it again")
+        if not reason.strip(): raise ValueError("Explain the trust decision")
+        with self.workspace.db(True) as db:
+            row=db.execute("INSERT INTO ontology_asset_trust(asset_id,version,state,reason,created_at) VALUES(?,?,?,?,?) RETURNING *",
+                           (asset_id,version,state,reason.strip(),now())).fetchone()
+            return dict(row)
+
+    def memberships(self):
+        with self.workspace.db() as db:
+            return [dict(r) for r in db.execute("SELECT * FROM ontology_domain_memberships")]
+
+    def set_membership(self,catalog,domain_id,asset_id,assigned):
+        if catalog.nodes.get(domain_id,{}).get("kind")!="domain" or catalog.nodes.get(asset_id,{}).get("kind") not in ASSET_KINDS:
+            raise ValueError("Choose an existing domain and source asset")
+        with self.workspace.db(True) as db:
+            db.execute("""INSERT INTO ontology_domain_memberships VALUES(?,?,?,?)
+                ON CONFLICT(domain_id,asset_id) DO UPDATE SET assigned=excluded.assigned,updated_at=excluded.updated_at""",
+                (domain_id,asset_id,int(assigned),now()))
+        return {"domain_id":domain_id,"asset_id":asset_id,"assigned":assigned}
 
     def create_domain(self, title, description, parent_id, asset_ids, catalog):
         if parent_id and catalog.nodes.get(parent_id,{}).get("kind")!="domain":
@@ -120,13 +188,14 @@ class KnowledgeStore:
             db.execute("ALTER TABLE ontology_feedback ADD COLUMN updated_at TEXT")
 
     @staticmethod
-    def version(node):
+    def version(node,catalog=None):
+        if catalog is not None and node["kind"] in ASSET_KINDS: return fingerprint(catalog,node["id"])
         return str(node.get("revision") or node.get("source_digest") or
                    digest([node["title"],node["description"]]))
 
     def record_search(self, actor,query,result,catalog):
         ident=uid()
-        rows=[{"id":r["id"],"version":self.version(catalog.nodes[r["id"]]),
+        rows=[{"id":r["id"],"version":self.version(catalog.nodes[r["id"]],catalog),
                "kind":r["kind"],"domain_id":catalog.nodes[r["id"]].get("domain_id")} for r in result["results"]]
         with self.workspace.db(True) as db:
             self._usage_schema(db)
@@ -160,12 +229,32 @@ class KnowledgeStore:
         votes={}
         for row in rows:
             node=catalog.nodes.get(row["asset_id"])
-            if node and self.version(node)==row["version"]:
+            if node and self.version(node,catalog)==row["version"]:
                 votes[(row["asset_id"],row["actor"])]=row["rating"]
         counts={}
         for (asset,_),rating in votes.items():
             count=counts.setdefault(asset,{"helpful":0,"unhelpful":0})
             count[rating]+=1
+        return counts
+
+    def citation_usage(self,catalog):
+        # Internal citations only; one session / asset version / UTC day.
+        # Search frequency, agent self-ratings and MCP self-reports do not
+        # manufacture popularity. Use a finite 90-day window.
+        cutoff=(datetime.now(timezone.utc)-timedelta(days=90)).isoformat()
+        with self.workspace.db(True) as db:
+            self._usage_schema(db)
+            rows=list(db.execute("""SELECT f.asset_id,f.version,f.actor,s.created_at
+                FROM ontology_feedback f JOIN ontology_searches s ON s.id=f.search_id
+                WHERE f.cited=1 AND f.actor LIKE 'session:%' AND s.created_at>=?""",(cutoff,)))
+        seen=set()
+        counts={}
+        for row in rows:
+            n=catalog.nodes.get(row["asset_id"])
+            if not n or self.version(n,catalog)!=row["version"]: continue
+            key=(row["asset_id"],row["actor"],row["created_at"][:10])
+            if key not in seen:
+                seen.add(key); counts[key[0]]=counts.get(key[0],0)+1
         return counts
 
     def usage(self):
@@ -194,7 +283,11 @@ class KnowledgeStore:
         from .context_rank import RankingProfile
         with self.workspace.db() as db:
             row=db.execute("SELECT data FROM ontology_ranking WHERE id=1").fetchone()
-        return RankingProfile.model_validate_json(row[0]) if row else RankingProfile()
+        if not row: return RankingProfile()
+        data=json.loads(row[0])
+        # Earlier saved six-signal profiles preserve their exact behavior.
+        data.setdefault("weights",{}).setdefault("usage",0)
+        return RankingProfile.model_validate(data)
 
     def save_ranking_profile(self, profile):
         with self.workspace.db(True) as db:
@@ -262,6 +355,11 @@ class KnowledgeStore:
         with self.workspace.db(True) as db:
             db.execute("UPDATE ontology_learning_runs SET state=?,accepted=?,rejected=?,error=?,updated_at=? WHERE id=?",
                        (status,accepted,rejected,error,now(),ident))
+
+    def learning_run(self,ident):
+        with self.workspace.db() as db:
+            row=db.execute("SELECT * FROM ontology_learning_runs WHERE id=?",(ident,)).fetchone()
+            return dict(row) if row else None
 
     def learning_runs(self):
         with self.workspace.db() as db:
@@ -351,6 +449,7 @@ class KnowledgeStore:
 
 
 def attach_pages(catalog, records, evidence_lookup, active_ids=None):
+    attached=[]
     for page in records:
         if not available(page, catalog, evidence_lookup, active_ids):
             continue
@@ -359,11 +458,19 @@ def attach_pages(catalog, records, evidence_lookup, active_ids=None):
             "aliases":page["aliases"], "source":"Modeled Page", "domain_id":page["domain_id"],
             "concept_key":page["concept_key"], "state":page["state"], "revision":page["revision"], "created_at":page["created_at"],
             "evidence_links":page["evidence_links"], "bound_snapshot":page["bound_snapshot"],
+            "body":page.get("body",""),"source_asset_ids":page.get("source_asset_ids",[]),
+            "source_versions":page.get("source_versions",{}),"related_page_ids":page.get("related_page_ids",[]),
         })
+        attached.append(page)
         catalog._link(page["domain_id"], ident, "contains")
         refs = set(page["asset_ids"]) | {"document:"+e["document_id"] for e in page["evidence_links"]}
         for ref in sorted(refs):
             catalog._link(ident, ref, "context_for")
+        for ref in page.get("source_asset_ids",[]): catalog._link(ident,ref,"derived_from")
+    for page in attached:
+        ident="page:"+page["id"]
+        for ref in page.get("related_page_ids",[]):
+            if ref in catalog.nodes and ref!=ident: catalog._link(ident,ref,"related_page")
 
 
 def digest(value):
@@ -409,6 +516,21 @@ def sql_source(session_id, receipt):
             "source_assets":["dataset:"+name for name in receipt.get("tables",[])]}
 
 
+def catalog_source(catalog,ident):
+    node=catalog.nodes.get(ident,{})
+    if node.get("kind") not in ("dataset","metric","concept") or node.get("context_excluded"):
+        raise ValueError("Choose an active dataset, metric or concept")
+    # Source metadata, never sample values or query results. The serialized
+    # definition is independently reconstructed and checked on every retrieval.
+    content={k:node[k] for k in ("title","description","aliases","grain","key","definition") if k in node}
+    if node["kind"]=="dataset":
+        content["columns"]=[{k:c.get(k) for k in ("name","type")} for c in node.get("columns",[])]
+    text=json.dumps(content,sort_keys=True,ensure_ascii=False,indent=2)
+    version=fingerprint(catalog,ident)
+    return {"source_kind":"catalog","source_id":ident,"source_digest":digest([version,text]),
+            "text":text,"evidence_links":[],"bound_snapshot":catalog.base_snapshot_id,"source_assets":[ident]}
+
+
 def snippet_record(claim, source, catalog):
     if not claim.quote.strip() or claim.quote not in source["text"]:
         raise ValueError("Snippet requires an exact source quote")
@@ -431,6 +553,10 @@ def snippet_source(record, catalog, evidence_lookup, result_lookup, active_ids, 
             ev=evidence_lookup(record["source_id"])
             source=document_source(ev)
             if ev["document_id"] in active_ids and source["source_digest"]==record["source_digest"] and record["quote"] in source["text"]:
+                return source
+        elif record["source_kind"]=="catalog":
+            source=catalog_source(catalog,record["source_id"])
+            if source["source_digest"]==record["source_digest"] and record["quote"] in source["text"]:
                 return source
         elif record["source_kind"]=="sql":
             refs=(origins or {}).get(record["source_digest"],[]) or [record]
@@ -455,17 +581,24 @@ def attach_snippets(catalog, records, evidence_lookup, result_lookup, active_ids
         source=snippet_source(record,catalog,evidence_lookup,result_lookup,active_ids,origins)
         if source is None: continue
         ident="snippet:"+record["id"]
+        source_refs=source.get("source_assets",[])+["document:"+e["document_id"] for e in source["evidence_links"]]
+        certified=[ref for ref in source_refs if catalog.nodes.get(ref,{}).get("trust",{}).get("state")=="certified"]
         catalog._put(ident,"snippet",record["title"],record["description"],{
             "source":"Human-reviewed observation (not certified)", "source_kind":record["source_kind"],
             "source_id":source["source_id"], "source_digest":record["source_digest"],
             "quote":record["quote"], "concept_key":record["concept_key"], "domain_id":record.get("domain_id"),
             "state":record["state"], "created_at":record["created_at"], "evidence_links":record["evidence_links"],
-            "bound_snapshot":record["bound_snapshot"],
+            "bound_snapshot":record["bound_snapshot"],"source_asset_ids":source_refs,
+            "certified_source_ids":certified,
             **({"session_id":source["session_id"]} if source["source_kind"]=="sql" else {}),
         })
         refs=set(record["asset_ids"])|{"document:"+e["document_id"] for e in record["evidence_links"]}
         for ref in sorted(refs): catalog._link(ident,ref,"derived_from")
         if record.get("domain_id"): catalog._link(record["domain_id"],ident,"contains")
+        else:
+            for edge in list(catalog.relationships):
+                if edge["kind"]=="contains" and edge["to"] in source_refs:
+                    catalog._link(edge["from"],ident,"contains")
 
 
 def attach_domains(catalog, records):

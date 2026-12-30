@@ -25,9 +25,9 @@ def call(method, path, data=None):
 
 
 @mcp.tool()
-def ontology_search(query:str, kind:str|None=None, ranker:str="auto", limit:int=10, offset:int=0, profile:dict|None=None)->dict:
+def ontology_search(query:str, kind:str|None=None, ranker:str="auto", limit:int=10, offset:int=0, profile:dict|None=None, domain_id:str|None=None)->dict:
     """Search modeled and learned context, with possible conflicts and source IDs."""
-    return call("POST","/context-search",{"query":query,"kind":kind,"ranker":ranker,"limit":limit,"offset":offset,"profile":profile,"actor":"mcp"})
+    return call("POST","/context-search",{"query":query,"kind":kind,"ranker":ranker,"limit":limit,"offset":offset,"profile":profile,"actor":"mcp","domain_id":domain_id})
 
 
 @mcp.tool()
@@ -55,14 +55,14 @@ if os.getenv("VHIN_MCP_ALLOW_WRITE","off")=="on":
     @mcp.tool()
     def ontology_create_page(title:str, description:str, concept_key:str, domain_id:str,
                              asset_ids:list[str], evidence_ids:list[str]|None=None,
-                             aliases:list[str]|None=None)->dict:
+                             aliases:list[str]|None=None, body:str="", source_asset_ids:list[str]|None=None, related_page_ids:list[str]|None=None)->dict:
         """Create a draft Page for human review, never publish or certify it."""
         return call("POST","/pages",{"title":title,"description":description,"concept_key":concept_key,
-            "domain_id":domain_id,"asset_ids":asset_ids,"evidence_ids":evidence_ids or [],"aliases":aliases or []})
+            "domain_id":domain_id,"asset_ids":asset_ids,"evidence_ids":evidence_ids or [],"aliases":aliases or [],"body":body,"source_asset_ids":source_asset_ids or [],"related_page_ids":related_page_ids or []})
 
     @mcp.tool()
     def ontology_submit_feedback(search_id:str,asset_id:str,rating:str)->dict:
-        """Report helpful or unhelpful context from a returned search receipt."""
+        """Report helpful, unhelpful or cited context from a returned search receipt."""
         return call("POST","/feedback",{"search_id":search_id,"asset_id":asset_id,"rating":rating,"actor":"mcp"})
 
 

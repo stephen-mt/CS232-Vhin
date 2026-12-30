@@ -310,12 +310,12 @@ class Ontology:
         for record in records:
             if record["bound_snapshot"] and record["bound_snapshot"] not in (self.snapshot_id,self.base_snapshot_id):
                 continue
-            if not set(record["asset_ids"]).issubset(self.nodes):
+            if not set(record["asset_ids"]).issubset(self.nodes) or any(self.nodes[ref].get("context_excluded") for ref in record["asset_ids"]):
                 continue
             links = record["evidence_links"]
             if active_ids is not None and (any(ref.startswith("document:") and ref[9:] not in active_ids for ref in record["asset_ids"]) or any(e["document_id"] not in active_ids for e in links)):
                 continue
-            if any("document:"+e["document_id"] not in self.nodes for e in links):
+            if any("document:"+e["document_id"] not in self.nodes or self.nodes["document:"+e["document_id"]].get("context_excluded") for e in links):
                 continue
             try:
                 # Ready sources are immutable; also verify the stored evidence still resolves.
@@ -347,18 +347,18 @@ class Ontology:
             self.relationships.append(link)
 
     def _summary(self, node):
-        return {k:node[k] for k in ("id","kind","title","description","aliases","source")}
+        return {k:node[k] for k in ("id","kind","title","description","aliases","source","trust","context_excluded","domain_id") if k in node}
 
-    def lookup(self, query="", kind=None, limit=10, offset=0):
+    def lookup(self, query="", kind=None, limit=10, offset=0, *, eligible_ids=None):
         if kind is not None and kind not in KINDS:
             raise ValueError("Unknown ontology asset type")
         if len(query)>500 or not 1<=limit<=100 or offset<0:
             raise ValueError("Invalid catalog search")
-        nodes = {i:n for i,n in self.nodes.items() if kind is None or n["kind"] == kind}
+        nodes = {i:n for i,n in self.nodes.items() if (eligible_ids is None or i in eligible_ids) and (kind is None or n["kind"] == kind)}
         if query.strip():
             # This is independent metadata lookup. It never runs on document text
             # or changes the evidence retrieval corpus/ranking.
-            values = [(i,normalize(" ".join([n["title"],i,n["description"],*n["aliases"],n.get("concept_key","")]))) for i,n in nodes.items()]
+            values = [(i,normalize(" ".join([n["title"],i,n["description"],*n["aliases"],n.get("concept_key",""),n.get("body","")]))) for i,n in nodes.items()]
             with closing(sqlite3.connect(":memory:")) as db:
                 ranked = bm25(db, values, query)
             ids = [i for i,_ in ranked]

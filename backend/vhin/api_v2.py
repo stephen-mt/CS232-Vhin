@@ -29,8 +29,9 @@ from .workspace import Workspace
 from .metrics import compile_metric, compose_metrics, MetricInput, MetricQuery
 from .warehouse import guard
 from .ontology import Ontology, KINDS, KnowledgeInput, knowledge_record, same_evidence
-from .knowledge import KnowledgeStore, PageInput, page_record, available, attach_pages, attach_snippets, snippet_available, snippet_source, document_source, sql_source, attach_domains
+from .knowledge import KnowledgeStore, PageInput, page_record, available, attach_pages, attach_snippets, snippet_available, snippet_source, document_source, sql_source, catalog_source, attach_domains
 from .learning import learn
+from .trust import ASSET_KINDS, attach_trust, attach_memberships, domain_members, context_ids, fingerprint
 from .context_rank import rank_context, build_context_index, dense_context, RankingProfile
 from .charts import ChartRequest, chart
 from .agent import AgentFailure, run_agent, VisualToolResult, compact
@@ -443,6 +444,12 @@ async def ontology_for(document_ids=None, *, require_warehouse=False, include_co
             receipts=lru_cache(maxsize=4096)(state.result)
             catalog.attach_classifications(classification.annotations(store),evidence)
             attach_domains(catalog,memory.domains())
+            attach_memberships(catalog,memory.memberships())
+            attach_trust(catalog,memory.trust_records())
+            if document_ids is None:
+                for n in catalog.nodes.values():
+                    if n["kind"]=="document" and n["document_id"] not in active_ids and not n.get("context_excluded"):
+                        n["context_excluded"]="historical_document"
             attach_pages(catalog,memory.pages(effective=True),evidence,active_ids)
             attach_snippets(catalog,memory.snippets(active_only=True),evidence,receipts,active_ids,memory.sql_origins())
             # Legacy records from M7 may link to managed Pages/snippets.
@@ -453,9 +460,9 @@ async def ontology_for(document_ids=None, *, require_warehouse=False, include_co
 
 
 @app.get("/api/ontology")
-async def ontology(query:str="",kind:str|None=None,limit:int=50,offset:int=0):
+async def ontology(query:str="",kind:str|None=None,limit:int=50,offset:int=0,domain_id:str|None=None):
     catalog=await ontology_for()
-    return catalog.lookup(query,kind,limit,offset)|{"warnings":catalog.warnings,
+    return catalog.lookup(query,kind,limit,offset,eligible_ids=domain_members(catalog,domain_id) if domain_id else None)|{"warnings":catalog.warnings,
             "counts":{k:sum(n["kind"]==k for n in catalog.nodes.values()) for k in KINDS},
             "relationship_count":len(catalog.relationships)}
 
@@ -517,6 +524,7 @@ async def create_page(q:PageInput):
 @app.put("/api/ontology/pages/{ident}")
 async def edit_page(ident:str,q:PageUpdate):
     data = PageInput.model_validate(q.model_dump(exclude={"revision"}))
+    if "page:"+ident in data.related_page_ids: raise ValueError("A Page cannot relate to itself")
     return KnowledgeStore(state).edit_page(ident,q.revision,page_record(data,await ontology_for(),store.evidence))
 
 
@@ -576,13 +584,14 @@ async def review_ontology_snippet(ident:str,q:SnippetReview):
 
 
 class LearnRequest(BaseModel):
-    source_kind: Literal["document","sql"]
+    source_kind: Literal["document","sql","catalog"]
     source_id: str
     session_id: str | None = None
     authorize_model: bool = False
 
 
-def learning_source(q):
+def learning_source(q,catalog):
+    if q.source_kind=="catalog": return catalog_source(catalog,q.source_id)
     if q.source_kind == "document":
         ev = store.evidence(q.source_id)
         if ev["document_id"] not in store.active_ids():
@@ -593,16 +602,23 @@ def learning_source(q):
     return sql_source(q.session_id,state.result(q.session_id,q.source_id))
 
 
+def learning_source_allowed(source,catalog):
+    refs=set(source.get("source_assets",[]))|{"document:"+e["document_id"] for e in source["evidence_links"]}
+    if any(i not in catalog.nodes or catalog.nodes[i].get("context_excluded") for i in refs): return False
+    bound=source.get("bound_snapshot")
+    return not bound or (bound==catalog.snapshot_id if source["source_kind"]=="sql" else bound in (catalog.snapshot_id,catalog.base_snapshot_id))
+
+
 @app.post("/api/ontology/learn")
 async def learn_source(q:LearnRequest):
     if not q.authorize_model:
         raise ValueError("Authorize sending the source excerpt to the configured model")
     if not model_config()["chat"]:
         raise ValueError("Configure Gemini chat before learning")
-    source = learning_source(q)
-    catalog = await ontology_for()
-    if source.get("bound_snapshot") and source["bound_snapshot"]!=catalog.snapshot_id:
-        raise ValueError("SQL receipt belongs to an older snapshot")
+    catalog=await ontology_for()
+    source=learning_source(q,catalog)
+    if not learning_source_allowed(source,catalog):
+        raise ValueError("Source is deprecated, missing, or belongs to an older snapshot")
     return await asyncio.to_thread(learn,KnowledgeStore(state),catalog,source,retry=True)
 
 
@@ -625,12 +641,15 @@ async def learning_cycle():
         for sid, receipt in state.recent_receipts():
             try: yield sql_source(sid,receipt)
             except ValueError: continue
+    def catalog_sources():
+        for ident,n in catalog.nodes.items():
+            if n["kind"] in ("dataset","metric","concept") and not n.get("context_excluded"):
+                yield catalog_source(catalog,ident)
     from itertools import zip_longest
-    sources=(source for pair in zip_longest(sql_sources(),document_sources()) for source in pair if source is not None)
+    sources=(source for pair in zip_longest(sql_sources(),catalog_sources(),document_sources()) for source in pair if source is not None)
     for source in sources:
         if attempted >= 5 or memory.pending_count() >= 500: break
-        if source.get("bound_snapshot") and source["bound_snapshot"] != catalog.snapshot_id:
-            continue
+        if not learning_source_allowed(source,catalog): continue
         try:
             result = await asyncio.to_thread(learn,memory,catalog,source)
             if result["status"] == "done": attempted += 1
@@ -740,6 +759,7 @@ class CatalogSearch(BaseModel):
     query:str=Field(default="",max_length=500)
     kind:Literal["domain","dataset","metric","concept","document","knowledge","page","snippet"]|None=None
     offset:int=Field(default=0,ge=0)
+    domain_id:str|None=None
 
 
 class ContextSearch(CatalogSearch):
@@ -759,14 +779,14 @@ def update_ranking_profile(q:RankingProfile):
     return KnowledgeStore(state).save_ranking_profile(q)
 
 
-async def retrieve_context(catalog,memory,query,kind,limit,offset,ranker,profile):
+async def retrieve_context(catalog,memory,query,kind,limit,offset,ranker,profile,domain_id=None):
     dense=None
     requested=ranker
     warning=None
     if ranker=="auto": ranker="hybrid" if embedding_model() else "authority"
     if ranker=="hybrid" and query.strip():
         try:
-            dense=await asyncio.to_thread(dense_context,memory,catalog,query,embedding_model(),lambda t:embed(t,query=True),kind)
+            dense=await asyncio.to_thread(dense_context,memory,catalog,query,embedding_model(),lambda t:embed(t,query=True),kind,domain_id)
         except (ValueError,RuntimeError,httpx.HTTPError) as exc:
             if requested!="auto": raise ValueError("Hybrid context unavailable: "+str(exc)[:200]) from exc
             warning="Hybrid unavailable; used lexical authority ("+type(exc).__name__+"). Build the context index and check provider configuration."
@@ -779,7 +799,7 @@ async def retrieve_context(catalog,memory,query,kind,limit,offset,ranker,profile
     if requested=="auto" and not embedding_model():
         warning="No embedding model configured; used lexical authority."
     result=await asyncio.to_thread(rank_context,catalog,query,kind,limit,offset,method=ranker,dense=dense,
-                                   feedback=memory.feedback_counts(catalog),profile=profile)
+                                   feedback=memory.feedback_counts(catalog),profile=profile,domain_id=domain_id,usage=memory.citation_usage(catalog))
     return result|{"requested_ranker":requested,**({"warning":warning} if warning else {})}
 
 
@@ -787,14 +807,14 @@ async def retrieve_context(catalog,memory,query,kind,limit,offset,ranker,profile
 async def search_context(q:ContextSearch):
     catalog=await ontology_for()
     memory=KnowledgeStore(state)
-    result=await retrieve_context(catalog,memory,q.query,q.kind,q.limit,q.offset,q.ranker,q.profile or memory.ranking_profile())
+    result=await retrieve_context(catalog,memory,q.query,q.kind,q.limit,q.offset,q.ranker,q.profile or memory.ranking_profile(),q.domain_id)
     return result|{"search_id":memory.record_search(q.actor,q.query,result,catalog)}
 
 
 class ContextFeedback(BaseModel):
     search_id: str
     asset_id: str
-    rating: Literal["helpful","unhelpful"]
+    rating: Literal["helpful","unhelpful","cited"]
     actor: Literal["local","mcp"] = "local"
 
 
@@ -806,7 +826,8 @@ def ontology_feedback(q:ContextFeedback):
 @app.get("/api/ontology/domains")
 async def ontology_domains():
     catalog=await ontology_for()
-    return [catalog.get(n["id"]) for n in catalog.nodes.values() if n["kind"]=="domain"]
+    return [catalog.get(n["id"])|{"member_count":len(domain_members(catalog,n["id"]))-1}
+            for n in catalog.nodes.values() if n["kind"]=="domain"]
 
 
 class DomainCreate(BaseModel):
@@ -821,6 +842,39 @@ async def create_ontology_domain(q:DomainCreate):
     return KnowledgeStore(state).create_domain(q.title,q.description,q.parent_id,q.asset_ids,await ontology_for())
 
 
+class AssetTrustUpdate(BaseModel):
+    state:Literal["certified","deprecated","unreviewed"]
+    reason:str=Field(min_length=1,max_length=1000)
+    expected_version:str=Field(pattern=r"^[a-f0-9]{64}$")
+
+
+@app.get("/api/ontology/assets/{ident}/trust")
+async def get_asset_trust(ident:str):
+    catalog=await ontology_for()
+    version=fingerprint(catalog,ident)
+    node=catalog.nodes[ident]
+    return {"asset_id":ident,"version":version,"trust":node.get("trust",{"state":"unreviewed"}),
+            "context_excluded":node.get("context_excluded"),"history":KnowledgeStore(state).trust_records(ident)}
+
+
+@app.put("/api/ontology/assets/{ident}/trust")
+async def update_asset_trust(ident:str,q:AssetTrustUpdate):
+    catalog=await ontology_for()
+    if q.state=="certified" and catalog.nodes.get(ident,{}).get("context_excluded")=="deprecated_dependency":
+        raise ValueError("Resolve deprecated dependencies before certification")
+    return KnowledgeStore(state).set_trust(catalog,ident,q.state,q.reason,q.expected_version)
+
+
+class DomainMembership(BaseModel):
+    asset_id:str
+    assigned:bool
+
+
+@app.put("/api/ontology/domains/{ident}/membership")
+async def update_domain_membership(ident:str,q:DomainMembership):
+    return KnowledgeStore(state).set_membership(await ontology_for(),ident,q.asset_id,q.assigned)
+
+
 @app.get("/api/ontology/manager")
 async def ontology_manager():
     catalog=await ontology_for()
@@ -833,7 +887,17 @@ async def ontology_manager():
         if node.get("concept_key") and node.get("domain_id"):
             key=(node["domain_id"],node["concept_key"])
             groups.setdefault(key,[]).append({"id":ident,"title":node["title"],"kind":node["kind"],"state":node.get("state")})
-    return {"counts":{"domains":sum(n["kind"]=="domain" for n in catalog.nodes.values()),
+    domain_health=[]
+    for ident,node in catalog.nodes.items():
+        if node["kind"]!="domain": continue
+        members=domain_members(catalog,ident)-{ident}
+        active=members & context_ids(catalog)
+        domain_health.append({"id":ident,"title":node["title"],"parent_id":node.get("parent_id"),
+            "members":len(members),"eligible":len(active),
+            "pages":sum(catalog.nodes[i]["kind"]=="page" for i in active),
+            "snippets":sum(catalog.nodes[i]["kind"]=="snippet" for i in active),
+            "cited":sum(usage["assets"].get(i,{}).get("cited",0) for i in members)})
+    return {"domain_health":domain_health,"counts":{"domains":sum(n["kind"]=="domain" for n in catalog.nodes.values()),
              "pages":len(pages),"drafts":sum(p["state"]=="draft" for p in pages),
              "active_snippets":sum("snippet:"+r["id"] in catalog.nodes for r in snippets),
              "pending_snippets":sum(r["state"]=="pending" for r in snippets),
@@ -909,8 +973,8 @@ async def message(s:str,q:Message):
     profile={"snapshot_id":catalog.snapshot_id,
              "asset_counts":{k:sum(n["kind"]==k for n in catalog.nodes.values()) for k in KINDS},
              "known_assets":[{"id":n["id"],"title":n["title"]} for n in catalog.nodes.values()
-                             if n["kind"] in {"metric","dataset"}][:24],
-             "tools":["ontology_search","ontology_list_domains","ontology_submit_feedback","ontology_get_asset","ontology_read_evidence","ontology_read_sql_source","search_documents","inspect_document_evidence","inspect_visual_evidence","inspect_result"]}
+                             if n["kind"] in {"metric","dataset"} and not n.get("context_excluded")][:24],
+             "tools":["ontology_search","ontology_list_domains","ontology_submit_feedback","ontology_get_asset","ontology_read_evidence","ontology_read_sql_source","ontology_read_catalog_source","search_documents","inspect_document_evidence","inspect_visual_evidence","inspect_result"]}
     previous = sess["turns"][-1] if sess["turns"] else None
     if previous and previous["status"] in {"failed", "partial"}:
         profile["unfinished_question"] = previous["question"]
@@ -1036,7 +1100,7 @@ async def message(s:str,q:Message):
             return await mutation(lambda:create_markdown(ident),lambda _:remember_job(ident))
         if name=="ontology_search":
             request=CatalogSearch(**args)
-            result = await retrieve_context(catalog,memory,request.query,request.kind,10,request.offset,context_profile.agent_ranker,context_profile)
+            result = await retrieve_context(catalog,memory,request.query,request.kind,10,request.offset,context_profile.agent_ranker,context_profile,request.domain_id)
             result=compact(result)
             if "error" in result: return result
             search_id=memory.record_search(context_actor,request.query,result,catalog)
@@ -1047,6 +1111,7 @@ async def message(s:str,q:Message):
                             for n in catalog.nodes.values() if n["kind"]=="domain"]})
         if name=="ontology_submit_feedback":
             request=ContextFeedback(**args)
+            if request.rating=="cited": raise ValueError("Citations are recorded only from the validated final answer")
             if request.asset_id not in context_searches.get(request.search_id,set()):
                 raise ValueError("Feedback must reference context returned in this turn")
             return memory.submit_feedback(request.search_id,request.asset_id,request.rating,actor=context_actor)
@@ -1054,7 +1119,7 @@ async def message(s:str,q:Message):
             if not settings.allow_ontology_write:
                 raise ValueError("Enable draft Page authoring in conversation settings")
             request=PageInput(**args)
-            if not set(request.asset_ids).issubset(observed_assets) or not set(request.evidence_ids).issubset(seen_evidence):
+            if not (set(request.asset_ids)|set(request.source_asset_ids)|set(request.related_page_ids)).issubset(observed_assets) or not set(request.evidence_ids).issubset(seen_evidence):
                 raise ValueError("Inspect linked assets or evidence before drafting a Page")
             return memory.create_page(page_record(request,catalog,store.evidence))
         if name=="ontology_get_asset":
@@ -1062,6 +1127,14 @@ async def message(s:str,q:Message):
             out=compact(catalog.get(ident,tool_view=True))
             if "error" not in out:observed_assets[ident]=out
             return out
+        if name=="ontology_read_catalog_source":
+            asset=observed_assets.get(args.get("asset_id"),{})
+            if asset.get("kind")!="snippet" or asset.get("source_kind")!="catalog":
+                raise ValueError("Inspect a catalog-source snippet first")
+            source=catalog_source(catalog,asset["source_id"])
+            if source["source_digest"]!=asset["source_digest"] or asset["quote"] not in source["text"]:
+                raise ValueError("Catalog source changed")
+            return source|{"reference":"Exact catalog metadata, not an independent verification"}
         if name=="ontology_read_sql_source":
             ident=args.get("asset_id")
             asset=observed_assets.get(ident,{})
@@ -1077,8 +1150,8 @@ async def message(s:str,q:Message):
             ref=next((e for e in asset.get("evidence_links",[]) if e["id"]==request.evidence_id),None)
             if ref is None:
                 raise ValueError("Inspect a knowledge asset or classified document with this linked evidence first")
-            if "document:"+ref["document_id"] not in catalog.nodes:
-                raise ValueError("Document outside current conversation")
+            if "document:"+ref["document_id"] not in catalog.nodes or catalog.nodes["document:"+ref["document_id"]].get("context_excluded"):
+                raise ValueError("Document outside active context")
             ev=store.evidence(request.evidence_id)
             if not same_evidence(ev,ref):
                 raise ValueError("Linked source evidence no longer matches")
@@ -1088,7 +1161,7 @@ async def message(s:str,q:Message):
             request=ExtractionEvidenceRead(**args)
             asset=observed_assets.get(request.asset_id,{})
             table=asset.get("provenance_table")
-            if not table or table not in catalog.tables or asset.get("kind")!="dataset":
+            if not table or table not in catalog.tables or asset.get("kind")!="dataset" or asset.get("context_excluded"):
                 raise ValueError("Inspect a published extraction dataset first")
             sql=f"SELECT evidence_id,representation,source_quote,source_literal,validation_status,source_sha256 FROM {quoted(table)} WHERE document_id=? AND field_name=?"
             await emit("sql",{"sql":sql,"sql_params":[request.document_id,request.field_name]})
@@ -1097,13 +1170,13 @@ async def message(s:str,q:Message):
                 raise ValueError("No matching field provenance in the active snapshot")
             ident,rep,quote,literal,validation,sha=r["rows"][0]
             ev=store.evidence(ident)
-            if ev["document_id"]!=request.document_id or ev["sha256"]!=sha or "document:"+request.document_id not in catalog.nodes:
+            if ev["document_id"]!=request.document_id or ev["sha256"]!=sha or "document:"+request.document_id not in catalog.nodes or catalog.nodes["document:"+request.document_id].get("context_excluded"):
                 raise ValueError("Field provenance outside current document scope")
             seen_evidence[ident]=ev
             return evidence_preview(ev)|{"field":request.field_name,"representation":rep,"source_quote":quote,"source_literal":literal,"validation_status":validation}
         if name=="search_documents":
             request=DocumentSearch(**args)
-            scope=[n["document_id"] for n in catalog.nodes.values() if n["kind"]=="document"]
+            scope=[n["document_id"] for n in catalog.nodes.values() if n["kind"]=="document" and not n.get("context_excluded")]
             chosen=[request.document_id] if request.document_id is not None else request.document_ids
             if chosen is not None:
                 if not set(chosen).issubset(scope):raise ValueError("Document outside current conversation or not ready")
@@ -1152,11 +1225,16 @@ async def message(s:str,q:Message):
                 if missing_metrics:
                     raise ValueError("Inspect metric definitions with ontology_get_asset first: " + ", ".join(dict.fromkeys(missing_metrics)))
             _, used = guard(sql, list(catalog.tables))
+            excluded=[i for i in ["dataset:"+table for table in used]+[m["ontology_id"] for m in inputs] if catalog.nodes.get(i,{}).get("context_excluded")]
+            if excluded: raise ValueError("Deprecated assets excluded from automatic analysis: "+", ".join(excluded))
             missing=[f"dataset:{table}" for table in used if f"dataset:{table}" not in observed_assets]
             if missing:raise ValueError("Inspect dataset assets with ontology_get_asset first: "+", ".join(missing))
             r = await run_sql(s, sql, params, catalog=catalog, metric_inputs=inputs)
         elif name=="execute_metric":
-            r=await run_metric(s,MetricQuery(**args),catalog=catalog,on_sql=emit)
+            request=MetricQuery(**args)
+            if catalog.nodes.get("metric:"+request.metric_id,{}).get("context_excluded"):
+                raise ValueError("Deprecated metric excluded from automatic analysis")
+            r=await run_metric(s,request,catalog=catalog,on_sql=emit)
         elif name=="inspect_result":
             request=ResultRead(**args)
             r=state.result(s,request.result_id)
@@ -1169,9 +1247,12 @@ async def message(s:str,q:Message):
             if set(ids).intersection(results):
                 raise ValueError("Use result_id for a query result; evidence_ids accepts only document evidence")
             if not set(ids).issubset(seen_evidence):raise ValueError("Cite only evidence actually returned by tools")
+            if any(catalog.nodes.get("document:"+seen_evidence[i]["document_id"],{}).get("context_excluded") for i in ids):
+                raise ValueError("Do not cite evidence from excluded documents")
             if any(seen_evidence[i]["element_type"] in ("page_image","picture","figure","chart") and i not in inspected for i in ids):
                 raise ValueError("Inspect original page or crop pixels before citing visual evidence")
             if not set(ontology_ids).issubset(observed_assets):raise ValueError("Inspect ontology asset before citing its definition")
+            if any(catalog.nodes.get(i,{}).get("context_excluded") for i in ontology_ids):raise ValueError("Do not cite deprecated or unavailable ontology assets in automatic analysis")
             if rid and rid not in results:raise ValueError("Select an executed or inspected result")
             if final.chart_kind and not rid:raise ValueError("A chart requires an executed result")
             spec=chart(results[rid],ChartRequest(result_id=rid,kind=final.chart_kind,x=final.x,y=final.y)) if rid and final.chart_kind else None
