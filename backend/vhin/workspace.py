@@ -86,6 +86,11 @@ class Workspace:
         with self.db() as db:
             return [{k:d[k] for k in ("id","sql","row_count","snapshot_id","truncated") if k in d}|{"created_at":r["created_at"]} for r in db.execute("SELECT data,created_at FROM results WHERE session_id=? ORDER BY created_at DESC LIMIT 100",(s,)) for d in [json.loads(r["data"])]]
 
+    def recent_receipts(self, limit=20):
+        with self.db() as db:
+            return [(r["session_id"],json.loads(r["data"])) for r in db.execute(
+                "SELECT session_id,data FROM results ORDER BY created_at DESC LIMIT ?",(limit,))]
+
     def knowledge(self):
         with self.db() as db:
             return [json.loads(r["data"])|{k:r[k] for k in ("id","revision","updated_at")}

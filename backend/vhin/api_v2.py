@@ -28,7 +28,8 @@ from .workspace import Workspace
 from .metrics import compile_metric, compose_metrics, MetricInput, MetricQuery
 from .warehouse import guard
 from .ontology import Ontology, KINDS, KnowledgeInput, knowledge_record, same_evidence
-from .knowledge import KnowledgeStore, PageInput, page_record, available, attach_pages, attach_snippets, snippet_available
+from .knowledge import KnowledgeStore, PageInput, page_record, available, attach_pages, attach_snippets, snippet_available, document_source, sql_source
+from .learning import learn
 from .charts import ChartRequest, chart
 from .agent import AgentFailure, run_agent, VisualToolResult, compact
 from .provider import model_config, embedding_model, embed
@@ -528,6 +529,92 @@ async def ontology_snippets():
 @app.post("/api/ontology/snippets/{ident}/review")
 def review_ontology_snippet(ident:str,q:SnippetReview):
     return KnowledgeStore(state).review_snippet(ident,q.state)
+
+
+class LearnRequest(BaseModel):
+    source_kind: Literal["document","sql"]
+    source_id: str
+    session_id: str | None = None
+    authorize_model: bool = False
+
+
+def learning_source(q):
+    if q.source_kind == "document":
+        ev = store.evidence(q.source_id)
+        if ev["document_id"] not in store.active_ids():
+            raise ValueError("Select evidence from an active document")
+        return document_source(ev)
+    if not q.session_id:
+        raise ValueError("Select a saved SQL receipt and its session")
+    return sql_source(q.session_id,state.result(q.session_id,q.source_id))
+
+
+@app.post("/api/ontology/learn")
+async def learn_source(q:LearnRequest):
+    if not q.authorize_model:
+        raise ValueError("Authorize sending the source excerpt to the configured model")
+    if not model_config()["chat"]:
+        raise ValueError("Configure Gemini chat before learning")
+    source = learning_source(q)
+    catalog = await ontology_for()
+    return await asyncio.to_thread(learn,KnowledgeStore(state),catalog,source,retry=True)
+
+
+@app.get("/api/ontology/learning-runs")
+def ontology_learning_runs():
+    return KnowledgeStore(state).learning_runs()
+
+
+async def learning_cycle():
+    # Opt-in process-wide. Limit calls per cycle; no parallel provider flood.
+    memory = KnowledgeStore(state)
+    catalog = await ontology_for()
+    attempted = 0
+    def sources():
+        for docid in store.active_ids():
+            for ev in store.document_evidence(docid):
+                if ev.get("raw_text") or ev.get("table_markdown"):
+                    yield document_source(ev)
+        for sid, receipt in state.recent_receipts():
+            try: yield sql_source(sid,receipt)
+            except ValueError: continue
+    for source in sources():
+        if attempted >= 5: break
+        if source.get("bound_snapshot") and source["bound_snapshot"] != catalog.snapshot_id:
+            continue
+        try:
+            result = await asyncio.to_thread(learn,memory,catalog,source)
+            if result["status"] == "done": attempted += 1
+        except ValueError:
+            attempted += 1
+
+
+_learning_task = None
+async def learning_loop():
+    while True:
+        try:
+            if model_config()["chat"]: await learning_cycle()
+        except Exception:
+            # Background error is visible per source when a learning run exists.
+            import logging
+            logging.getLogger(__name__).exception("Ontology learning cycle failed")
+        await asyncio.sleep(60)
+
+
+@app.on_event("startup")
+async def start_ontology_learning():
+    global _learning_task
+    if os.getenv("VHIN_ONTOLOGY_AUTO_LEARN","off") == "on":
+        _learning_task = asyncio.create_task(learning_loop())
+
+
+@app.on_event("shutdown")
+async def stop_ontology_learning():
+    global _learning_task
+    if _learning_task:
+        _learning_task.cancel()
+        await asyncio.gather(_learning_task,return_exceptions=True)
+        _learning_task = None
 
 
 @app.get("/api/metrics")

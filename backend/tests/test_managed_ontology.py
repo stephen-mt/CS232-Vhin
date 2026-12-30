@@ -65,3 +65,23 @@ def test_snippet_dedup_and_source_invalidation(memory):
     assert memory.put_snippet(data)["state"] == "rejected"
     with pytest.raises(ValueError,match="exact"):
         snippet_record(claim.model_copy(update={"quote":"not there"}),source,c)
+
+
+def test_learning_real_source_validation_and_idempotence(memory):
+    from vhin.learning import Claims,learn
+    from vhin.knowledge import SnippetClaim,sql_source
+    c = catalog()
+    receipt = {"id":"result-1","snapshot_id":"s1","sql":"SELECT SUM(amount) FROM sales WHERE status = 'completed'","tables":[]}
+    source = sql_source("session-1",receipt)
+    quote = "status = 'completed'"
+    valid = SnippetClaim(title="Revenue",description="Observed completed orders filter",concept_key="revenue",quote=quote)
+    invalid = valid.model_copy(update={"quote":"nonexistent"})
+    calls=[]
+    def generate(prompt):
+        calls.append(prompt)
+        return Claims(claims=[valid,invalid])
+    result = learn(memory,c,source,generate=generate,model="fixture")
+    assert (result["count"],result["rejected"]) == (1,1)
+    assert learn(memory,c,source,generate=generate,model="fixture")["status"] == "reused"
+    assert len(calls) == len(memory.snippets()) == 1
+    assert memory.learning_runs()[0]["state"] == "done"

@@ -18,6 +18,7 @@ services:
     ports: ["127.0.0.1:8000:8000"]
     environment:
       <<: *provider
+      VHIN_ONTOLOGY_AUTO_LEARN: "${VHIN_ONTOLOGY_AUTO_LEARN:-off}"
       VHIN_DOCUMENT_DB: /data/documents/documents.db
       VHIN_SESSIONS_DB: /data/sessions/sessions.db
       VHIN_UPLOADS: /data/uploads

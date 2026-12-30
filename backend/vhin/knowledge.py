@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import hashlib
-import re
+from datetime import datetime, timezone, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -56,6 +56,36 @@ class KnowledgeStore:
                 id TEXT PRIMARY KEY, source_key TEXT NOT NULL, data TEXT NOT NULL,
                 state TEXT NOT NULL, created_at TEXT NOT NULL)""")
             db.execute("CREATE INDEX IF NOT EXISTS ontology_snippet_sources ON ontology_snippets(source_key)")
+
+    def claim_learning(self, ident, source, model, *, retry=False):
+        cutoff = (datetime.now(timezone.utc)-timedelta(minutes=10)).isoformat()
+        with self.workspace.db(True) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS ontology_learning_runs(
+                id TEXT PRIMARY KEY, source_kind TEXT NOT NULL, source_id TEXT NOT NULL,
+                model TEXT NOT NULL, state TEXT NOT NULL, accepted INTEGER NOT NULL,
+                rejected INTEGER NOT NULL, error TEXT, updated_at TEXT NOT NULL)""")
+            old = db.execute("SELECT * FROM ontology_learning_runs WHERE id=?",(ident,)).fetchone()
+            if old:
+                if old["state"]=="done" or (old["state"]=="failed" and not retry):
+                    return False
+                if old["state"]=="running" and old["updated_at"]>cutoff:
+                    return False
+                db.execute("UPDATE ontology_learning_runs SET state='running',error=NULL,updated_at=? WHERE id=?",(now(),ident))
+            else:
+                db.execute("INSERT INTO ontology_learning_runs VALUES(?,?,?,?,'running',0,0,NULL,?)",
+                           (ident,source["source_kind"],source["source_id"],model,now()))
+            return True
+
+    def finish_learning(self, ident,status,accepted,rejected,error=None):
+        with self.workspace.db(True) as db:
+            db.execute("UPDATE ontology_learning_runs SET state=?,accepted=?,rejected=?,error=?,updated_at=? WHERE id=?",
+                       (status,accepted,rejected,error,now(),ident))
+
+    def learning_runs(self):
+        with self.workspace.db() as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='ontology_learning_runs'").fetchone():
+                return []
+            return [dict(r) for r in db.execute("SELECT * FROM ontology_learning_runs ORDER BY updated_at DESC")]
 
     def put_snippet(self, data):
         # Identical observations do not become independent votes.
