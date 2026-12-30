@@ -47,14 +47,18 @@ def representation(ev, strategy):
     return text.strip()
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS documents(
+DOCUMENT_SCHEMA = """CREATE TABLE IF NOT EXISTS documents(
  id TEXT PRIMARY KEY, filename TEXT NOT NULL, sha256 TEXT NOT NULL,
  mime TEXT NOT NULL, strategy TEXT NOT NULL, status TEXT NOT NULL,
  pages INTEGER NOT NULL DEFAULT 0, error TEXT, processing TEXT,
  stage TEXT NOT NULL DEFAULT 'queued', progress INTEGER NOT NULL DEFAULT 0,
  created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
- UNIQUE(sha256,strategy)
+ generation INTEGER NOT NULL DEFAULT 1,
+ UNIQUE(sha256,strategy,generation)
+);"""
+SCHEMA = DOCUMENT_SCHEMA + """
+CREATE TABLE IF NOT EXISTS source_active(
+ sha256 TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id)
 );
 CREATE TABLE IF NOT EXISTS evidence(
  id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id),
@@ -103,9 +107,48 @@ class DocumentStore:
                 raise ValueError('Use a new Vhin document database; legacy ontology data is unchanged.')
             db.execute('PRAGMA journal_mode=WAL')
             db.executescript(SCHEMA)
+        self._migrate_versions()
         with self.connect(True) as db:
             if "chart_data" not in {r[1] for r in db.execute("PRAGMA table_info(evidence)")}:
                 db.execute("ALTER TABLE evidence ADD COLUMN chart_data TEXT")
+
+    def _migrate_versions(self):
+        # The old UNIQUE(sha256,strategy) constraint prevents actual reprocessing.
+        # Preserve IDs and dependants; a transactional table rebuild is required.
+        db=sqlite3.connect(self.path,timeout=30)
+        try:
+            db.execute("PRAGMA foreign_keys=OFF")
+            db.execute("BEGIN IMMEDIATE")
+            columns=[r[1] for r in db.execute("PRAGMA table_info(documents)")]
+            if "generation" not in columns:
+                db.execute(DOCUMENT_SCHEMA.replace("IF NOT EXISTS documents","documents_new"))
+                names=",".join(columns)
+                db.execute(f"INSERT INTO documents_new({names}) SELECT {names} FROM documents")
+                db.execute("DROP TABLE documents")
+                db.execute("ALTER TABLE documents_new RENAME TO documents")
+            # Existing workspaces initially prefer the most recent complete
+            # ready version. Explicit active choices survive every restart.
+            db.execute("""INSERT OR IGNORE INTO source_active(sha256,document_id)
+                SELECT sha256,id FROM documents WHERE status='ready'
+                ORDER BY CASE WHEN json_extract(processing,'$.quality')='partial' THEN 1 ELSE 0 END,
+                         created_at DESC,id DESC""")
+            if db.execute("PRAGMA foreign_key_check").fetchone():
+                raise ValueError("Document version migration found invalid references")
+            db.commit()
+        except BaseException:
+            db.rollback();raise
+        finally:db.close()
+
+    def active_ids(self):
+        with self.connect() as db:
+            return [r[0] for r in db.execute("SELECT a.document_id FROM source_active a JOIN documents d ON d.id=a.document_id WHERE d.status='ready' ORDER BY a.sha256")]
+
+    def activate(self, ident):
+        with self.connect(True) as db:
+            row=db.execute("SELECT sha256,status FROM documents WHERE id=?",(ident,)).fetchone()
+            if not row:raise KeyError(ident)
+            if row["status"]!="ready":raise ValueError("Only a ready version can become active")
+            db.execute("INSERT INTO source_active VALUES(?,?) ON CONFLICT(sha256) DO UPDATE SET document_id=excluded.document_id",(row["sha256"],ident))
 
     @contextmanager
     def connect(self, write=False):
@@ -145,15 +188,15 @@ class DocumentStore:
             else:
                 raise ValueError("Unknown retrieval strategy")
 
-    def register(self, ident, filename, sha256, mime, strategy):
+    def register(self, ident, filename, sha256, mime, strategy, *, reprocess=False):
         if not ID.fullmatch(ident) or strategy not in PROCESSING:
             raise ValueError('Invalid document ID or processing strategy')
         with self.connect(True) as db:
-            old = db.execute('SELECT id FROM documents WHERE sha256=? AND strategy=?',(sha256,strategy)).fetchone()
-            if old:
+            old = db.execute('SELECT id,generation,status FROM documents WHERE sha256=? AND strategy=? ORDER BY generation DESC LIMIT 1',(sha256,strategy)).fetchone()
+            if old and (not reprocess or old['status'] in ('queued','processing')):
                 return {'id': old[0], 'duplicate': True}
-            db.execute("""INSERT INTO documents(id,filename,sha256,mime,strategy,status,created_at,updated_at)
-                VALUES(?,?,?,?,?,'queued',?,?)""", (ident,filename,sha256,mime,strategy,now(),now()))
+            db.execute("""INSERT INTO documents(id,filename,sha256,mime,strategy,status,created_at,updated_at,generation)
+                VALUES(?,?,?,?,?,'queued',?,?,?)""", (ident,filename,sha256,mime,strategy,now(),now(),old["generation"]+1 if old else 1))
         return {'id': ident, 'duplicate': False}
 
     def recover(self):
@@ -165,8 +208,8 @@ class DocumentStore:
         with self.connect() as db:
             row=db.execute("""SELECT kind FROM (
                 SELECT 'document' AS kind, created_at, id FROM documents WHERE status='queued'
-                UNION ALL SELECT 'extraction',created_at,id FROM extraction_runs WHERE status='queued'
-                UNION ALL SELECT 'classification',created_at,id FROM classification_runs WHERE status='queued'
+                UNION ALL SELECT 'extraction',CASE WHEN json_array_length(rows)=0 THEN created_at ELSE updated_at END,id FROM extraction_runs WHERE status='queued'
+                UNION ALL SELECT 'classification',CASE WHEN json_array_length(rows)=0 THEN created_at ELSE updated_at END,id FROM classification_runs WHERE status='queued'
             ) ORDER BY created_at,id LIMIT 1""").fetchone()
             return row["kind"] if row else None
 
@@ -195,6 +238,7 @@ class DocumentStore:
     def _document(row):
         d = dict(row)
         d['processing'] = json.loads(d['processing']) if d['processing'] else None
+        if 'active' in d:d['active']=bool(d['active'])
         return d
 
     @staticmethod
@@ -207,11 +251,11 @@ class DocumentStore:
 
     def list_documents(self):
         with self.connect() as db:
-            return [self._document(r) for r in db.execute("SELECT d.*,(SELECT count(*) FROM evidence e WHERE e.document_id=d.id) AS evidence_count,(SELECT count(*) FROM evidence e WHERE e.document_id=d.id AND (length(trim(coalesce(e.raw_text,'')))>0 OR length(trim(coalesce(e.table_markdown,'')))>0)) AS text_evidence_count,(SELECT count(*) FROM evidence e WHERE e.document_id=d.id AND (e.vision_enriched=1 AND (length(trim(coalesce(e.summary,'')))>0 OR e.chart_data IS NOT NULL))) AS visual_evidence_count FROM documents d ORDER BY created_at DESC,id")]
+            return [self._document(r) for r in db.execute("SELECT d.*,EXISTS(SELECT 1 FROM source_active a WHERE a.document_id=d.id) AS active,(SELECT count(*) FROM evidence e WHERE e.document_id=d.id) AS evidence_count,(SELECT count(*) FROM evidence e WHERE e.document_id=d.id AND (length(trim(coalesce(e.raw_text,'')))>0 OR length(trim(coalesce(e.table_markdown,'')))>0)) AS text_evidence_count,(SELECT count(*) FROM evidence e WHERE e.document_id=d.id AND (e.vision_enriched=1 AND (length(trim(coalesce(e.summary,'')))>0 OR e.chart_data IS NOT NULL))) AS visual_evidence_count FROM documents d ORDER BY created_at DESC,id")]
 
     def document(self, ident):
         with self.connect() as db:
-            row = db.execute('SELECT * FROM documents WHERE id=?',(ident,)).fetchone()
+            row = db.execute('SELECT d.*,EXISTS(SELECT 1 FROM source_active a WHERE a.document_id=d.id) AS active FROM documents d WHERE id=?',(ident,)).fetchone()
             if row is None:
                 raise KeyError(ident)
             return self._document(row)
@@ -278,6 +322,7 @@ class DocumentStore:
             report['lexical_by_representation'] = lexical_cost
             db.execute("UPDATE documents SET status='ready',stage='Ready',progress=100,pages=?,processing=?,error=NULL,updated_at=? WHERE id=?",
                        (pages,dump(report),now(),ident))
+            db.execute("INSERT OR IGNORE INTO source_active VALUES(?,?)",(d["sha256"],ident))
 
     def record_export(self,ident,result):
         with self.connect(True) as db:
@@ -288,6 +333,7 @@ class DocumentStore:
             db.execute("UPDATE documents SET processing=?,updated_at=? WHERE id=?",(dump(report),now(),ident))
 
     def eligible(self, document_ids=None):
+        if document_ids is None:document_ids=self.active_ids()
         if document_ids is not None and len(document_ids)>500:
             raise ValueError('Select at most 500 documents')
         with self.connect() as db:

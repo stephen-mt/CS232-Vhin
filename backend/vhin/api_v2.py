@@ -19,8 +19,8 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 
 from .documents import DocumentStore, uid, dump
-from .extraction import ExtractionRequest, new_run, get_run, list_runs
-from .publication import publication_root, read_publication, publish, quoted
+from .extraction import ExtractionRequest, ReviewRequest, new_run, get_run, list_runs, evidence_parts
+from .publication import publication_root, read_publication, publish, review, quoted
 from .processing import methods, validate_method
 from .volume import VOLUME, MAX_BYTES, validate_source, stage, list_sources, inspect_source, read_source, preview_source, export_document, export_path, bundle_status
 from . import retrieval, classification
@@ -31,7 +31,7 @@ from .ontology import Ontology, KINDS, KnowledgeInput, knowledge_record, same_ev
 from .charts import ChartRequest, chart
 from .agent import run_agent, VisualToolResult, compact
 from .provider import model_config, embedding_model, embed
-from .visual_retrieval import enabled, encoder, asset_path
+from .visual_retrieval import enabled, encoder, asset_path, MODEL, FORMAT
 
 WH=os.getenv("VHIN_WAREHOUSE_URL","http://duckdb-worker:8012")
 store=DocumentStore(os.getenv("VHIN_DOCUMENT_DB","/tmp/vhin-v3/documents.db"))
@@ -120,7 +120,8 @@ def validate_document_scope(ids):
 
 
 def perform_search(q:Search):
-    validate_document_scope(q.document_ids)
+    scope=store.active_ids() if q.document_ids is None else q.document_ids
+    validate_document_scope(scope)
     start=time.perf_counter()
     model=vector=None
     if q.ranker!="bm25":
@@ -130,13 +131,13 @@ def perform_search(q:Search):
         except ValueError:raise
         except Exception as exc:raise ValueError(f"Requested model unavailable ({type(exc).__name__}); no fallback") from exc
     result=retrieval.search(store,q.query,q.strategy,q.ranker,q.top_k,page_aware=q.page_aware,
-        document_ids=q.document_ids,query_vector=vector,model=model,root=evidence_root if q.strategy=="native" else None)
+        document_ids=scope,query_vector=vector,model=model,root=evidence_root if q.strategy=="native" else None)
     result["total_query_ms"]=round((time.perf_counter()-start)*1000,3)
     if not result["candidate_count"]:
         result["warning"]="No eligible evidence for this representation. Select a ready document with extracted text, or use Native visual for original page pixels."
     # Missing enrichment is visible rather than misreported as successful vision.
     if q.strategy=="vision":
-        docs=[d for d in store.list_documents() if d["status"]=="ready" and (q.document_ids is None or d["id"] in q.document_ids)]
+        docs=[d for d in store.list_documents() if d["status"]=="ready" and d["id"] in scope]
         missing=[d["filename"] for d in docs if d["strategy"]!="vision" or (d["processing"] or {}).get("vision_missing",0)]
         if missing:
             warning="Vision descriptions are missing or incomplete in: "+", ".join(missing)
@@ -165,12 +166,12 @@ def documents():
     return docs
 
 
-def queue_source(name,data,strategy):
+def queue_source(name,data,strategy,*,reprocess=False):
     mime=validate_source(name,data)
     validate_method(strategy,mime)
     ident=uid();path=uploads/ident;path.write_bytes(data)
     try:
-        out=store.register(ident,name,hashlib.sha256(data).hexdigest(),mime,strategy)
+        out=store.register(ident,name,hashlib.sha256(data).hexdigest(),mime,strategy,reprocess=reprocess)
     except Exception:
         path.unlink(missing_ok=True)
         raise
@@ -271,6 +272,25 @@ def retry(ident:str):
             if hashlib.file_digest(stream,"sha256").hexdigest()!=d["sha256"]:raise ValueError("Original file changed. Restore the original bytes before retrying.")
         validate_method(d["strategy"],d["mime"])
     store.retry(ident);return {"queued":True}
+class ReprocessRequest(BaseModel):
+    strategy:Literal["pdf_text","layout","ocr","vision","raster"]|None=None
+
+
+@app.post("/api/documents/{ident}/reprocess")
+def reprocess_document(ident:str,q:ReprocessRequest):
+    d=store.document(ident)
+    if d["status"]!="ready":raise ValueError("Reprocess a ready version; retry a failed job instead")
+    data=asset_path(uploads,ident).read_bytes()
+    if hashlib.sha256(data).hexdigest()!=d["sha256"]:raise ValueError("Original source changed; restore the original bytes")
+    return queue_source(d["filename"],data,q.strategy or d["strategy"],reprocess=True)
+
+
+@app.post("/api/documents/{ident}/activate")
+def activate_document(ident:str):
+    store.activate(ident)
+    return store.document(ident)
+
+
 @app.get("/api/documents/{ident}/evidence")
 def doc_evidence(ident:str):return store.document_evidence(ident)
 @app.get("/api/documents/{ident}/source")
@@ -288,15 +308,32 @@ def evidence_image(ident:str,kind:Literal["page","crop"]):
 def search(q:Search):return perform_search(q)
 @app.get("/api/index")
 def index_info():return dict(index_status)|store.storage()
+@app.post("/api/index/coverage")
+def index_coverage(q:Selection):
+    scope=store.active_ids() if q.document_ids is None else q.document_ids
+    validate_document_scope(scope)
+    model=None
+    if q.ranker=="maxsim" and enabled():
+        # Do not download/load a native checkpoint merely to render a badge.
+        if encoder.cache_info().currsize:model=encoder().identity
+        else:
+            revision=os.getenv("VHIN_VISUAL_REVISION","main")
+            if len(revision)==40 and all(c in "0123456789abcdef" for c in revision):
+                model=f"{os.getenv('VHIN_VISUAL_MODEL',MODEL)}@{revision}/{FORMAT}"
+    elif q.ranker!="bm25":model=embedding_model()
+    return retrieval.coverage(store,q.strategy,q.ranker,model,scope)
+
+
 @app.post("/api/index")
 def build_index(q:IndexRequest):
-    validate_document_scope(q.document_ids)
+    scope=store.active_ids() if q.document_ids is None else q.document_ids
+    validate_document_scope(scope)
     if q.ranker=="bm25":raise ValueError("BM25 index is created during ingestion")
     if not index_lock.acquire(False):raise HTTPException(409,"An index is already being built")
     index_status.clear();index_status.update(state="indexing",strategy=q.strategy,error=None)
     try:
         model,encode,_=configured_encoder(q.strategy)
-        result=retrieval.index(store,q.strategy,model,encode,root=evidence_root,document_ids=q.document_ids,cache={},rebuild=q.rebuild)
+        result=retrieval.index(store,q.strategy,model,encode,root=evidence_root,document_ids=scope,cache={},rebuild=q.rebuild)
         index_status.update(state="ready",**result)
         return result
     except Exception as exc:
@@ -344,9 +381,25 @@ def start_extraction(q:ExtractionRequest):
 def extraction(ident:str):return extraction_status(get_run(store,ident))
 
 
+@app.get("/api/extractions/{ident}/review/{document_id}/sources")
+def review_sources(ident:str,document_id:str):
+    run=get_run(store,ident)
+    if document_id not in run["request"]["document_ids"]:raise ValueError("Document outside extraction scope")
+    rows=[]
+    for e in store.document_evidence(document_id,reading_order=True):
+        parts={kind:content for (_,kind),content in evidence_parts([e],run["request"]["include_visual"]).items()}
+        if parts:rows.append({"id":e["id"],"page_num":e["page_num"],"element_type":e["element_type"],"representations":parts})
+    return rows
+
+
+@app.post("/api/extractions/{ident}/review/{document_id}")
+def review_extraction(ident:str,document_id:str,q:ReviewRequest):
+    return extraction_status(review(publication_root(),store,ident,document_id,q))
+
+
 @app.post("/api/extractions/{ident}/publish")
 def publish_extraction(ident:str):
-    return publish(publication_root(),get_run(store,ident),store)
+    return publish(publication_root(),ident,store)
 
 
 @app.get("/api/manifest")
@@ -546,6 +599,7 @@ async def message(s:str,q:Message):
     if not q.question.strip():raise ValueError("Enter a question")
     if not model_config()["chat"]:raise HTTPException(503,"Configure Gemini chat to use the Data Agent. Document search and SQL work independently.")
     catalog=await ontology_for(settings.document_ids)
+    active_document_ids=set(store.active_ids())
     profile={"snapshot_id":catalog.snapshot_id,
              "asset_counts":{k:sum(n["kind"]==k for n in catalog.nodes.values()) for k in KINDS},
              "tools":["ontology_search","ontology_get_asset","ontology_read_evidence","search_documents","inspect_document_evidence","inspect_visual_evidence","inspect_result"]}
@@ -708,6 +762,8 @@ async def message(s:str,q:Message):
             if chosen is not None:
                 if not set(chosen).issubset(scope):raise ValueError("Document outside current conversation or not ready")
                 scope=chosen
+            elif settings.document_ids is None:
+                scope=[i for i in scope if i in active_document_ids]
             if len(scope)>500:raise ValueError("Choose a narrower document scope (maximum 500 ready documents)")
             out=await asyncio.to_thread(perform_search,Search(**(settings.model_dump(exclude={"allow_ingest","allow_vision_ingest"})|{"document_ids":scope}),query=request.query,top_k=request.top_k))
             hits=[]

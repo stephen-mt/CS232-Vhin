@@ -72,6 +72,7 @@ def test_document_classification_to_catalog_and_extraction(setup, monkeypatch):
             return [{"name":"amount","value":"500","evidence_id":item["evidence_id"],
                      "representation":"raw_text","quote":"Amount 500."}]
         assert extraction.process_run(store,extraction.claim_run(store),extract_model)["accepted"]==1
+        assert client.post("/api/extractions/"+e["id"]+"/review/bill",json={"decision":"include"}).status_code==200
         publication=client.post("/api/extractions/"+e["id"]+"/publish").json()
         assert publication["accepted"]==1
         import duckdb

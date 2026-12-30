@@ -195,6 +195,7 @@ class Ontology:
                       "Uploaded source; inspect extracted evidence for content.", {
                           "document_id": doc["id"], "sha256": doc["sha256"],
                           "pages": doc["pages"], "processing_strategy": doc["strategy"],
+                          "generation":doc.get("generation",1),"active_version":doc.get("active",True),
                           "evidence_count": doc.get("evidence_count"), "source": "document store",
                       })
         for path, config in configs:

@@ -71,6 +71,10 @@ def test_actual_pdf_to_queryable_duckdb_with_provenance(setup,tmp_path,monkeypat
         result=process_run(store,job,request_model=fixture)
         assert len(calls)==3 and result["accepted"]==2 and result["status"]=="completed"
         assert result["rows"][2]["fields"][0]["status"]=="invalid"
+        assert c.post(f"/api/extractions/{ident}/publish").status_code==400
+        for doc in ("invoice-a","invoice-b"):
+            reviewed=c.post(f"/api/extractions/{ident}/review/{doc}",json={"decision":"include"})
+            assert reviewed.status_code==200,reviewed.text
         p=c.post(f"/api/extractions/{ident}/publish")
         assert p.status_code==200,p.text
         pub=p.json();table=pub["table"];prov=pub["evidence_table"]
@@ -229,6 +233,9 @@ def test_publish_and_reuse_recheck_persisted_values(setup):
         {"name":"amount","value":"1200","evidence_id":ev["id"],"representation":"raw_text","quote":"Amount 1200"},
         {"name":"note","value":None}
     ])
+    assert not complete["publishable"]
+    from vhin.extraction import review_record, ReviewRequest
+    complete=review_record(store,complete["id"],"invoice",ReviewRequest(decision="include"))
     assert complete["publishable"]
     assert complete["rows"][0]["validation_version"]==VALIDATION_VERSION
     assert "invoice" in reusable_records(store,request,"fixture")
@@ -272,3 +279,49 @@ def test_scope_and_fifo_worker_queue(setup):
     assert store.next_job_kind()=="extraction"
     claim_run(store)
     assert store.next_job_kind()=="document"
+
+
+def test_review_correction_exclusion_and_checkpoint(setup):
+    from vhin.extraction import reusable_records
+    store,uploads,images,root=setup
+    ev=actual_document(store,uploads,images,"first","Subtotal 100. Total 120.")
+    other=actual_document(store,uploads,images,"second","Total 200.")
+    request=ExtractionRequest(name="review_totals",document_ids=["first","second"],fields=[
+        {"name":"amount","type":"integer","description":"Final total"}],reuse_results=True)
+    ident=new_run(store,request,"fixture")["id"]
+    def model(_,fields,context):
+        item=json.loads(context)[0]
+        return [{"name":"amount","value":"100" if item["evidence_id"]==ev["id"] else "200",
+                 "evidence_id":item["evidence_id"],"representation":"raw_text",
+                 "quote":"Subtotal 100." if item["evidence_id"]==ev["id"] else "Total 200."}]
+    paused=process_run(store,claim_run(store),model,max_documents=1)
+    assert paused["status"]=="queued" and paused["processed"]==1
+    # A waiting ingestion job is older than the yielded batch's next slice.
+    store.register("waiting","waiting.pdf","waiting-hash","application/pdf","pdf_text")
+    with store.connect(True) as db:
+        db.execute("UPDATE documents SET created_at='2000-01-01' WHERE id='waiting'")
+    assert store.next_job_kind()=="document"
+    run=process_run(store,claim_run(store),model,max_documents=1)
+    assert run["status"]=="completed" and run["accepted"]==2 and not run["publishable"]
+    with TestClient(api_v2.app) as client:
+        url=f"/api/extractions/{ident}/review/"
+        sources=client.get(url+"first/sources").json()
+        assert any("Total 120." in e["representations"]["raw_text"] for e in sources)
+        assert client.get(url+"missing/sources").status_code==400
+        bad={"name":"amount","value":"120","evidence_id":other["id"],"representation":"raw_text","quote":"Total 120."}
+        assert client.post(url+"first",json={"decision":"include","candidates":[bad]}).status_code==400
+        corrected=bad|{"evidence_id":ev["id"]}
+        response=client.post(url+"first",json={"decision":"include","candidates":[corrected]})
+        assert response.status_code==200,response.text
+        row=response.json()["rows"][0]
+        assert row["model_fields"][0]["value"]=="100" and row["fields"][0]["value"]=="120"
+        assert not response.json()["publishable"]
+        reviewed=client.post(url+"second",json={"decision":"exclude"}).json()
+        assert reviewed["publishable"] and reviewed["included"]==1
+        assert not reusable_records(store,request,"fixture")
+        published=client.post(f"/api/extractions/{ident}/publish").json()
+        assert published["accepted"]==1 and published["corrected_records"]==1
+        assert client.post(url+"second",json={"decision":"include"}).status_code==400
+    with duckdb.connect(str(root/(ident+".duckdb")),read_only=True) as db:
+        assert db.execute("SELECT amount FROM "+published["table"]).fetchall()==[(120,)]
+        assert db.execute("SELECT review_status FROM "+published["evidence_table"]).fetchall()==[("corrected",)]

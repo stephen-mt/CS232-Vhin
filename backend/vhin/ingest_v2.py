@@ -254,11 +254,11 @@ def main():
         kind=store.next_job_kind()
         if kind=="extraction":
             run=claim_run(store)
-            if run:process_run(store,run)
+            if run:process_run(store,run,max_documents=1)
             continue
         if kind=="classification":
             run=classification.claim_run(store)
-            if run:classification.process_run(store,run)
+            if run:classification.process_run(store,run,max_documents=1)
             continue
         job=store.claim() if kind=="document" else None
         if not job:

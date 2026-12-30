@@ -92,7 +92,11 @@ def _run(row):
     data["processed"] = len(data["rows"])
     data["accepted"] = sum(r["status"] == "accepted" for r in data["rows"])
     data["total"] = len(data["request"]["document_ids"])
-    data["publishable"] = bool(data["accepted"]) and data["status"] == "completed" and all(r.get("validation_version") == VALIDATION_VERSION for r in data["rows"] if r["status"] == "accepted")
+    data["included"] = sum(r.get("review_decision")=="include" for r in data["rows"])
+    data["excluded"] = sum(r.get("review_decision")=="exclude" for r in data["rows"])
+    data["pending_review"] = sum(r["status"]=="accepted" and not r.get("review_decision") for r in data["rows"])
+    data["publishable"] = bool(data["included"]) and not data["pending_review"] and data["status"]=="completed" and all(
+        r["status"]=="accepted" and r.get("validation_version")==VALIDATION_VERSION for r in data["rows"] if r.get("review_decision")=="include")
     return data
 
 
@@ -117,7 +121,7 @@ def recover_runs(store):
 
 def claim_run(store):
     with store.connect(True) as db:
-        row = db.execute("SELECT * FROM extraction_runs WHERE status='queued' ORDER BY created_at,id LIMIT 1").fetchone()
+        row = db.execute("SELECT * FROM extraction_runs WHERE status='queued' ORDER BY CASE WHEN json_array_length(rows)=0 THEN created_at ELSE updated_at END,id LIMIT 1").fetchone()
         if row is None:
             return None
         db.execute("UPDATE extraction_runs SET status='running',updated_at=? WHERE id=?", (now(), row["id"]))
@@ -322,6 +326,40 @@ def verify_record(store, request, row):
         raise ValueError("Stored fields failed source validation; run extraction again")
 
 
+class ReviewRequest(Strict):
+    decision: Literal["include","exclude"]
+    candidates: list[Candidate]|None = Field(default=None,max_length=MAX_FIELDS)
+
+
+def review_record(store, ident, document_id, review):
+    """Record a human decision. Corrections must still match actual source evidence."""
+    with store.connect(True) as db:
+        raw=db.execute("SELECT * FROM extraction_runs WHERE id=?",(ident,)).fetchone()
+        if not raw:raise KeyError(ident)
+        run=_run(raw)
+        if run["status"]!="completed":raise ValueError("Finish extraction before reviewing")
+        request=ExtractionRequest.model_validate(run["request"])
+        row=next((r for r in run["rows"] if r["document_id"]==document_id),None)
+        if row is None:raise KeyError(document_id)
+        if review.candidates is not None:
+            if review.decision!="include":raise ValueError("Correct and include, or exclude without changing values")
+            doc=store.document(document_id)
+            if doc["status"]!="ready" or doc["sha256"]!=row["source_sha256"]:
+                raise ValueError("Original document version is not ready")
+            cells,valid=validate_candidates(request.fields,store.document_evidence(document_id),
+                [c.model_dump() for c in review.candidates],request.include_visual)
+            if not valid:raise ValueError("Correction requires all requested fields, valid types and exact source quotes")
+            row.setdefault("model_fields",row["fields"])
+            row.setdefault("original_status",row["status"])
+            row.update(fields=cells,status="accepted",validation_version=VALIDATION_VERSION,review_corrected=True)
+        if review.decision=="include":
+            if row["status"]!="accepted":raise ValueError("Correct invalid fields or exclude this record")
+            verify_record(store,request,row)
+        row.update(review_decision=review.decision,reviewed_at=now())
+        db.execute("UPDATE extraction_runs SET rows=?,updated_at=? WHERE id=?",(dump(run["rows"]),now(),ident))
+    return get_run(store,ident)
+
+
 def reusable_records(store, request, model):
     if not request.reuse_results:
         return {}
@@ -335,7 +373,7 @@ def reusable_records(store, request, model):
             if signature(ExtractionRequest.model_validate_json(record["request"])) != expected:
                 continue
             for row in json.loads(record["rows"]):
-                if row["status"] == "accepted" and row["document_id"] in remaining:
+                if row["status"] == "accepted" and row["document_id"] in remaining and row.get("review_decision")!="exclude" and not row.get("review_corrected"):
                     try:
                         verify_record(store, request, row)
                     except (ValueError, KeyError, TypeError):
@@ -347,15 +385,20 @@ def reusable_records(store, request, model):
     return found
 
 
-def process_run(store, run, request_model=propose):
+def process_run(store, run, request_model=propose, *, max_documents=None):
     """Checkpoint per document. Never retry completed model calls on restart."""
     request = ExtractionRequest.model_validate(run["request"])
     rows = list(run["rows"])
     completed = {r["document_id"] for r in rows}
+    initial_count=len(rows)
     cached = reusable_records(store, request, run["model"])
     for ident in request.document_ids:
         if ident in completed:
             continue
+        if max_documents is not None and len(rows)-initial_count>=max_documents:
+            with store.connect(True) as db:
+                db.execute("UPDATE extraction_runs SET status='queued',updated_at=? WHERE id=? AND status='running'",(now(),run["id"]))
+            return get_run(store,run["id"])
         started = time.perf_counter()
         d = store.document(ident)
         row = {"document_id":ident,"source_sha256":d["sha256"],"filename":d["filename"],

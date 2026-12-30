@@ -101,7 +101,7 @@ def recover_runs(store):
 
 def claim_run(store):
     with store.connect(True) as db:
-        row = db.execute("SELECT * FROM classification_runs WHERE status='queued' ORDER BY created_at,id LIMIT 1").fetchone()
+        row = db.execute("SELECT * FROM classification_runs WHERE status='queued' ORDER BY CASE WHEN json_array_length(rows)=0 THEN created_at ELSE updated_at END,id LIMIT 1").fetchone()
         if row is None:
             return None
         db.execute("UPDATE classification_runs SET status='running',updated_at=? WHERE id=?", (now(), row["id"]))
@@ -173,14 +173,19 @@ def annotations(store):
                 for r in db.execute("SELECT document_id,result FROM classification_annotations")}
 
 
-def process_run(store, run, request_model=propose):
+def process_run(store, run, request_model=propose, *, max_documents=None):
     request = ClassificationRequest.model_validate(run["request"])
     rows = list(run["rows"])
     completed = {r["document_id"] for r in rows}
+    initial_count=len(rows)
     cached = _reusable(store, request, run["model"])
     for ident in request.document_ids:
         if ident in completed:
             continue
+        if max_documents is not None and len(rows)-initial_count>=max_documents:
+            with store.connect(True) as db:
+                db.execute("UPDATE classification_runs SET status='queued',updated_at=? WHERE id=? AND status='running'",(now(),run["id"]))
+            return get_run(store,run["id"])
         started = time.perf_counter()
         doc = store.document(ident)
         row = {"document_id": ident, "filename": doc["filename"], "source_sha256": doc["sha256"],

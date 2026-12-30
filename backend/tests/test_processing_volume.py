@@ -228,7 +228,7 @@ def test_retrieval_scope_does_not_mix_same_pdf_extractions(workspace):
         # Native retrieval shares the original page pixels across both variants.
         from vhin.retrieval import search
         with pytest.raises(ValueError,match="Multiple processing versions"):
-            search(store,"revenue","native","maxsim",root=workspace[3])
+            search(store,"revenue","native","maxsim",root=workspace[3],document_ids=[first,second])
         # Explicit selection reports only the requested extraction.
         hits=c.post("/api/search",json={"query":"revenue","document_ids":[first]}).json()["results"]
         assert hits and all(e["document_id"]==first for e in hits)
@@ -290,3 +290,49 @@ async def test_unstarted_stream_releases_session_and_preserves_trace(workspace,m
     await anext(iterator)
     await iterator.aclose()
     assert api_v2.state.session(sid)["turns"][-1]["status"]=="failed"
+
+def test_active_version_reprocess_and_index_coverage(workspace):
+    store,volume,_,_=workspace
+    stage(volume,"source.pdf",pdf_bytes())
+    digest=hashlib.sha256((volume/"inbox"/"source.pdf").read_bytes()).hexdigest()
+    with TestClient(api_v2.app) as c:
+        first=c.post("/api/volume/process",json={"name":"source.pdf","sha256":digest,"strategy":"pdf_text"}).json()["id"]
+        store.complete(first,ingest_v2.extract(store.claim()))
+        second=c.post(f"/api/documents/{first}/reprocess",json={}).json()["id"]
+        assert second!=first and store.document(second)["generation"]==2
+        assert c.post(f"/api/documents/{second}/activate").status_code==400
+        assert c.post(f"/api/documents/{first}/reprocess",json={}).json()["id"]==second
+        store.complete(second,ingest_v2.extract(store.claim()))
+        assert store.active_ids()==[first]
+        assert {e["document_id"] for e in c.post("/api/search",json={"query":"revenue"}).json()["results"]}=={first}
+        assert c.post(f"/api/documents/{second}/activate").json()["active"]
+        assert store.active_ids()==[second]
+        assert {e["document_id"] for e in c.post("/api/search",json={"query":"revenue"}).json()["results"]}=={second}
+        assert c.get(f"/api/documents/{first}/evidence").json()
+        coverage=c.post("/api/index/coverage",json={}).json()
+        assert coverage["eligible"]==coverage["indexed"]>0
+        assert coverage["documents"][0]["document_id"]==second
+        from vhin.retrieval import coverage as measure,index
+        assert measure(store,"structure","dense","fixture",None)["missing"]>0
+        index(store,"structure","fixture",lambda _: [1.,2.],document_ids=[second])
+        assert measure(store,"structure","dense","fixture",None)["missing"]==0
+        assert measure(store,"structure","dense","fixture",[first])["missing"]>0
+    assert DocumentStore(store.path).active_ids()==[second]
+
+
+def test_migrate_existing_version_table_without_losing_evidence(tmp_path):
+    import sqlite3
+    from vhin.documents import DOCUMENT_SCHEMA, SCHEMA
+    dbpath=tmp_path/"old.sqlite"
+    old=DOCUMENT_SCHEMA.replace(" generation INTEGER NOT NULL DEFAULT 1,\n","").replace("UNIQUE(sha256,strategy,generation)","UNIQUE(sha256,strategy)")
+    db=sqlite3.connect(dbpath)
+    db.executescript(old+SCHEMA[len(DOCUMENT_SCHEMA):])
+    db.execute("INSERT INTO documents(id,filename,sha256,mime,strategy,status,created_at,updated_at) VALUES('old','old.pdf','hash','application/pdf','pdf_text','ready','2020-01-01','2020-01-01')")
+    db.execute("INSERT INTO evidence(id,document_id,element_type,raw_text) VALUES('old-e','old','text','original')")
+    db.commit();db.close()
+    migrated=DocumentStore(dbpath)
+    assert migrated.document("old")["generation"]==1
+    assert migrated.active_ids()==["old"]
+    assert migrated.evidence("old-e")["raw_text"]=="original"
+    assert not migrated.register("new","old.pdf","hash","application/pdf","pdf_text",reprocess=True)["duplicate"]
+    assert migrated.document("new")["generation"]==2

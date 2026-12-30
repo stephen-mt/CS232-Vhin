@@ -40,6 +40,27 @@ def cosine(q, vector):
     return float(q @ vector / (np.linalg.norm(q)*np.linalg.norm(vector)))
 
 
+def coverage(store, strategy, ranker, model, document_ids=None):
+    """Stored index coverage only, not a model/checkpoint or pixel-integrity probe."""
+    scope=store.active_ids() if document_ids is None else document_ids
+    candidates=store.eligible(scope)
+    counts={ident:{"document_id":ident,"filename":store.document(ident)["filename"],"eligible":0,"indexed":0} for ident in scope}
+    if ranker=="bm25":
+        with store.connect() as db:
+            stored={r[0] for r in db.execute("SELECT evidence_id FROM lexical WHERE strategy=?",(strategy,))}
+    else:
+        stored=store.existing_vectors(strategy,model) if model else set()
+    for ident,e in candidates.items():
+        if (e["element_type"]=="page_image")!=(strategy=="native"):continue
+        if strategy!="native" and not representation(e,strategy):continue
+        counts[e["document_id"]]["eligible"]+=1
+        counts[e["document_id"]]["indexed"]+=int(ident in stored)
+    rows=list(counts.values())
+    eligible=sum(r["eligible"] for r in rows);indexed=sum(r["indexed"] for r in rows)
+    return {"strategy":strategy,"ranker":ranker,"model":model,"eligible":eligible,"indexed":indexed,
+            "missing":eligible-indexed if model or ranker=="bm25" else None,"documents":rows}
+
+
 def index(store, strategy, model, encode, *, root=None, document_ids=None, cache=None, rebuild=False):
     """Explicit, resumable indexing. A failed model call is not a fallback."""
     if strategy not in STRATEGIES or not model:
