@@ -27,6 +27,7 @@ export function Documents({
   navigate,
   askAgent,
   openDataset,
+  askDocument,
 }: {
   docs: Row[]
   refresh: () => Promise<void>
@@ -34,6 +35,7 @@ export function Documents({
   health: Row
   navigate: (id: string) => void
   askAgent: () => void
+  askDocument: (id:string) => void
   openDataset: (table:string) => void
 }) {
   const [initialExtraction,setInitialExtraction]=useState<{ids:string[];label:string}|null>(null)
@@ -74,9 +76,15 @@ export function Documents({
     [loading, setLoading] = useState(false),
     [page, setPage] = useState(''),
     [regionType, setRegionType] = useState('')
+  const [reprocessMethod,setReprocessMethod]=useState('layout'),[showVersions,setShowVersions]=useState(false)
   const current = docs.find((d) => d.id === selected),
     request = useRef(0)
   const status = current?.status
+  useEffect(()=>{if(current)setReprocessMethod(current.strategy)},[current?.id])
+  async function revise(activate:boolean){
+    if(!current||busy)return;setBusy(true);setError('');setNotice('')
+    try{const r=await api('/documents/'+current.id+(activate?'/activate':'/reprocess'),activate?{}:{strategy:reprocessMethod});await refresh();if(!activate){setSelected(r.id);setShowVersions(true)}setNotice(activate?'Active version updated. Existing citations are preserved.':'Processing queued. Activate the new version after inspecting its evidence.')}catch(e:any){setError(e.message)}finally{setBusy(false)}
+  }
   useEffect(() => {
     const seq = ++request.current
     setRegions([])
@@ -141,7 +149,7 @@ export function Documents({
       setBusy(false)
     }
   }
-  const filtered = docs.filter((d) => (d.filename+' '+(d.classification?.label||'')).toLowerCase().includes(filter.toLowerCase()))
+  const filtered = docs.filter(d=>showVersions||d.active||d.status!=='ready'||d.id===selected||!docs.some(x=>x.sha256===d.sha256&&x.active&&x.created_at>=d.created_at)).filter((d) => (d.filename+' '+(d.classification?.label||'')).toLowerCase().includes(filter.toLowerCase()))
   const displayed = regions.filter(
     (r) => (!page || String(r.page_num) === page) && (!regionType || r.element_type === regionType),
   )
@@ -320,8 +328,9 @@ export function Documents({
           <section className="panel">
             <div className="toolbar">
               <h2>
-                Library <span className="muted">{docs.length}</span>
+                Library <span className="muted">{docs.filter(d=>d.active).length} active sources</span>
               </h2>
+              <label className="checkbox"><input type="checkbox" checked={showVersions} onChange={e=>setShowVersions(e.target.checked)}/> Previous versions</label>
               <FilterInput
                 label="Filter documents"
                 placeholder="Filter by name or type"
@@ -373,6 +382,7 @@ export function Documents({
                             <FileText size={17} />
                             {d.filename}
                           </button>
+                          <small>{d.active?'Active · ':'Version · '}{d.strategy} v{d.generation||1}</small>
                         </td>
                         <td>{d.classification?.label?.replaceAll("_"," ")|| (d.classification?"Unknown":"—")}</td>
                         <td>
@@ -435,7 +445,7 @@ export function Documents({
                   <h2>{current.filename}</h2>
                   <small>{methodInfo.find((p) => p.value === current.strategy)?.label}</small>
                 </div>
-                <Badge value={current.status} />
+                <Badge value={current.processing?.quality==='partial'&&current.status==='ready'?'partial':current.status} />
                 <button
                   className="iconbtn"
                   aria-label="Close document details"
@@ -443,6 +453,11 @@ export function Documents({
                 >
                   <X size={17} />
                 </button>
+              </div>
+              <div className="version-actions">
+                <div><strong>{current.active?'Active processing version':'Alternative processing version'} · v{current.generation||1}</strong><small>Search and new Agent turns use active versions by default. Earlier versions remain available.</small></div>
+                <div className="actions wrap">{current.status==='ready'&&<><button disabled={busy} onClick={()=>askDocument(current.id)}>Ask about this document <ArrowRight size={15}/></button>{!current.active&&<button className="primary" disabled={busy} onClick={()=>revise(true)}>Make active</button>}</>}</div>
+                {['ready','failed'].includes(current.status)&&<details><summary>Reprocess source</summary><div className="actions wrap"><Select aria-label="New processing method" value={reprocessMethod} options={processingOptions(methodInfo,current.filename)} onChange={e=>setReprocessMethod(e.target.value)}/><button disabled={busy||!processingOptions(methodInfo,current.filename).some(o=>o.value===reprocessMethod&&!o.disabled)} onClick={()=>revise(false)}>Create new version</button></div><small>Original source and previous evidence will be retained.</small></details>}
               </div>
               <div className="document-meta">
                 <span>

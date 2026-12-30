@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react'
 import {ArrowRight,Database,FileText,Plus,Trash2} from 'lucide-react'
 import {api} from './api'
 import {Select} from './Select'
+import {ReviewRecord} from './ReviewRecord'
 import {Badge,Empty,ErrorMessage,Spinner,type Row} from './ui'
 
 type Field={name:string;type:string;description:string;required:boolean}
@@ -25,6 +26,10 @@ export function Extraction({docs,health,inspect,refresh,openDataset,initial}:{in
  async function submit(e:React.FormEvent){e.preventDefault();if(!valid||busy)return;setBusy(true);setError('')
    try{const r=await api('/extractions',{name,fields,document_ids:ids,include_visual:visual,reuse_results:reuse});setRun(r);setSelected(r.id);setVersion(v=>v+1)}
    catch(e:any){setError(e.message)}finally{setBusy(false)}}
+ async function review(doc:string,decision:string,candidates?:unknown[]){
+   if(!run||busy)return;setBusy(true);setError('')
+   try{const r=await api('/extractions/'+run.id+'/review/'+doc,{decision,...(candidates?{candidates}:{})});setRun(r);setVersion(v=>v+1)}finally{setBusy(false)}
+ }
  async function publish(){if(!run||busy)return;setBusy(true);setError('')
    try{const p=await api('/extractions/'+run.id+'/publish',{});setRun(r=>r?.id===p.id?{...r,publication:p}:r);setVersion(v=>v+1);await refresh()}
    catch(e:any){setError(e.message)}finally{setBusy(false)}}
@@ -38,7 +43,7 @@ export function Extraction({docs,health,inspect,refresh,openDataset,initial}:{in
    <div><h3>Source documents <small className="muted">{ids.length}/20 selected</small></h3>
    {!ready.length?<p className="muted">Process a document in Library or Volume inbox first.</p>:<div className="extraction-docs">{ready.map(d=>{
      const checked=ids.includes(d.id),duplicate=chosen.some(c=>c.id!==d.id&&c.sha256===d.sha256)
-     return <label className="extraction-check" key={d.id}><input type="checkbox" checked={checked} disabled={!checked&&(duplicate||ids.length>=20||!eligible(d))} onChange={e=>setIds(prev=>e.target.checked?[...prev,d.id]:prev.filter(i=>i!==d.id))}/><FileText size={15}/><span>{d.filename}<small>{d.strategy}{!eligible(d)?' · no eligible text or selected visual evidence':''}{d.classification?.label?' · '+d.classification.label:''}{d.processing?.quality==='partial'?' · partial evidence':''}</small></span></label>
+     return <label className="extraction-check" key={d.id}><input type="checkbox" checked={checked} disabled={!checked&&(duplicate||ids.length>=20||!eligible(d))} onChange={e=>setIds(prev=>e.target.checked?[...prev,d.id]:prev.filter(i=>i!==d.id))}/><FileText size={15}/><span>{d.filename}<small>{d.strategy} · v{d.generation||1}{d.active?' · active':''}{!eligible(d)?' · no eligible text or selected visual evidence':''}{d.classification?.label?' · '+d.classification.label:''}{d.processing?.quality==='partial'?' · partial evidence':''}</small></span></label>
    })}</div>}
    {chosen.some(d=>!eligible(d))&&<p className="error-text">Deselect sources without eligible evidence or enable visual transcriptions.</p>}<small className="muted">Select only one processing version of each source.</small></div>
    <div><h3>Fields</h3><div className="extraction-fields">{fields.map((f,i)=><div className="extraction-field" key={i}>
@@ -64,9 +69,9 @@ export function Extraction({docs,health,inspect,refresh,openDataset,initial}:{in
    <div className="toolbar"><h2>{run.request.name}</h2><Badge value={run.publication?'published':run.status}/></div>
    <div className="extraction-body"><p className="muted">{run.model} · {run.processed}/{run.total} processed · {run.accepted} accepted · {run.processed-run.accepted} rejected · {run.rows.filter((r:Row)=>r.reused_from).length} reused</p>
    {['queued','running'].includes(run.status)&&<Spinner label={run.status==="running"?"Extracting fields…":"Queued for processing…"}/>}
-   <p className="muted">Source-matched values pass literal, citation and type checks, not semantic verification. Rejected records are excluded from the dataset.</p>
-   {run.rows.map((r:Row)=><details key={r.document_id} className="extraction-record"><summary>{r.filename} {r.reused_from&&<small className="muted">· reused</small>} <Badge value={r.status}/>{r.source_quality==='partial'&&<small className="muted"> · partial source evidence</small>}</summary>{r.error&&<p className="error-text">{r.error}</p>}{r.fields.length>0&&<div className="table-wrap"><table><thead><tr><th>Field</th><th>Value</th><th>Validation</th><th>Evidence</th></tr></thead><tbody>{r.fields.map((f:Row)=><tr key={f.name}><td>{f.name}</td><td>{f.value??'NULL'}</td><td>{f.status.replaceAll('_',' ')}{f.reason&&<small>{f.reason}</small>}</td><td>{f.source&&<><button className="link-button" onClick={()=>inspect(f.source.evidence_id)}>Page {f.source.page} <ArrowRight size={13}/></button><small className="break">{f.source.quote}</small></>}</td></tr>)}</tbody></table></div>}</details>)}
-   {run.publication?<div className="extraction-published"><h3><Database size={16}/> Published dataset</h3><code className="break">{run.publication.table}</code><small>Field provenance: {run.publication.evidence_table}</small><small>{run.publication.visual_fields} model-transcribed fields included.</small><pre className="sql">SELECT * FROM {run.publication.table} LIMIT 20;</pre><button onClick={()=>openDataset(run.publication.table)}>Open Data Agent <ArrowRight size={15}/></button></div>:<div className="actions"><button className="primary" disabled={busy||!run.publishable} onClick={publish}><Database size={15}/> Publish accepted records</button>{run.status==='completed'&&run.accepted>0&&!run.publishable&&<small className="muted">Run extraction again to apply current source validation.</small>}</div>}
+   <p className="muted">Source-matched values pass literal, citation and type checks, not semantic verification. Review every source-matched record before publishing. Correct or exclude invalid records.</p>
+   {run.rows.map((r:Row)=><details key={r.document_id} className="extraction-record"><summary>{r.filename} {r.reused_from&&<small className="muted">· reused</small>} <Badge value={r.status}/>{r.source_quality==='partial'&&<small className="muted"> · partial source evidence</small>}</summary>{r.error&&<p className="error-text">{r.error}</p>}{r.fields.length>0&&<div className="table-wrap"><table><thead><tr><th>Field</th><th>Value</th><th>Validation</th><th>Evidence</th></tr></thead><tbody>{r.fields.map((f:Row)=><tr key={f.name}><td>{f.name}</td><td>{f.value??'NULL'}</td><td>{f.status.replaceAll('_',' ')}{f.reason&&<small>{f.reason}</small>}</td><td>{f.source&&<><button className="link-button" onClick={()=>inspect(f.source.evidence_id)}>Page {f.source.page} <ArrowRight size={13}/></button><small className="break">{f.source.quote}</small></>}</td></tr>)}</tbody></table></div>}<ReviewRecord row={r} run={run} inspect={inspect} busy={busy} onReview={review}/></details>)}
+   {run.publication?<div className="extraction-published"><h3><Database size={16}/> Published dataset</h3><code className="break">{run.publication.table}</code><small>Field provenance: {run.publication.evidence_table}</small><small>{run.publication.visual_fields} model-transcribed fields included.</small><pre className="sql">SELECT * FROM {run.publication.table} LIMIT 20;</pre><button onClick={()=>openDataset(run.publication.table)}>Open Data Agent <ArrowRight size={15}/></button></div>:<div className="actions"><button className="primary" disabled={busy||!run.publishable} onClick={publish}><Database size={15}/> Publish reviewed records</button>{run.status==='completed'&&<small className="muted">{run.included||0} included · {run.pending_review||0} awaiting review · {run.excluded||0} excluded</small>}</div>}
    </div>
  </section>}
  </div>

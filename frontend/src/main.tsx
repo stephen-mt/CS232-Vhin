@@ -16,8 +16,8 @@ const Agent=lazy(()=>import('./Agent').then(m=>({default:m.Agent})))
 const Evidence=lazy(()=>import('./visuals').then(m=>({default:m.Evidence})))
 
 const groups=[
- {label:'Workspace',routes:[{id:'documents',label:'Documents',icon:Files},{id:'ontology',label:'Ontology',icon:Network},{id:'search',label:'Search',icon:Search}]},
- {label:'Applications',routes:[{id:'agent',label:'Data Agent',icon:MessagesSquare}]},
+ {label:'Prepare data',routes:[{id:'documents',label:'Documents',icon:Files},{id:'ontology',label:'Ontology',icon:Network}]},
+ {label:'Explore data',routes:[{id:'search',label:'Search',icon:Search},{id:'agent',label:'Data Agent',icon:MessagesSquare}]},
  {label:'Experiments',routes:[{id:'evaluation',label:'Evaluation',icon:ChartNoAxesCombined}]}
 ]
 const routes=groups.flatMap(g=>g.routes)
@@ -25,7 +25,7 @@ function currentPage(){const id=location.hash.slice(1);return routes.some(r=>r.i
 function App(){
  const [page,setPage]=useState(currentPage),[visited,setVisited]=useState(()=>new Set([currentPage()]))
  const [docs,setDocs]=useState<Row[]>([]),[health,setHealth]=useState<Row>({}),[error,setError]=useState(''),[evidence,setEvidence]=useState(''),[mobile,setMobile]=useState(false)
- const [agentRequest,setAgentRequest]=useState<{id:number;table?:string}|null>(null)
+ const [agentRequest,setAgentRequest]=useState<{id:number;table?:string;documentId?:string}|null>(null)
  const [refreshing,setRefreshing]=useState(false),inFlight=useRef(false)
  const refresh=useCallback(async()=>{
    if(inFlight.current)return;inFlight.current=true;setRefreshing(true)
@@ -43,7 +43,7 @@ function App(){
  function navigate(id:string){if(id===page){setMobile(false);return}location.hash=id}
  const title=routes.find(r=>r.id===page)?.label
  const pages:Record<string,ReactNode>={
-   documents:<Documents docs={docs} refresh={refresh} inspect={setEvidence} health={health} navigate={navigate} openDataset={table=>{setAgentRequest(v=>({id:(v?.id||0)+1,table}));navigate("agent")}} askAgent={()=>{setAgentRequest(v=>({id:(v?.id||0)+1}));navigate("agent")}}/>,
+   documents:<Documents docs={docs} refresh={refresh} inspect={setEvidence} health={health} navigate={navigate} openDataset={table=>{setAgentRequest(v=>({id:(v?.id||0)+1,table}));navigate("agent")}} askDocument={documentId=>{setAgentRequest(v=>({id:(v?.id||0)+1,documentId}));navigate("agent")}} askAgent={()=>{setAgentRequest(v=>({id:(v?.id||0)+1}));navigate("agent")}}/>,
    ontology:<Ontology docs={docs} inspect={setEvidence} snapshotId={health.snapshot_id}/>,
    search:<Retrieval docs={docs} inspect={setEvidence} health={health} navigate={navigate}/>,
    agent:<Agent docs={docs} inspect={setEvidence} health={health} navigate={navigate} agentRequest={agentRequest}/>,

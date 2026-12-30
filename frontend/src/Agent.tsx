@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm'
 import {api,stream} from './api'
 import {Activity} from './Activity'
 import {Select} from './Select'
+import {IndexCoverage} from './IndexCoverage'
 import {methods,rankers,selection,addDocumentVersion} from './methods'
 import {Chart} from './visuals'
 import {AssetDetail} from './Ontology'
@@ -58,8 +59,9 @@ function Turn({t,sessionId,inspect,latest}:{t:Row;sessionId:string;inspect:(id:s
  </article>
 }
 
-export function Agent({docs,inspect,health,navigate,agentRequest}:{docs:Row[];inspect:(id:string)=>void;health:Row;navigate:(id:string)=>void;agentRequest:{id:number;table?:string}|null}){
+export function Agent({docs,inspect,health,navigate,agentRequest}:{docs:Row[];inspect:(id:string)=>void;health:Row;navigate:(id:string)=>void;agentRequest:{id:number;table?:string;documentId?:string}|null}){
  const [sessions,setSessions]=useState<Row[]>([]),[session,setSession]=useState<Row|null>(null),[historyFilter,setHistoryFilter]=useState(''),[settings,setSettings]=useState(false)
+ const [indexBusy,setIndexBusy]=useState(false),[indexRevision,setIndexRevision]=useState(0)
  const [allowIngest,setAllowIngest]=useState(false),[allowVisionIngest,setAllowVisionIngest]=useState(false),lastProcessingRequest=useRef(0)
  const [document,setDocument]=useState<string[]>([]),[strategy,setStrategy]=useState('structure'),[ranker,setRanker]=useState('bm25'),[pageAware,setPageAware]=useState(false)
  const [question,setQuestion]=useState(''),[live,setLive]=useState<Row|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('chat')
@@ -82,6 +84,7 @@ export function Agent({docs,inspect,health,navigate,agentRequest}:{docs:Row[];in
    lastProcessingRequest.current=agentRequest.id
    void load('')
    if(agentRequest.table){setSql('SELECT * FROM '+agentRequest.table+' LIMIT 20;');setTab('sql');return}
+   if(agentRequest.documentId){setDocument([agentRequest.documentId]);setSettings(true);return}
    setDocument([]);setStrategy('structure');setRanker('bm25');setPageAware(false);setAllowIngest(true);setAllowVisionIngest(false);setSettings(true)
    setQuestion('Inspect pending files in the volume inbox, choose appropriate extraction methods and queue processing. Explain each choice; use local methods unless I explicitly authorize Gemini visual enrichment.')
  },[agentRequest,busy,serverRunning])
@@ -89,6 +92,8 @@ export function Agent({docs,inspect,health,navigate,agentRequest}:{docs:Row[];in
  const manifest=catalogManifest&&{...catalogManifest,tables:Object.fromEntries(Object.entries(catalogManifest.tables||{}).filter(([,meta]:any)=>!cfg.document_ids||!(meta.source_document_ids||[]).some((id:string)=>!cfg.document_ids.includes(id))))}
  const metricDefinition=metrics.find(m=>m.id===metric)
  const unavailable=cfg.ranker==='maxsim'?!health.native_visual?.enabled:cfg.ranker!=='bm25'&&!health.providers?.embedding
+ const indexConfig={strategy:cfg.strategy,ranker:cfg.ranker,page_aware:cfg.page_aware,document_ids:cfg.document_ids}
+ async function updateIndex(){setIndexBusy(true);setError('');try{await api('/index',indexConfig);setIndexRevision(v=>v+1)}catch(e:any){setError(e.message)}finally{setIndexBusy(false)}}
  async function getSession(){if(session)return session.id;const s=await api('/sessions',{...selection(strategy,ranker,pageAware,document),allow_ingest:allowIngest&&!document.length,allow_vision_ingest:allowIngest&&!document.length&&allowVisionIngest});setSession({...s,turns:[]});return s.id}
  async function reload(id:string){
    const [s,ss,rs]=await Promise.all([api('/sessions/'+id),api('/sessions'),api('/sessions/'+id+'/results')]);setSession(s);setSessions(ss);setResults(rs);return s
@@ -140,7 +145,7 @@ export function Agent({docs,inspect,health,navigate,agentRequest}:{docs:Row[];in
  if(readyDocs.length)starters.push('Summarize the key information in the documents and cite the original evidence.','Find relevant tables or figures and explain what they show.')
  const visibleTurns=(session?.turns||[]).filter((t:Row)=>!live?.id||t.id!==live.id)
  const displayTurns=live?[...visibleTurns,live]:visibleTurns
- const scopedName=cfg.document_ids==null?'All documents':cfg.document_ids.length===0?'No documents':cfg.document_ids.length===1?(readyDocs.find(d=>d.id===cfg.document_ids[0])?.filename||'Selected document'):cfg.document_ids.length+' documents'
+ const scopedName=cfg.document_ids==null?'Active documents':cfg.document_ids.length===0?'No documents':cfg.document_ids.length===1?(readyDocs.find(d=>d.id===cfg.document_ids[0])?.filename||'Selected document'):cfg.document_ids.length+' documents'
  return <>
    <Heading title="Data Agent" description="Explore your documents and data with natural language."/>
    <div className="agent-shell">
@@ -152,12 +157,12 @@ export function Agent({docs,inspect,health,navigate,agentRequest}:{docs:Row[];in
        {!sessions.length&&<small>Conversations appear here after your first question or query.</small>}
      </aside>
      <section className="agent-main">
-       <div className="agent-top"><Tabs label="Data Agent mode" value={tab} onChange={setTab} tabs={[{id:'chat',label:'Conversation'},{id:'sql',label:'SQL & metrics'}]}/><button className="iconbtn" aria-label="Conversation settings" title="Conversation settings" onClick={()=>setSettings(v=>!v)} aria-expanded={settings}><SlidersHorizontal size={18}/></button><small title={scopedName} style={{maxWidth:200,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{scopedName} · {cfg.ranker}</small></div>
-       {settings&&<div className="agent-settings"><div className="fields"><label>Document scope<Select aria-label="Document scope" disabled={!!session||busy} searchable value="" options={[{value:'',label:session?scopedName:document.length?'Add document':'All ready documents'},...readyDocs.filter(d=>!document.includes(d.id)).map(d=>({value:d.id,label:d.filename,description:d.strategy}))]} onChange={e=>{if(e.target.value){setDocument(old=>addDocumentVersion(old,e.target.value,readyDocs as {id:string;sha256:string}[]));setAllowIngest(false);setAllowVisionIngest(false)}}}/></label><label>Representation<Select aria-label="Retrieval method" disabled={!!session||busy} options={methods} value={cfg.strategy} onChange={e=>setStrategy(e.target.value)}/></label><label>Ranking<Select aria-label="Ranking" disabled={!!session||busy} options={cfg.strategy==='native'?[{value:'maxsim',label:'MaxSim'}]:rankers} value={cfg.ranker} onChange={e=>setRanker(e.target.value)}/></label></div>
+       <div className="agent-top"><Tabs label="Data Agent mode" value={tab} onChange={setTab} tabs={[{id:'chat',label:'Conversation'},{id:'sql',label:'SQL & metrics'}]}/><button className="iconbtn" aria-label="Conversation settings" title="Conversation settings" onClick={()=>setSettings(v=>!v)} aria-expanded={settings}><SlidersHorizontal size={18}/></button><small title={scopedName} style={{maxWidth:200,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{scopedName}</small></div>
+       {settings&&<div className="agent-settings"><div className="fields"><label>Document scope<Select aria-label="Document scope" disabled={!!session||busy} searchable value="" options={[{value:'',label:session?scopedName:document.length?'Add document':'Active documents'},...readyDocs.filter(d=>!document.includes(d.id)).map(d=>({value:d.id,label:d.filename,description:d.strategy+' · v'+(d.generation||1)+(d.active?' · active':'')}))]} onChange={e=>{if(e.target.value){setDocument(old=>addDocumentVersion(old,e.target.value,readyDocs as {id:string;sha256:string}[]));setAllowIngest(false);setAllowVisionIngest(false)}}}/></label></div><details><summary>Advanced retrieval settings</summary><div className="fields"><label>Representation<Select aria-label="Retrieval method" disabled={!!session||busy} options={methods} value={cfg.strategy} onChange={e=>setStrategy(e.target.value)}/></label><label>Ranking<Select aria-label="Ranking" disabled={!!session||busy} options={cfg.strategy==='native'?[{value:'maxsim',label:'MaxSim'}]:rankers} value={cfg.ranker} onChange={e=>setRanker(e.target.value)}/></label></div>{cfg.strategy!=='native'&&<label className="checkbox"><input type="checkbox" checked={cfg.page_aware} disabled={!!session||busy} onChange={e=>setPageAware(e.target.checked)}/> Fuse region and page ranks</label>}<IndexCoverage config={indexConfig} docs={docs} revision={indexRevision} enabled={!unavailable}/>{cfg.ranker!=='bm25'&&<button type="button" disabled={indexBusy||busy||serverRunning||unavailable} onClick={updateIndex}>{indexBusy?'Indexing…':'Update missing index'}</button>}</details>
          {!!cfg.document_ids?.length&&<div className="actions wrap">{cfg.document_ids.map((id:string)=><button type="button" key={id} disabled={!!session||busy} onClick={()=>setDocument(old=>old.filter(x=>x!==id))}>{readyDocs.find(d=>d.id===id)?.filename||id} · {readyDocs.find(d=>d.id===id)?.strategy}{!session?' ×':''}</button>)}{!session&&<button type="button" onClick={()=>setDocument([])} disabled={busy}>Clear selection</button>}</div>}
-         {!cfg.document_ids&&new Set(readyDocs.map(d=>d.sha256)).size<readyDocs.length&&<small>All documents includes multiple processing versions of some sources. Select specific versions if needed.</small>}
+         {!cfg.document_ids&&<small>Search uses the active processing version of each source at the start of each turn.</small>}
          <label className="checkbox"><input type="checkbox" checked={!!cfg.allow_ingest} disabled={!!session||busy||!!document.length} onChange={e=>{setAllowIngest(e.target.checked);if(!e.target.checked)setAllowVisionIngest(false)}}/> Enable volume processing tools</label>{cfg.allow_ingest&&<small>Allows source inspection, queuing and Markdown export when requested. Source excerpts may be passed to the configured chat model.</small>}{cfg.allow_ingest&&<label className="checkbox"><input type="checkbox" checked={!!cfg.allow_vision_ingest} disabled={!!session||busy||!health.providers?.vision} onChange={e=>setAllowVisionIngest(e.target.checked)}/> Allow Gemini page previews and crop enrichment (external API)</label>}
-         {cfg.strategy!=='native'&&<label className="checkbox"><input type="checkbox" checked={cfg.page_aware} disabled={!!session||busy} onChange={e=>setPageAware(e.target.checked)}/> Fuse region and page ranks</label>}{session&&<small>Start a new conversation to change retrieval settings.</small>}
+         {session&&<small>Start a new conversation to change retrieval settings.</small>}
        </div>}
        {agentRequest&&lastProcessingRequest.current!==agentRequest.id&&(busy||serverRunning)&&<p className="notice">Opening the requested workspace after this operation finishes.</p>}
        {error&&<div style={{padding:'12px 16px 0'}}><ErrorMessage message={error}/></div>}

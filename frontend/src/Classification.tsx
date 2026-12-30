@@ -33,7 +33,7 @@ export function Classification({docs,health,inspect,refresh,extract}:{docs:Row[]
  function update(i:number,part:Partial<Label>){setLabels(prev=>prev.map((l,j)=>i===j?{...l,...part}:l))}
  function selectUnclassified(){
    const sources=new Set<string>(),next:string[]=[]
-   for(const d of ready){if(!eligible(d)||d.classification||sources.has(d.sha256)||next.length>=20)continue;sources.add(d.sha256);next.push(d.id)}
+   for(const d of ready){if(!d.active||!eligible(d)||d.classification||sources.has(d.sha256)||next.length>=20)continue;sources.add(d.sha256);next.push(d.id)}
    setIds(next)
  }
  function loadTaxonomy(r:Row){setName(r.request.name);setLabels(r.request.labels.map((l:Label)=>({...l})));setVisual(r.request.include_visual);setError('')}
@@ -57,10 +57,10 @@ export function Classification({docs,health,inspect,refresh,extract}:{docs:Row[]
          <button type="button" className="iconbtn" aria-label={'Remove label '+(i+1)} disabled={labels.length<=2} onClick={()=>setLabels(p=>p.filter((_,j)=>j!==i))}><Trash2 size={15}/></button>
        </div>)}</div><button type="button" disabled={labels.length>=20} onClick={()=>setLabels(p=>[...p,blank()])}><Plus size={15}/> Add type</button>
        {new Set(labels.map(l=>l.name).filter(Boolean)).size!==labels.filter(l=>l.name).length&&<p className="error-text">Document type names must be unique.</p>}{labels.some(l=>reserved.has(l.name))&&<p className="error-text">Unknown and failed are reserved status names.</p>}</div>
-       <div><div className="classification-heading"><h3>Source documents <small className="muted">{ids.length}/20 selected</small></h3><div className="actions"><button type="button" onClick={selectUnclassified} disabled={!ready.some(d=>eligible(d)&&!d.classification)}>Select never classified</button><button type="button" onClick={()=>setIds([])} disabled={!ids.length}>Clear</button></div></div>
+       <div><div className="classification-heading"><h3>Source documents <small className="muted">{ids.length}/20 selected</small></h3><div className="actions"><button type="button" onClick={selectUnclassified} disabled={!ready.some(d=>d.active&&eligible(d)&&!d.classification)}>Select never classified</button><button type="button" onClick={()=>setIds([])} disabled={!ids.length}>Clear</button></div></div>
        {!ready.length?<p className="muted">Process documents in Library or Volume inbox first.</p>:<div className="extraction-docs">{ready.map(d=>{
          const checked=ids.includes(d.id),duplicate=chosen.some(c=>c.id!==d.id&&c.sha256===d.sha256)
-         return <label className="extraction-check" key={d.id}><input type="checkbox" checked={checked} disabled={!checked&&(duplicate||ids.length>=20||!eligible(d))} onChange={e=>setIds(p=>e.target.checked?[...p,d.id]:p.filter(i=>i!==d.id))}/><FileText size={15}/><span>{d.filename}<small>{d.strategy}{!eligible(d)?' · no eligible text or selected visual evidence':''}{d.classification?' · '+(d.classification.label||'unknown'):''}</small></span></label>
+         return <label className="extraction-check" key={d.id}><input type="checkbox" checked={checked} disabled={!checked&&(duplicate||ids.length>=20||!eligible(d))} onChange={e=>setIds(p=>e.target.checked?[...p,d.id]:p.filter(i=>i!==d.id))}/><FileText size={15}/><span>{d.filename}<small>{d.strategy} · v{d.generation||1}{d.active?' · active':''}{!eligible(d)?' · no eligible text or selected visual evidence':''}{d.classification?' · '+(d.classification.label||'unknown'):''}</small></span></label>
        })}</div>}{chosen.some(d=>!eligible(d))&&<p className="error-text">Deselect sources without eligible evidence or enable visual transcriptions.</p>}<small className="muted">One processed version per source.</small></div>
        <label className="extraction-check"><input type="checkbox" checked={visual} onChange={e=>setVisual(e.target.checked)}/><span>Include visual transcriptions<small>Use existing model-generated descriptions, not original pixels.</small></span></label>
        <label className="extraction-check"><input type="checkbox" checked={reuse} onChange={e=>setReuse(e.target.checked)}/><span>Reuse previous results<small>Only for the exact same document version, taxonomy, model and visual option.</small></span></label>
