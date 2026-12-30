@@ -30,6 +30,7 @@ from .warehouse import guard
 from .ontology import Ontology, KINDS, KnowledgeInput, knowledge_record, same_evidence
 from .knowledge import KnowledgeStore, PageInput, page_record, available, attach_pages, attach_snippets, snippet_available, document_source, sql_source
 from .learning import learn
+from .context_rank import rank_context, build_context_index, dense_context
 from .charts import ChartRequest, chart
 from .agent import AgentFailure, run_agent, VisualToolResult, compact
 from .provider import model_config, embedding_model, embed
@@ -706,8 +707,29 @@ class Message(BaseModel):
 
 class CatalogSearch(BaseModel):
     query:str=Field(default="",max_length=500)
-    kind:Literal["domain","dataset","metric","concept","document","knowledge"]|None=None
+    kind:Literal["domain","dataset","metric","concept","document","knowledge","page","snippet"]|None=None
     offset:int=Field(default=0,ge=0,le=1000)
+
+
+class ContextSearch(CatalogSearch):
+    ranker: Literal["bm25","authority","hybrid"] = "authority"
+    limit: int = Field(default=10,ge=1,le=100)
+
+
+@app.post("/api/ontology/context-search")
+async def search_context(q:ContextSearch):
+    catalog = await ontology_for()
+    memory = KnowledgeStore(state)
+    dense = None
+    if q.ranker=="hybrid":
+        dense = await asyncio.to_thread(dense_context,memory,catalog,q.query,embedding_model(),lambda t:embed(t,query=True),q.kind)
+    return rank_context(catalog,q.query,q.kind,q.limit,q.offset,method=q.ranker,dense=dense)
+
+
+@app.post("/api/ontology/context-index")
+async def context_index():
+    catalog = await ontology_for()
+    return await asyncio.to_thread(build_context_index,KnowledgeStore(state),catalog,embedding_model(),embed)
 
 
 class DocumentSearch(BaseModel):
@@ -890,7 +912,7 @@ async def message(s:str,q:Message):
             return await mutation(lambda:create_markdown(ident),lambda _:remember_job(ident))
         if name=="ontology_search":
             request=CatalogSearch(**args)
-            return compact(catalog.lookup(request.query,request.kind,10,request.offset))
+            return compact(rank_context(catalog,request.query,request.kind,10,request.offset))
         if name=="ontology_get_asset":
             ident=args.get("asset_id")
             out=compact(catalog.get(ident,tool_view=True))

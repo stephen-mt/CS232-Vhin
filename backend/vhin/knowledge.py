@@ -57,6 +57,17 @@ class KnowledgeStore:
                 state TEXT NOT NULL, created_at TEXT NOT NULL)""")
             db.execute("CREATE INDEX IF NOT EXISTS ontology_snippet_sources ON ontology_snippets(source_key)")
 
+    def context_vector(self, model,key):
+        with self.workspace.db(True) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS ontology_vectors(model TEXT,key TEXT,data TEXT,PRIMARY KEY(model,key))")
+            row=db.execute("SELECT data FROM ontology_vectors WHERE model=? AND key=?",(model,key)).fetchone()
+            return json.loads(row[0]) if row else None
+
+    def save_context_vector(self, model,key,vector):
+        with self.workspace.db(True) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS ontology_vectors(model TEXT,key TEXT,data TEXT,PRIMARY KEY(model,key))")
+            db.execute("INSERT OR IGNORE INTO ontology_vectors VALUES(?,?,?)",(model,key,dump(vector)))
+
     def claim_learning(self, ident, source, model, *, retry=False):
         cutoff = (datetime.now(timezone.utc)-timedelta(minutes=10)).isoformat()
         with self.workspace.db(True) as db:

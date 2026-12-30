@@ -85,3 +85,21 @@ def test_learning_real_source_validation_and_idempotence(memory):
     assert learn(memory,c,source,generate=generate,model="fixture")["status"] == "reused"
     assert len(calls) == len(memory.snippets()) == 1
     assert memory.learning_runs()[0]["state"] == "done"
+
+
+def test_authority_and_conflict_precedence(memory):
+    from vhin.context_rank import rank_context, build_context_index, dense_context
+    c=catalog()
+    p=memory.create_page(page(c))
+    memory.transition(p["id"],1,"publish")
+    memory.transition(p["id"],2,"certify")
+    attach_pages(c,memory.pages(effective=True),lambda _:None)
+    c._put("snippet:s","snippet","Revenue cancelled sales","Revenue includes cancelled sales",{
+        "source":"fixture","source_kind":"sql","concept_key":"revenue","domain_id":"domain:finance","state":"active"})
+    result=rank_context(c,"revenue cancelled sales")
+    ids=[r["id"] for r in result["results"]]
+    assert ids.index("page:"+p["id"])<ids.index("snippet:s")
+    assert result["possible_conflicts"][0]["preferred"]=="page:"+p["id"]
+    assert build_context_index(memory,c,"fixture",lambda _: [1.,1.])["indexed"]==2
+    dense=dense_context(memory,c,"revenue","fixture",lambda _: [1.,1.])
+    assert rank_context(c,"revenue",method="hybrid",dense=dense)["ranker"]=="hybrid"
