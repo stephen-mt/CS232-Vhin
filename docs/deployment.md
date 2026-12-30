@@ -10,7 +10,7 @@ docker compose logs -f api ingest-worker
 docker compose up -d --build --remove-orphans
 ```
 
-Keep named volumes on upgrades; do not use `docker compose down -v` unless you intend to delete local data. Existing v3 data is retained; legacy v2 data is not migrated.
+Keep named volumes on upgrades; do not use `docker compose down -v` unless you intend to delete local data. Existing v3 data is retained and migrated to per-source version tracking automatically. Legacy v2 data is not migrated. Stop the stack before upgrading an existing database; do not delete its volumes.
 
 ### Models
 
@@ -54,7 +54,7 @@ docker compose cp data/retail-policy.pdf api:/data/volume/inbox/
 | Docling + vision | Layout and Gemini visual descriptions / chart data |
 | Original page pixels | Raster-only evidence for native visual search |
 
-In **Documents → Volume inbox**, inspect files and queue a method. **Process with agent** opens a draft instruction; review it and send. Sending images to the model requires separate permission. Processing is asynchronous; the library shows progress, failures, and retry controls. Restart the ingestion worker if it is offline. A raster-only document has no text for classification or schema extraction; use OCR first or choose native visual retrieval.
+In **Documents → Volume inbox**, inspect files and queue a method. **Process with agent** opens a draft instruction; review it and send. Sending images to the model requires separate permission. Processing is asynchronous; the library shows progress, failures, and retry controls. Open a source and choose Reprocess source to create another generation. Compare evidence and choose Make active when ready; old citations remain valid. Restart the ingestion worker if it is offline. A raster-only document has no text for classification or schema extraction; use OCR first or choose native visual retrieval.
 
 Successful jobs export portable Markdown bundles to `/data/volume/processed/<document-id>/`. Copy them out when needed:
 
@@ -64,9 +64,9 @@ docker compose cp api:/data/volume/processed ./data/exports
 
 ## Search and analysis
 
-1. Open Search, select documents, a representation and ranker. Build the index first for dense, RRF or native visual retrieval.
+1. Open Search, select documents, a representation and ranker. Check coverage and update missing index vectors first for dense, RRF or native visual retrieval.
 2. Inspect returned source pages and crops.
-3. Open Data Agent, select one or more document versions (or all ready documents), and ask a question. Scope is fixed for an existing conversation. The activity timeline shows tools and SQL. Use Ontology to inspect schemas and add linked context.
+3. Open Data Agent, select one or more document versions (or active documents), and ask a question. Explicit scope is fixed for an existing conversation; the default resolves active versions at each turn. The library can also open a document-scoped conversation directly. The activity timeline shows tools and SQL. Use Ontology to inspect schemas and add linked context.
 
 ## Document intelligence demo
 
@@ -86,10 +86,10 @@ docker compose exec -T api python - /data/volume/inbox --mixed < scripts/generat
 | total | Decimal | Invoice total, without currency |
 | due_date | Date | Payment due date |
 
-4. Run extraction; inspect values, rejected records and their source quotes. The third invoice deliberately lacks a total. Publish accepted records, locate the tables in Ontology, then choose **Open Data Agent**. A new SQL workspace opens with a preview query; run it or switch to Conversation to ask questions.
+4. Run extraction; inspect values, rejected records and their source quotes. The third invoice deliberately lacks a total. Include, exclude or correct records using the exact source and quote. Publish reviewed records, locate the tables in Ontology, then choose **Open Data Agent**. A new SQL workspace opens with a preview query; run it or switch to Conversation to ask questions.
 5. Repeat for contract (`agreement_id`, `renewal_date`, `annual_fee`) or claim (`claim_id`, `policy_id`, `requested_reimbursement`). To classify another batch, reuse a selected taxonomy; reuse a selected extraction schema for additional documents. Exact version/model/configuration matches can skip repeat calls when enabled.
 
-The worker handles up to 20 documents per run, 20 labels/fields, and eight 100,000-character evidence batches per document. Evidence regions are not split. Extraction publishes one record per document; line-item extraction is not supported. Visual transcriptions require explicit opt-in and pixel verification. Published datasets are immutable and limited to 32 per workspace. Dates and amounts use unambiguous formats; conflicting field values are rejected. Optional fields must be explicitly returned as null when missing. Older unpublished runs must be repeated to use the current validator.
+The worker handles up to 20 documents per run, 20 labels/fields, and eight 100,000-character evidence batches per document. Evidence regions are not split. Extraction publishes one record per document; line-item extraction is not supported. Visual transcriptions require explicit opt-in and pixel verification. Published datasets are immutable and limited to 32 per workspace. Dates and amounts use unambiguous formats; conflicting field values are rejected. Optional fields must be explicitly returned as null when missing. Older unpublished runs must be reviewed under the current validator; repeat extraction if current validation fails.
 
 ## Custom structured data
 

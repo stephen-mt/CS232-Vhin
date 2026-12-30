@@ -12,13 +12,13 @@ Vhin processes documents into inspectable evidence and queryable data. The works
 | Ingestion worker | PDF/image processing, OCR, visual enrichment, classification, schema extraction and Markdown export |
 | DuckDB worker | Read-only queries against the base snapshot and published tables |
 
-SQLite stores document metadata, evidence, lexical/vector indexes, classification/extraction runs and sessions. One worker serves the oldest queued ingestion, classification or extraction job; completed documents are checkpointed. Original files, page images, crops, exports and published databases live in persistent volumes. The SQL worker has read-only access to published datasets and no public port.
+SQLite stores document metadata, evidence, lexical/vector indexes, classification/extraction runs and sessions. One worker serves queued ingestion, classification and extraction jobs. Batch runs checkpoint and yield after each document, allowing waiting work to proceed. A single large parsing job still occupies the worker until it finishes. Original files, page images, crops, exports and published databases live in persistent volumes. The SQL worker has read-only access to published datasets and no public port.
 
 ## Document processing
 
 A user or explicitly authorized agent chooses a processing method. PyMuPDF/Pillow render original page images; Docling handles layout, reading order, OCR and table structure. Optional Gemini enrichment transcribes figures and charts. Unreadable chart values remain null.
 
-Evidence retains source hash, page, normalized bounding box, raw text, Markdown/HTML tables, visual descriptions and image paths. Chart data is stored separately. Partial processing is reported if a page has no extracted regions, a representation exceeds its size limit, or requested visual enrichment is incomplete. Oversized tables are omitted rather than cut into invalid Markdown/HTML. Duplicate source bytes and method reuse the existing job. Different methods may coexist for comparison; select one version per source when searching.
+Evidence retains source hash, page, normalized bounding box, raw text, Markdown/HTML tables, visual descriptions and image paths. Chart data is stored separately. Partial processing is reported if a page has no extracted regions, a representation exceeds its size limit, or requested visual enrichment is incomplete. Oversized tables are omitted rather than cut into invalid Markdown/HTML. Duplicate source bytes and method reuse the existing job. Reprocessing creates a new generation, even for the same method, with immutable prior evidence. The first successful version becomes active; subsequent versions require explicit activation. Search and default agent retrieval use one active version per source; explicit historical scope remains available for comparisons and citations.
 
 The worker exports Markdown with linked page/crop images and a SHA-256 manifest. Export can be repaired independently of ingestion.
 
@@ -31,7 +31,7 @@ The worker exports Markdown with linked page/crop images and a SHA-256 manifest.
 | Vision | Text, table Markdown and visual descriptions |
 | Native visual | Original page pixels |
 
-Text retrieval supports SQLite FTS/BM25, dense cosine similarity, and reciprocal rank fusion (RRF, k=60). Page-aware search optionally combines region and pooled page ranks. Native visual search uses FP16 multi-vector embeddings and mean MaxSim over page tokens. Indexes retain model identity and native page hashes; missing indexes or models fail explicitly.
+Text retrieval supports SQLite FTS/BM25, dense cosine similarity, and reciprocal rank fusion (RRF, k=60). Page-aware search optionally combines region and pooled page ranks. Native visual search uses FP16 multi-vector embeddings and mean MaxSim over page tokens. Indexes retain model identity and native page hashes; missing indexes or models fail explicitly. Coverage reports stored versus eligible evidence for the selected version and representation. Updating missing vectors does not overwrite existing vectors.
 
 These exact-scoring methods target small workloads and reproducible comparisons. Ontology metadata is not used to rerank document results.
 
@@ -39,7 +39,7 @@ These exact-scoring methods target small workloads and reproducible comparisons.
 
 Classify ready documents using a user-defined taxonomy. Gemini predicts one class or abstains, with an exact source quote. Completed results become searchable document metadata in Ontology, scoped to the same processed source. A failed prediction does not erase an earlier annotation; explicit abstention does. No label changes retrieval scores.
 
-Choose a classified group, define a typed extraction schema, and publish accepted records. Previous runs supply reusable taxonomies and schemas. Identical source versions and matching model/configuration can reuse prior source-checked results; rejected extraction records are evaluated again. Both workflows checkpoint per document.
+Choose a classified group, define a typed extraction schema, and review and publish selected records. Previous runs supply reusable taxonomies and schemas. Identical source versions and matching model/configuration can reuse prior source-checked results; rejected extraction records are evaluated again. Both workflows checkpoint per document.
 
 Long documents are packed into bounded reading-order evidence batches without splitting evidence regions. Results are merged only when fields agree; conflicting values are rejected, and conflicting type predictions abstain. An oversized region or more than eight batches produces an explicit limit error. This is not arbitrary-length reasoning.
 
@@ -47,7 +47,7 @@ Long documents are packed into bounded reading-order evidence batches without sp
 
 Choose ready documents and define a schema. Gemini proposes one record per source, with a literal, quote and evidence ID for each field. Every requested field must be returned; an optional missing field requires an explicit null. The system validates evidence membership, quoted values, types and required fields; unsupported or ambiguous data is rejected. This does not establish semantic correctness. Visual transcriptions require explicit opt-in.
 
-Before reuse or publication, source hashes, quotes, typed values and schema are checked again. Legacy unpublished runs require re-extraction under the current validator; already published tables remain unchanged. Accepted rows publish to an immutable DuckDB table and a companion field-evidence table. Original data remains unchanged. The warehouse checks the combined snapshot ID, dataset allowlist and document scope before executing SQL.
+Before reuse or publication, source hashes, quotes, typed values and schema are checked again. Reviewers include/exclude records or correct exact source literals with citations. Corrected data preserves original model fields and does not enter automatic reuse. Existing published tables remain unchanged. Reviewed rows publish to an immutable DuckDB table and a companion field-evidence table. Original data remains unchanged. The warehouse checks the combined snapshot ID, dataset allowlist and document scope before executing SQL.
 
 ## Ontology and Data Agent
 

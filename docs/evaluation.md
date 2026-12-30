@@ -2,6 +2,18 @@
 
 Vhin evaluates retrieval separately from answer accuracy and structured extraction. Recorded reports and frozen manifests are kept in `evaluation/`; old synthetic artifacts are archived. Import a schema-v2 benchmark JSON in the Evaluation workspace.
 
+## Final experiment package
+
+From a clean checkout with Docker and Compose available, run:
+
+```sh
+bash scripts/run_final_evaluation.sh
+```
+
+This builds one evaluation image for the current commit and runs independent PDF-text, Docling layout, full OCR, strict Gemini vision, native visual and TAT-QA conditions. Dense text uses the same BGE-small CPU checkpoint throughout. To run selected conditions, append names, e.g. `bash scripts/run_final_evaluation.sh pdf_text layout tatqa`. Use a fresh work directory per condition; downloaded inputs and model caches are shared. Vision requires a configured authorized Gemini model. Native visual requires a real compatible checkpoint; offline/quota failures are recorded. A nonzero exit does not erase completed results.
+
+Return the printed `vhin-evaluation-*.tar.gz` archive containing JSON reports, per-condition logs, source commit, hardware metadata and exit codes. It omits source PDFs, model cache and .env. Review logs before sharing. Timings include cold-start/caching differences; report them as observed, not a controlled throughput experiment.
+
 ## MMLongBench-Doc
 
 The frozen subset contains 37 questions over four original PDFs. The manifest fixes question indices and source hashes. Answers and manually annotated regions are not inserted into the index.
