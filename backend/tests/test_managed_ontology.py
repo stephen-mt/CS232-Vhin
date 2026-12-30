@@ -103,3 +103,20 @@ def test_authority_and_conflict_precedence(memory):
     assert build_context_index(memory,c,"fixture",lambda _: [1.,1.])["indexed"]==2
     dense=dense_context(memory,c,"revenue","fixture",lambda _: [1.,1.])
     assert rank_context(c,"revenue",method="hybrid",dense=dense)["ranker"]=="hybrid"
+
+
+def test_feedback_scoped_and_separate_from_citation(memory):
+    from vhin.context_rank import rank_context
+    c=catalog()
+    result=rank_context(c,"revenue")
+    search=memory.record_search("session:a","revenue",result,c)
+    with pytest.raises(ValueError,match="scope"):
+        memory.submit_feedback(search,"concept:revenue","helpful",actor="session:b")
+    with pytest.raises(ValueError,match="returned"):
+        memory.submit_feedback(search,"not-returned","helpful",actor="session:a")
+    memory.submit_feedback(search,"concept:revenue","helpful",actor="session:a")
+    memory.submit_feedback(search,"concept:revenue","cited",actor="session:a")
+    another=memory.record_search("session:a","revenue",result,c)
+    memory.submit_feedback(another,"concept:revenue","helpful",actor="session:a")
+    assert memory.feedback_counts(c)["concept:revenue"]["helpful"]==1
+    assert memory.usage()["assets"]["concept:revenue"]["cited"]==1

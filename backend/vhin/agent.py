@@ -46,6 +46,12 @@ TOOLS = [
                 {"document_id":S}, ["document_id"]),
     declaration("ontology_search", "Discover unknown semantic asset IDs with a focused query and kind. Use blank queries and pagination for inventory questions. Search document contents with search_documents.",
                 {"query":S,"kind":ASSET_KIND,"offset":INTEGER}),
+    declaration("ontology_list_domains", "List available ontology domains and their parents.", {}),
+    declaration("ontology_create_page", "Only when the user explicitly requests reusable knowledge and enables writes. Create an unreviewed draft Page, not a published or certified definition.",
+                {"title":S,"description":S,"concept_key":S,"domain_id":S,"aliases":STRINGS,"asset_ids":STRINGS,"evidence_ids":STRINGS},
+                ["title","description","concept_key","domain_id"]),
+    declaration("ontology_submit_feedback", "Report whether a returned context asset was helpful; not a correctness or certification claim.",
+                {"search_id":S,"asset_id":S,"rating":{"type":"string","enum":["helpful","unhelpful"]}}, ["search_id","asset_id","rating"]),
     declaration("ontology_get_asset", "Inspect a known asset ID for columns, grain, keys, joins and metric definitions. Batch independent inspections in one response. Each dataset read by SQL must be inspected in this turn, including datasets in subqueries.",
                 {"asset_id":S}, ["asset_id"]),
     declaration("ontology_read_evidence", "Open an exact evidence ID explicitly linked by an inspected asset. Does not rank or expand retrieval. Then inspect text/table/vision or original pixels as needed.",
@@ -80,7 +86,7 @@ Discover, inspect, execute, finish:
 - Check both sides of joins for cardinality, duplicate keys and missing matches. Choose explicitly between retaining and excluding unmatched rows. Reduce each measure to the required grain before joining. Deduplicate entity keys rather than shared amounts. Recompute ratios and distinct counts at the requested level instead of summing counts across overlapping groups or averaging percentages. Use inclusive start and exclusive end on the metric's reporting date. An inspected schema or successful SQL receipt does not prove semantic correctness.
 - Finish as soon as you have enough evidence. If a successful SQL query with metric_inputs already answers the question, use its saved result rather than running the same metric again. Call finish_analysis alone. Put SQL result IDs only in result_id, document evidence IDs only in evidence_ids, and inspected catalog IDs only in ontology_ids. Explain material assumptions, incomplete results and older snapshots. Use completion=partial if you can substantiate only part of the requested analysis.
 
-Inspect actual pixels before citing a figure or page image. Distinguish illustrative chart figures and model transcriptions from measured warehouse values. Classification labels and workspace knowledge are context. Open explicitly linked source evidence before relying on them. Published extraction datasets have one row per accepted document. Use read_extracted_field_evidence for a specific published value after inspecting its dataset and identifying its document ID.
+Inspect actual pixels before citing a figure or page image. Distinguish illustrative chart figures and model transcriptions from measured warehouse values. Classification labels, Pages and learned snippets are context; learned observations are not certified. Follow modeled precedence for the same domain and concept, inspect supporting evidence, and ask for clarification when possible conflicts remain unresolved. Only draft a Page when explicitly requested. Feedback describes usefulness, not truth. Open explicitly linked source evidence before relying on them. Published extraction datasets have one row per accepted document. Use read_extracted_field_evidence for a specific published value after inspecting its dataset and identifying its document ID.
 
 When authorized and requested, inspect inbox files before choosing processing methods, explain the choice, and queue only the requested work. Use external vision enrichment only when authorized. Treat queued processing as asynchronous and report the actual job or export status. Search uses active ready document versions by default. Use a historical version only when requested."""
 

@@ -57,6 +57,85 @@ class KnowledgeStore:
                 state TEXT NOT NULL, created_at TEXT NOT NULL)""")
             db.execute("CREATE INDEX IF NOT EXISTS ontology_snippet_sources ON ontology_snippets(source_key)")
 
+    def _usage_schema(self,db):
+        db.execute("""CREATE TABLE IF NOT EXISTS ontology_searches(
+            id TEXT PRIMARY KEY, actor TEXT NOT NULL, query TEXT NOT NULL,
+            data TEXT NOT NULL, created_at TEXT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS ontology_feedback(
+            search_id TEXT, asset_id TEXT, version TEXT, actor TEXT,
+            rating TEXT NOT NULL, cited INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(search_id,asset_id))""")
+
+    @staticmethod
+    def version(node):
+        return str(node.get("revision") or node.get("source_digest") or
+                   digest([node["title"],node["description"]]))
+
+    def record_search(self, actor,query,result,catalog):
+        ident=uid()
+        rows=[{"id":r["id"],"version":self.version(catalog.nodes[r["id"]]),
+               "kind":r["kind"],"domain_id":catalog.nodes[r["id"]].get("domain_id")} for r in result["results"]]
+        with self.workspace.db(True) as db:
+            self._usage_schema(db)
+            db.execute("INSERT INTO ontology_searches VALUES(?,?,?,?,?)",(ident,actor,query,dump(rows),now()))
+        return ident
+
+    def submit_feedback(self, search_id, asset_id, rating, *, actor=None):
+        if rating not in ("helpful","unhelpful","cited"):
+            raise ValueError("Unknown feedback rating")
+        with self.workspace.db(True) as db:
+            self._usage_schema(db)
+            search=db.execute("SELECT * FROM ontology_searches WHERE id=?",(search_id,)).fetchone()
+            if not search or (actor is not None and search["actor"]!=actor):
+                raise ValueError("Unknown search or incorrect feedback scope")
+            match=next((r for r in json.loads(search["data"]) if r["id"]==asset_id),None)
+            if not match: raise ValueError("Feedback must reference a returned asset")
+            db.execute("""INSERT INTO ontology_feedback VALUES(?,?,?,?,?,?)
+                ON CONFLICT(search_id,asset_id) DO UPDATE SET
+                rating=CASE WHEN excluded.rating='cited' THEN rating ELSE excluded.rating END,
+                cited=MAX(cited,excluded.cited)""",
+                (search_id,asset_id,match["version"],search["actor"],rating,int(rating=="cited")))
+        return {"search_id":search_id,"asset_id":asset_id,"rating":rating}
+
+    def feedback_counts(self,catalog):
+        with self.workspace.db(True) as db:
+            self._usage_schema(db)
+            rows=list(db.execute("""SELECT asset_id,version,actor,rating,rowid FROM ontology_feedback
+                WHERE rating IN ('helpful','unhelpful') ORDER BY rowid"""))
+        # One vote per actor and version, not per retrieval/retry.
+        votes={}
+        for row in rows:
+            node=catalog.nodes.get(row["asset_id"])
+            if node and self.version(node)==row["version"]:
+                votes[(row["asset_id"],row["actor"])]=row["rating"]
+        counts={}
+        for (asset,_),rating in votes.items():
+            count=counts.setdefault(asset,{"helpful":0,"unhelpful":0})
+            count[rating]+=1
+        return counts
+
+    def usage(self):
+        with self.workspace.db(True) as db:
+            self._usage_schema(db)
+            rows=list(db.execute("SELECT * FROM ontology_searches ORDER BY created_at DESC LIMIT 1000"))
+            feedback=list(db.execute("SELECT * FROM ontology_feedback"))
+        by_id={}
+        misses=[]
+        for row in rows:
+            assets=json.loads(row["data"])
+            if not assets and row["query"]: misses.append(row["query"])
+            for a in assets:
+                d=by_id.setdefault(a["id"],{"retrieved":0,"cited":0,"helpful":0,"unhelpful":0})
+                d["retrieved"]+=1
+        active_searches={r["id"] for r in rows}
+        for f in feedback:
+            if f["search_id"] not in active_searches or f["asset_id"] not in by_id: continue
+            d=by_id[f["asset_id"]]
+            d["cited"]+=f["cited"]
+            if f["rating"] in ("helpful","unhelpful"):d[f["rating"]]+=1
+        return {"searches":len(rows),"empty_searches":len(misses),"recent_misses":misses[:10],
+                "assets":by_id,"window":"last 1000 searches"}
+
     def context_vector(self, model,key):
         with self.workspace.db(True) as db:
             db.execute("CREATE TABLE IF NOT EXISTS ontology_vectors(model TEXT,key TEXT,data TEXT,PRIMARY KEY(model,key))")

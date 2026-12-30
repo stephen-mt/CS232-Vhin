@@ -83,6 +83,7 @@ class IndexRequest(Selection):
 
 
 class SessionSettings(Selection):
+    allow_ontology_write:bool=False
     allow_ingest:bool=False
     allow_vision_ingest:bool=False
 
@@ -723,7 +724,25 @@ async def search_context(q:ContextSearch):
     dense = None
     if q.ranker=="hybrid":
         dense = await asyncio.to_thread(dense_context,memory,catalog,q.query,embedding_model(),lambda t:embed(t,query=True),q.kind)
-    return rank_context(catalog,q.query,q.kind,q.limit,q.offset,method=q.ranker,dense=dense)
+    result = rank_context(catalog,q.query,q.kind,q.limit,q.offset,method=q.ranker,dense=dense,feedback=memory.feedback_counts(catalog))
+    return result | {"search_id":memory.record_search("local",q.query,result,catalog)}
+
+
+class ContextFeedback(BaseModel):
+    search_id: str
+    asset_id: str
+    rating: Literal["helpful","unhelpful"]
+
+
+@app.post("/api/ontology/feedback")
+def ontology_feedback(q:ContextFeedback):
+    return KnowledgeStore(state).submit_feedback(q.search_id,q.asset_id,q.rating,actor="local")
+
+
+@app.get("/api/ontology/domains")
+async def ontology_domains():
+    catalog=await ontology_for()
+    return [catalog.get(n["id"]) for n in catalog.nodes.values() if n["kind"]=="domain"]
 
 
 @app.post("/api/ontology/context-index")
@@ -791,10 +810,11 @@ async def message(s:str,q:Message):
              "asset_counts":{k:sum(n["kind"]==k for n in catalog.nodes.values()) for k in KINDS},
              "known_assets":[{"id":n["id"],"title":n["title"]} for n in catalog.nodes.values()
                              if n["kind"] in {"metric","dataset"}][:24],
-             "tools":["ontology_search","ontology_get_asset","ontology_read_evidence","search_documents","inspect_document_evidence","inspect_visual_evidence","inspect_result"]}
+             "tools":["ontology_search","ontology_list_domains","ontology_submit_feedback","ontology_get_asset","ontology_read_evidence","search_documents","inspect_document_evidence","inspect_visual_evidence","inspect_result"]}
     previous = sess["turns"][-1] if sess["turns"] else None
     if previous and previous["status"] in {"failed", "partial"}:
         profile["unfinished_question"] = previous["question"]
+    if settings.allow_ontology_write:profile["tools"].append("ontology_create_page")
     if catalog.tables:profile["tools"].append("execute_sql")
     if catalog.metrics:profile["tools"].append("execute_metric")
     if any(t.get("publication_id") for t in catalog.tables.values()):profile["tools"].append("read_extracted_field_evidence")
@@ -805,6 +825,9 @@ async def message(s:str,q:Message):
     turn=state.start(s,q.question);events=asyncio.Queue(maxsize=60)
     retrieved={};seen_evidence={};results={};inspected=set();image_calls=[];observed_assets={};trace=[];observed_sources={};jobs={};queued_count=0
     executed_ids = []
+    memory = KnowledgeStore(state)
+    context_actor = "session:"+s
+    context_searches = {}
 
     async def emit(kind,data):
         trace.append({"type":kind,**data})
@@ -912,7 +935,25 @@ async def message(s:str,q:Message):
             return await mutation(lambda:create_markdown(ident),lambda _:remember_job(ident))
         if name=="ontology_search":
             request=CatalogSearch(**args)
-            return compact(rank_context(catalog,request.query,request.kind,10,request.offset))
+            result = rank_context(catalog,request.query,request.kind,10,request.offset,feedback=memory.feedback_counts(catalog))
+            search_id=memory.record_search(context_actor,request.query,result,catalog)
+            context_searches[search_id]={r["id"] for r in result["results"]}
+            return compact(result | {"search_id":search_id})
+        if name=="ontology_list_domains":
+            return compact({"results":[catalog._summary(n) | {"parent_id":n.get("parent_id")}
+                            for n in catalog.nodes.values() if n["kind"]=="domain"]})
+        if name=="ontology_submit_feedback":
+            request=ContextFeedback(**args)
+            if request.asset_id not in context_searches.get(request.search_id,set()):
+                raise ValueError("Feedback must reference context returned in this turn")
+            return memory.submit_feedback(request.search_id,request.asset_id,request.rating,actor=context_actor)
+        if name=="ontology_create_page":
+            if not settings.allow_ontology_write:
+                raise ValueError("Enable draft Page authoring in conversation settings")
+            request=PageInput(**args)
+            if not set(request.asset_ids).issubset(observed_assets) or not set(request.evidence_ids).issubset(seen_evidence):
+                raise ValueError("Inspect linked assets or evidence before drafting a Page")
+            return memory.create_page(page_record(request,catalog,store.evidence))
         if name=="ontology_get_asset":
             ident=args.get("asset_id")
             out=compact(catalog.get(ident,tool_view=True))
@@ -958,7 +999,7 @@ async def message(s:str,q:Message):
             elif settings.document_ids is None:
                 scope=[i for i in scope if i in active_document_ids]
             if len(scope)>500:raise ValueError("Choose a narrower document scope (maximum 500 ready documents)")
-            out=await asyncio.to_thread(perform_search,Search(**(settings.model_dump(exclude={"allow_ingest","allow_vision_ingest"})|{"document_ids":scope}),query=request.query,top_k=request.top_k))
+            out=await asyncio.to_thread(perform_search,Search(**(settings.model_dump(exclude={"allow_ingest","allow_vision_ingest","allow_ontology_write"})|{"document_ids":scope}),query=request.query,top_k=request.top_k))
             hits=[]
             for ev in out["results"]:
                 retrieved[ev["id"]]=ev
@@ -1054,6 +1095,9 @@ async def message(s:str,q:Message):
             data=await asyncio.wait_for(run_agent(profile,history,q.question,dispatch,emit,artifacts=state.results(s)[:6]),timeout=180)
             status = "partial" if data.get("completion") == "partial" else "done"
             state.finish(turn,status,data)
+            for search_id, ids in context_searches.items():
+                for ident in ids.intersection(data.get("ontology_ids",[])):
+                    memory.submit_feedback(search_id,ident,"cited",actor=context_actor)
             await events.put(("final",{"turn_id":turn,"status":status,**data}))
         except asyncio.CancelledError:
             incomplete("cancelled", "The analysis was stopped.")
